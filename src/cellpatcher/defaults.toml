@@ -1,0 +1,174 @@
+# CellPatcher's settings and their defaults (MorphoBricks-Spec ADR 0011).
+# The one source of the defaults: tests/test_settings.py keeps every value equal to the field
+# defaults of the config dataclasses (cellpatcher.config). Load, modify and save settings with
+# cellpatcher.settings (load_settings, update_settings, save_settings, request_parameters).
+#
+# Sections: [common] is what every patch mode shares (CommonConfig's fields, then the shared
+# sub-tables filters, export, extraction, matching and normalization, each a mapping of its own
+# dataclass's fields); then one section per patch mode: cell, grid, random, whole_fov. The mode is
+# the selector of request_parameters(settings, mode), never a key. A setting without `default`
+# is off (None) unless a settings file sets it; inside a sub-table, a field whose default is None
+# is left out of the default mapping and may still be set.
+settings_version = 1
+
+[common.image_axes]
+default = "YX"
+unit = ""
+help = "Axes of in-memory arrays given to run_patching (Y before X). Folder and tree runs use the preprocessing run's roles and refuse anything but YX."
+
+[common.mask_axes]
+default = "YX"
+unit = ""
+help = "Axes of in-memory masks given to run_patching (Y before X). Folder and tree runs refuse anything but YX."
+
+[common.output_dir]
+unit = ""
+help = "Folder the patches, patches.csv and run_config.json are written to (off: nothing is exported)."
+
+[common.extract_arrays]
+default = false
+unit = ""
+help = "Keep every patch array in memory (within normalization.memory_limit)."
+
+[common.preprocessing_run]
+unit = ""
+help = "Output folder of the clean preprocessing run that folder and tree runs read their images, masks and labels through; required for file runs."
+
+[common.condition]
+default = "single"
+unit = ""
+help = "Condition label of an in-memory run_patching call; folder and tree runs take each image's from the preprocessing run."
+
+[common.biological_repeat]
+default = "single"
+unit = ""
+help = "Biological repeat label of an in-memory run_patching call; folder and tree runs take each image's from the preprocessing run."
+
+[common.technical_repeat]
+default = "single"
+unit = ""
+help = "Technical repeat (well, dish or coverslip) of an in-memory run_patching call; image_metadata overrides it per image."
+
+[common.z_policy]
+default = "keep"
+unit = ""
+help = "How a Z axis becomes 2D planes: keep, all, first or select (with z_index). An image with more than one Z plane is refused."
+
+[common.z_index]
+unit = "1"
+help = "The Z plane of z_policy = select (0-based)."
+
+[common.t_policy]
+default = "keep"
+unit = ""
+help = "How a T axis becomes 2D planes: keep (every patch keeps all time points), all (one patch per time point), first or select (with t_index)."
+
+[common.t_index]
+unit = "1"
+help = "The time point of t_policy = select (0-based)."
+
+[common.object_set]
+unit = ""
+help = "Object set of cell-mode patches (the object_set column and a level of patch_id); off: the mask type of a file run, mask in memory."
+
+[common.filters]
+default = {}
+unit = ""
+help = "Foreground and intensity filters applied after region generation: min_foreground_fraction, foreground_threshold (a number, mean, median, otsu or percentile:<0-100>), min_mean_intensity; all off by default."
+
+[common.export]
+default = { enabled = false, save_metadata_csv = true, image_format = "tif", save_run_config = true }
+unit = ""
+help = "File export: enabled, save_metadata_csv (patches.csv, images.csv, positions.csv), image_format (tif, tiff or npy) and save_run_config (run_config.json)."
+
+[common.extraction]
+default = { pad_mode = "clip", constant_values = 0.0, resize_order = 1, apply_mask = false, mask_fill_value = 0.0, split_channels = false }
+unit = ""
+help = "Array extraction: pad_mode (clip or constant), constant_values, output_size (off: no resize; a size in px or [height, width]), resize_order, apply_mask, mask_fill_value and split_channels (true, or a list of channel IDs)."
+
+[common.matching]
+default = {}
+unit = ""
+help = "Which masks to use: mask_type (the preprocessing run's mask type; off: its only one) and mask_id (the cell mode's mask ID in the run's description; off: the one of mask_type)."
+
+[common.normalization]
+default = { enabled = false, method = "percentile", percentile = [1.0, 99.8], scope = "biological_repeat", per_time_point = false, export_values = "normalized", memory_limit = 4294967296, pooling = "pixels", image_type = "fluorescence", partial_channels = "refuse" }
+unit = ""
+help = "Normalization with the preprocessing statistics: enabled, plane_histograms, manifest, experiment_root, masks_root, method, percentile (%), clip, scope (biological_repeat, fov or patch; image is read as fov), per_time_point, patch_region, export_values, memory_limit (bytes), pooling, image_type and partial_channels."
+
+[cell.patch_size]
+default = "auto"
+unit = "px"
+help = "Side of the square patch around each object, or auto (from the dataset's object sizes)."
+
+[cell.center_on]
+default = "bbox_center"
+unit = ""
+help = "Where each patch is centred: bbox_center or centroid."
+
+[cell.exclude_border]
+default = true
+unit = ""
+help = "Leave out objects that touch the image border."
+
+[cell.min_area]
+default = 1
+unit = "px^2"
+help = "Smallest object area kept."
+
+[cell.max_area]
+unit = "px^2"
+help = "Largest object area kept (off: no limit)."
+
+[cell.binary_mask_policy]
+unit = ""
+help = "How a mask the run describes as binary becomes objects: connected_components (8-connected; file runs only). Off: such a mask is refused."
+
+[grid.tile_size]
+default = 128
+unit = "px"
+help = "Side of each square tile."
+
+[grid.overlap]
+default = 0.0
+unit = "1"
+help = "Fraction of a tile shared with its neighbour, 0 <= overlap < 1."
+
+[grid.include_partial]
+default = false
+unit = ""
+help = "Also cover the far edges that whole tiles leave out."
+
+[grid.partial_mode]
+default = "flush"
+unit = ""
+help = "How include_partial covers the far edge: flush (a full tile flush with the edge) or clipped (clipped tiles only)."
+
+[random.patch_size]
+default = 128
+unit = "px"
+help = "Side of each square patch."
+
+[random.n_patches]
+default = 100
+unit = "1"
+help = "Number of patches drawn per image (plane)."
+
+[random.seed]
+default = 0
+unit = ""
+help = "Seed combined with each plane's identity; None (JSON null) draws unseeded."
+
+[random.seed_scope]
+default = "plane_channel"
+unit = ""
+help = "Identity each seed is derived from: plane_channel, plane or position."
+
+[random.min_mask_fraction]
+unit = "1"
+help = "Least share of a draw's pixels in the sampling mask's foreground (off: any overlap)."
+
+[whole_fov.square_cover]
+default = false
+unit = ""
+help = "Also add the squares of the short side that cover each whole field of view."

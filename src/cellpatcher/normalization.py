@@ -2,7 +2,8 @@
 
 Implements ``docs/normalization_contract.md`` §6–§9 for ``config.normalization``:
 
-- **Scopes.** ``"biological_repeat"`` and ``"image"`` pool the rows of
+- **Scopes** (normalization v0.9.0's words; ``"image"`` is read as ``"fov"``).
+  ``"biological_repeat"``, ``"fov"`` and ``"plane"`` pool the rows of
   ``plane_histograms.csv`` of the patch's group, grouped by the normalization
   brick's ``scope_groups`` (with ``per_time_point`` the time point added to
   the key). A ``biological_repeat`` group is one repeat group: the same
@@ -75,7 +76,7 @@ from cellpatcher.statistics import (
 if TYPE_CHECKING:
     from cellpatcher.config import CellPatcherConfig
 
-CSV_SCOPES = ("biological_repeat", "image")
+CSV_SCOPES = ("biological_repeat", "fov", "plane")
 
 class NormalizationWarning(UserWarning):
     """A normalization runs, but with something the user should know (contract §14)."""
@@ -223,7 +224,8 @@ def run_settings(config) -> dict | None:
     settings = config.normalization
     if not settings.enabled:
         return None
-    return fit_settings(settings).to_dict()
+    with warnings.catch_warnings(action="ignore", category=DeprecationWarning):  # a run record, format kept (ADR 0011)
+        return fit_settings(settings).to_dict()
 
 
 def parameters_from_row(row: Mapping, settings: Mapping) -> object | None:
@@ -241,11 +243,9 @@ def parameters_from_row(row: Mapping, settings: Mapping) -> object | None:
     mbn = require_normalization()
     if not refuse_earlier_parameter_row(row):  # no parameters; a row of an earlier table is refused
         return None
-    brick = mbn.NormalizationSettings(
-        image_type=settings.get("image_type", "fluorescence"), method=settings.get("method", "percentile"),
-        percentile=tuple(settings.get("percentile", (1.0, 99.8))), scope=settings.get("scope", "image"),
-        partial_channels=settings.get("partial_channels", "refuse"),
-    )
+    # A missing key is the brick's default (CellPatcher's, tests/test_settings.py); a missing scope was "image": fov.
+    keys = [key for key in ("image_type", "method", "percentile", "partial_channels") if key in settings]
+    brick = mbn.NormalizationSettings(**{key: settings[key] for key in keys}, scope=settings.get("scope", "fov"))
     return mbn.Parameters.from_columns(row, brick)
 
 
@@ -260,7 +260,7 @@ def normalization_fields(row: Mapping, settings: Mapping) -> dict:
 def group_parameters(config) -> list[dict]:
     """The normalization parameters of every group in ``plane_histograms.csv``, for review before a run.
 
-    For a CSV scope (``biological_repeat`` or ``image``), one entry per group
+    For a CSV scope (``biological_repeat``, ``fov`` or ``plane``), one entry per group
     and channel (and time point with ``per_time_point``), in sorted order:
     ``group`` (as in ``normalization_group``), ``channel`` (its canonical ID), ``t``, ``planes``
     (CSV rows pooled), ``offset``, ``scale`` and ``exact``, or ``problem``
@@ -273,7 +273,7 @@ def group_parameters(config) -> list[dict]:
     """
     normalizer = Normalizer.for_config(config)
     if normalizer is None or normalizer.statistics is None:
-        raise ValueError("Per-group parameters exist for the biological-repeat and image scopes only.")
+        raise ValueError("Per-group parameters exist for the biological-repeat, fov and plane scopes only.")
     normalizer._ensure_index()
     rows = []
     for key in normalizer._index:  # sorted by the brick's scope_groups
@@ -589,7 +589,7 @@ class Normalizer:
                 f"{len(discarded)} patch(es) were discarded because they cannot be normalized from their own "
                 f"pixels (patch_region={self.region!r}, method={self.settings.method!r}):\n"
                 + "\n".join(f"  - {d}" for d in discarded[:20]) + ("\n  ..." if len(discarded) > 20 else "")
-                + "\nUse another method, patch_region or scope (for example scope='image') to keep them.",
+                + "\nUse another method, patch_region or scope (for example scope='fov') to keep them.",
                 NormalizationWarning,
                 stacklevel=3,
             )

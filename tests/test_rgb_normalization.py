@@ -203,7 +203,7 @@ def test_image_scope_pools_r_g_and_b_of_the_whole_image(tmp_path):
         _write_tiff(folder / f"img{index}.tif", image)
     csv_path = _preprocess(folder, tmp_path / "preprocessing")
 
-    result = run_patching_pipeline(folder, config=as_file_run(_config(csv_path, scope="image")))
+    result = run_patching_pipeline(folder, config=as_file_run(_config(csv_path, scope="fov")))
 
     by_image = {}
     for patch, array in zip(result.patches, result.patch_arrays):
@@ -237,7 +237,7 @@ def test_biological_repeat_scope_pools_rgb_across_conditions(tmp_path):
     assert patches[0].normalization_parameters.scale == pytest.approx((high - low,) * 3)
 
 
-@pytest.mark.parametrize("scope", ["image", "patch"])
+@pytest.mark.parametrize("scope", ["fov", "patch"])
 def test_the_declared_image_type_wins_and_a_contradicting_setting_is_refused(tmp_path, scope):
     # CP-4 (P24): the image type is the unit's, declared in the description (Fov.image_type), at every
     # scope of a file run. A setting that contradicts it is refused, naming both; it never overrides it.
@@ -287,11 +287,11 @@ def test_the_declared_rgb_type_of_v28_is_read_through_run_inputs(tmp_path):
     run = make_described_run(tmp_path / "v28", _fixture("v28"))
     csv_path = run.output / "plane_histograms.csv"
     assert recorded_image_type(csv_path) == "rgb"
-    results = run_patching_condition_repeat_tree(run.experiment, config=as_file_run(_config(csv_path, scope="image")))
+    results = run_patching_condition_repeat_tree(run.experiment, config=as_file_run(_config(csv_path, scope="fov")))
     patches = [patch for leaf in results for patch in leaf.result.patches]
     assert patches and {patch.normalization_parameters.method for patch in patches} == {"rgb percentile 1-99.8"}
 
-    fluorescence = as_file_run(_config(csv_path, scope="image"))
+    fluorescence = as_file_run(_config(csv_path, scope="fov"))
     fluorescence.normalization.image_type = "fluorescence"
     with pytest.raises(PreprocessingCheckError, match="declares the image type 'rgb'"):
         run_patching_condition_repeat_tree(run.experiment, config=fluorescence)

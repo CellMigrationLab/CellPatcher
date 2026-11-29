@@ -19,7 +19,7 @@
 | Tests       | `python tools/check.py` (pytest, Ruff and the MorphoBricks code rules against `tools/code_rules_baseline.json`, design v0.4 §9); `PYTHONPATH=src python -m pytest -q` for the tests alone |
 | Environment | `python -m pip install -e .` (add extras as needed: `.[test]`, `.[notebook]`, `.[torch]`) or `conda env create -f environment.yaml`                       |
 
-Key dependencies: `numpy`, `scipy`, `tifffile`, `imageio`, and the MorphoBricks bricks `morphobricks-preprocessing` and `morphobricks-normalization` from GitHub at pinned tags (normalization `v0.8.0` (additive: `time_series`, an underflow fix); preprocessing `v0.9.1` — Spec ADR 0005 steps 2 and 2b: resolver contract v3, `read_objects`, the conversion helpers; v0.6.1 records the verified mask fingerprint; v0.7.0 raises `RunStoppedError` for a stopped run; v0.8.0 reads large tiled images by window, requires `imagecodecs` and refuses TIFF codecs without a measured memory bound, with no format change; v0.9.0 requires normalization `v0.8.0`; v0.9.1 is a patch release: no format change, normalization stays at `v0.8.0`, and the reads CellPatcher uses (`RunInputs.open`, `read_plane`, `read_mask`, `read_objects`) keep their signatures and results) (core, required; normalization is declared at the tag the preprocessing tag pins, owner decision D-h, checked by `tests/test_dependency_pins.py`; histograms, the plane table, plane IDs, pooling and normalization parameters are imported from `morphobricks_normalization`, not from their deprecated preprocessing paths). Optional extras: `ipywidgets`, `matplotlib`, `pillow`, `tqdm`, `joblib`, `jl-hidecode` (notebook extra); `torch` (optional `cellpatcher.torch_dataset` adapter only — never a core dependency); `morphobricks-preprocessing[zarr]` at the same tag (`zarr` extra, formerly `preprocessing`: OME-Zarr images and OME-NGFF label masks).
+Key dependencies: `numpy`, `scipy`, `tifffile`, `imageio`, and the MorphoBricks bricks `morphobricks-preprocessing` and `morphobricks-normalization` from GitHub at pinned tags (normalization `v0.9.0` (Spec ADR 0011: the shared scope words `biological_repeat | fov | plane | patch`, default `biological_repeat`, `image` read as `fov`, and its settings module; before, `v0.8.0`: `time_series`, an underflow fix); preprocessing `v0.9.1` — Spec ADR 0005 steps 2 and 2b: resolver contract v3, `read_objects`, the conversion helpers; v0.6.1 records the verified mask fingerprint; v0.7.0 raises `RunStoppedError` for a stopped run; v0.8.0 reads large tiled images by window, requires `imagecodecs` and refuses TIFF codecs without a measured memory bound, with no format change; v0.9.0 requires normalization `v0.8.0`; v0.9.1 is a patch release: no format change, normalization stays at `v0.8.0`, and the reads CellPatcher uses (`RunInputs.open`, `read_plane`, `read_mask`, `read_objects`) keep their signatures and results) (core, required; normalization is declared at the tag the preprocessing tag pins, owner decision D-h, checked by `tests/test_dependency_pins.py`, except during the ADR 0011 wave: normalization `v0.9.0` is ahead of the `v0.8.0` preprocessing `v0.9.1` pins until preprocessing re-pins, so pip refuses the two together and that test fails until then; histograms, the plane table, plane IDs, pooling and normalization parameters are imported from `morphobricks_normalization`, not from their deprecated preprocessing paths). Optional extras: `ipywidgets`, `matplotlib`, `pillow`, `tqdm`, `joblib`, `jl-hidecode` (notebook extra); `torch` (optional `cellpatcher.torch_dataset` adapter only — never a core dependency); `morphobricks-preprocessing[zarr]` at the same tag (`zarr` extra, formerly `preprocessing`: OME-Zarr images and OME-NGFF label masks).
 
 Current health snapshot (2026-11-19, v0.8.1 release prep: preprocessing `v0.8.0` (`ce1f6c7`) and normalization `v0.7.1` (`fcfaeac`) installed from their tags in a fresh venv, Python 3.13, Linux, editable CellPatcher): `.[test,zarr,notebook]` with CPU `torch` 2.15.0: 3085 passed, 0 skipped (`python tools/check.py` without `PYTEST_ADDOPTS`, one run; code rules and Ruff clean; the smaller extras were not run locally). CI also runs `.[test]` on `windows-latest` (`pytest-windows`): 2980 passed, 42 skipped on #133, every skip an extra that job does not install (zarr, notebook, torch). Preprocessing refuses Z>1 inputs (2-D planes only), so the tests that built Z-stacks use T.
 
@@ -216,8 +216,8 @@ CellPatcher-specific conventions:
   version 2 (`cellpatcher.run_config_file`): `run_config_version` and a
   `preprocessing` section (the run, its manifest's SHA-256, a file run's array
   layout); a file run records no `image_axes`/`mask_axes`/labels; readers
-  refuse other versions and a file without one (config files written by
-  `save_default_config`/`save_config_for_mode` carry version 2). Grid/whole-FOV folder runs accept `mask_folder_path`
+  refuse other versions and a file without one (config JSON files written before v0.10.0 carry
+  version 2; since v0.10.0 `save_default_config`/`save_config_for_mode` write ADR 0011 settings files). Grid/whole-FOV folder runs accept `mask_folder_path`
   (where the run's masks folder is now), and `normalization.experiment_root`/
   `masks_root` say where a moved experiment is for `run_patching` at a CSV
   scope (owner decisions of 2026-11-02).
@@ -236,6 +236,20 @@ CellPatcher-specific conventions:
   The config dataclasses have `slots=True`: setting an unknown attribute
   raises `AttributeError`.
 * `scan_cell_patch_size` computes dataset-level patch-size recommendations.
+* **Settings (Spec ADR 0011, v0.10.0).** `cellpatcher.settings` has the five functions every
+  brick shares (`default_settings(mode=None)`, `load_settings(path_or_mapping=None, mode=None)`,
+  `update_settings`, `save_settings`, `request_parameters(settings, mode)`) plus
+  `config_from_settings`/`settings_from_config`. The defaults are declared once, in
+  `src/cellpatcher/defaults.toml` (package data; `tests/test_settings.py` holds it equal to the config
+  dataclasses, and the percentile and scope words equal to normalization's). Sections: `common`
+  (`CommonConfig`'s fields plus the sub-tables `filters`, `export`, `extraction`, `matching`,
+  `normalization`) and one per mode (`cell`, `grid`, `random`, `whole_fov`); the mode is the selector,
+  never a key. `src/cellpatcher/_brick_settings.py` and its `.PIN` are the Spec's vendored module:
+  never edit them, re-vendor with the Spec's `tools/vendor_settings.py`
+  (`tests/test_brick_settings_pin.py`). `save_default_config`, `save_config_for_mode`, `load_config`
+  and `apply_overrides` are deprecated wrappers, removed in v0.11.0; old config JSON files and every
+  `run_config.json` stay readable by `load_settings` forever. `run_config.json` is a run record, not
+  a settings file: its format is out of scope of the settings contract.
 * `ExtractionConfig.apply_mask` is cell-mode oriented and clears pixels
   outside selected labels before resize/export.
 * Patch identity lives in `src/cellpatcher/ids.py` (decisions D44/D45,
@@ -483,8 +497,9 @@ bricks (core dependencies, pinned tags in `setup.py`), CellPatcher:
   `repeat_group` from the run's description through `RunInputs`, never the
   derived `experiment_design.csv`; owner answer 3 of 2026-11-10; pooled by
   `"pixels"` or `"conditions"`),
-  the image scope or the patch scope (follow-up C2 removed the condition and
-  technical-repeat scopes); per channel for `image_type="fluorescence"`, or
+  the fov, plane or patch scope (the shared scope words of normalization v0.9.0, Spec ADR 0011;
+  default `biological_repeat` since v0.10.0; `image` is read as `fov` with a `DeprecationWarning` and
+  never written; follow-up C2 removed the condition and technical-repeat scopes); per channel for `image_type="fluorescence"`, or
   with R, G and B sharing one offset and scale for `image_type="rgb"`
   (follow-up C3), which must equal the image type the run's description
   declares for each image (`Fov.image_type`, `rgb` or `channels` =
@@ -507,7 +522,7 @@ run's description by `statistics.recorded_image_type` (follow-up C4; `Fov.image_
 - **Inputs:** CellPatcher reads
   `plane_histograms.csv` from
   [morphobricks-preprocessing](https://github.com/CellMigrationLab/morphobricks-preprocessing)
-(needed for the biological-repeat and image scopes), read through the brick's `RunInputs` with its `run_manifest.json` (required since v0.2.0). It still
+(needed for the biological-repeat, fov and plane scopes), read through the brick's `RunInputs` with its `run_manifest.json` (required since v0.2.0). It still
   discovers images with its own folder rules. OME-Zarr images and their
   OME-NGFF `labels/` masks become readable.
 - **Outputs:** optional columns appended to `patches.csv` —

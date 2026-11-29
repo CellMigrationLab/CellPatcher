@@ -23,8 +23,9 @@ with null ``connectivity`` and ``labeller``); ``[]`` when nothing was converted.
 
 A folder or tree run does not record ``common.image_axes``, ``mask_axes`` or the labels: they
 are the run's, not settings (each patch's labels are in ``patches.csv``), so the file loads back
-as a config a file run accepts. Config files (:func:`cellpatcher.save_default_config`) carry the
-same version. Every reader refuses any other version, and a file without one.
+as a config a file run accepts. Config JSON files written before v0.10.0 carry the same version (since
+v0.10.0 :func:`cellpatcher.save_default_config` writes a settings file, Spec ADR 0011, read by
+:func:`cellpatcher.settings.load_settings`). Every reader refuses any other version, and a file without one.
 """
 
 from __future__ import annotations
@@ -132,8 +133,8 @@ def run_config_version(data: Mapping, where: str) -> int:
     if "run_config_version" not in data:
         raise ValueError(
             f"{where} has no run_config_version; this CellPatcher reads version {RUN_CONFIG_VERSION} only. "
-            f"Add \"run_config_version\": {RUN_CONFIG_VERSION} to a config file you wrote, or save it again "
-            "with save_default_config/save_config_for_mode; run the patching again for an older run."
+            f"Add \"run_config_version\": {RUN_CONFIG_VERSION} to a config file you wrote, or write a settings "
+            "file instead (cellpatcher.settings.save_settings); run the patching again for an older run."
         )
     version = data["run_config_version"]
     if type(version) is not int or version != RUN_CONFIG_VERSION:

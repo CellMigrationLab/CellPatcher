@@ -16,6 +16,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import PurePath
 
+from morphobricks_normalization.scope_words import canonical_scope
+
 from cellpatcher.fractions import (
     check_choice,
     check_integer,
@@ -33,7 +35,9 @@ GRID_PARTIAL_MODES = ("flush", "clipped")
 PAD_MODES = ("clip", "constant")
 IMAGE_FORMATS = ("tif", "tiff", "npy")
 NORMALIZATION_METHODS = ("minmax", "percentile", "zscore", "robust_zscore")
-NORMALIZATION_SCOPES = ("biological_repeat", "image", "patch")
+# The scope words every brick shares (morphobricks_normalization.scope_words.SCOPES, normalization v0.9.0;
+# tests/test_settings.py holds them equal). The old word "image" is read as "fov" (canonical_scope).
+NORMALIZATION_SCOPES = ("biological_repeat", "fov", "plane", "patch")
 # Removed without a deprecation period (normalization brick decision N29).
 REMOVED_NORMALIZATION_SCOPES = ("condition", "technical_repeat")
 POOLING_WEIGHTS = ("pixels", "conditions")
@@ -49,7 +53,7 @@ def unknown_scope_message(scope: object) -> str:
     """Return the message for a ``normalization.scope`` that does not exist, as the normalization brick words it."""
     message = (
         f"Scope '{scope}' does not exist. Choose 'biological_repeat' (one biological repeat across all "
-        "conditions), 'image' or 'patch'."
+        "conditions), 'fov' (all Z and T planes of one image), 'plane' (one Z and T of one image) or 'patch'."
     )
     if scope in REMOVED_NORMALIZATION_SCOPES:
         message += (
@@ -234,8 +238,14 @@ def check_normalization_ranges(normalization: object) -> None:
 
 
 def _check_normalization_choices(normalization: object) -> None:
-    """Refuse a ``NormalizationConfig`` text setting outside its choices, or an RGB method that is not percentile."""
+    """Refuse a ``NormalizationConfig`` text setting outside its choices, or an RGB method that is not percentile.
+
+    The one setting changed: a ``scope`` of ``"image"`` becomes ``"fov"`` (normalization v0.9.0).
+    """
     check_choice(normalization.method, NORMALIZATION_METHODS, "normalization.method")
+    # The old word "image" is read as "fov" (with a DeprecationWarning) and never kept, also when it was
+    # assigned after construction.
+    normalization.scope = canonical_scope(normalization.scope, "normalization.scope", stacklevel=6)
     if not isinstance(normalization.scope, str) or normalization.scope not in NORMALIZATION_SCOPES:
         raise ValueError(f"normalization.scope: {unknown_scope_message(normalization.scope)}")
     check_choice(normalization.pooling, POOLING_WEIGHTS, "normalization.pooling")

@@ -5,6 +5,8 @@ setup(
     version="0.9.1",
     package_dir={"": "src"},
     packages=find_packages(where="src"),
+    # The settings defaults (Spec ADR 0011) and the pin of the vendored settings module.
+    package_data={"cellpatcher": ["defaults.toml", "_brick_settings.PIN"]},
     python_requires=">=3.11",
     install_requires=[
         "numpy",
@@ -27,14 +29,16 @@ setup(
         "morphobricks-preprocessing @ git+https://github.com/CellMigrationLab/"
         "morphobricks-preprocessing@v0.9.1",
         # CellPatcher imports the normalization brick directly (plane histograms,
-        # the plane table, pooling, normalization parameters, SINGLE), so it
-        # declares it, at the tag the preprocessing tag above pins (owner
-        # decision D-h; tests/test_dependency_pins.py checks that they agree). v0.7.0 added
+        # the plane table, pooling, normalization parameters, SINGLE, the scope words), so it
+        # declares it (owner decision D-h; tests/test_dependency_pins.py). v0.7.0 added
         # regions.check_region and contracts.refuse_resolver_version (Spec ADR 0005);
         # v0.7.1 writes a signed zero as 0.0 (no API or message change); v0.8.0 is additive:
-        # time_series, plus an underflow fix.
+        # time_series, plus an underflow fix. v0.9.0 (Spec ADR 0011) has the shared scope words
+        # biological_repeat | fov | plane | patch, default biological_repeat, and reads image as
+        # fov. It is ahead of the tag preprocessing v0.9.1 pins (v0.8.0) until preprocessing
+        # re-pins in the same ADR 0011 wave: pip refuses the two URLs together until then.
         "morphobricks-normalization @ git+https://github.com/CellMigrationLab/"
-        "morphobricks-normalization.git@v0.8.0",
+        "morphobricks-normalization.git@v0.9.0",
     ],
     extras_require={
         "test": [

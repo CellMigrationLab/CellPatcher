@@ -143,7 +143,7 @@ def test_v04_split_patches_record_their_one_channel(tmp_path):
 def test_v04_normalized_patches_record_the_same_order_as_normalization_channels(tmp_path, split_channels):
     run = _v04_run(tmp_path)
     output = tmp_path / "out"
-    normalization = NormalizationConfig(enabled=True, method="minmax", scope="image")
+    normalization = NormalizationConfig(enabled=True, method="minmax", scope="fov")
     patches = _patches(run, _config(run, output, split_channels=split_channels, normalization=normalization))
 
     assert patches

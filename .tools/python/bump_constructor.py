@@ -203,6 +203,23 @@ def ensure_extra_files(construct_data: dict, notebooks_root: Path, src_root: Pat
         src_added += 1
         debug(f"Included source file: {src} -> {dst}")
 
+    # Package data under src/ (CellPatcher change: its settings defaults.toml and _brick_settings.PIN,
+    # MorphoBricks-Spec ADR 0011): the app installs the package from these copies, so a data file not
+    # listed here is missing from the installed app. Build and cache outputs are left out.
+    for data_file in sorted(src_root.rglob("*")):
+        rel = data_file.relative_to(repo_root).as_posix()
+        parts = data_file.relative_to(src_root).parts
+        skipped = (
+            not data_file.is_file()
+            or data_file.suffix in (".py", ".pyc", ".pyo")
+            or any(part == "__pycache__" or part.endswith(".egg-info") or part.startswith(".") for part in parts)
+        )
+        if skipped or not rel.startswith("src/"):
+            continue
+        normalized_items.append({rel: f"{project_folder}/{rel}"})
+        src_added += 1
+        debug(f"Included package data: {rel} -> {project_folder}/{rel}")
+
     if only_init_files:
         debug("Only __init__.py files found under src/, skipping setup.py and src change marker packaging")
         included_src_flag = False

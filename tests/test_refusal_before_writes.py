@@ -103,7 +103,7 @@ def test_v17_image_scope_has_no_partial_group_and_runs(tmp_path):
     run = _described_run(tmp_path, "v17")
     output = tmp_path / "out"
     run_patching_condition_repeat_tree(
-        run.experiment, config=_config(run.output, output, scope="image"), combine_metadata=True
+        run.experiment, config=_config(run.output, output, scope="fov"), combine_metadata=True
     )
     with (output / "patches.csv").open(newline="", encoding="utf-8") as handle:
         rows = list(csv.DictReader(handle))
@@ -125,7 +125,7 @@ def test_a_blank_image_the_filters_empty_is_not_refused_up_front(tmp_path):
         tifffile.imwrite(
             folder / "b.tif", np.zeros((32, 32), np.uint16) if blank else rng.integers(10, 200, (32, 32), np.uint16)
         )
-    config = _config(preprocess(root, "YX"), tmp_path / "out", scope="image")
+    config = _config(preprocess(root, "YX"), tmp_path / "out", scope="fov")
     config.filters = FilterConfig(min_mean_intensity=1.0)  # drops every patch of the blank image
     results = run_patching_condition_repeat_tree(root, config=config, combine_metadata=True)
     sources = {patch.source_relative_path for leaf in results for patch in leaf.result.patches}

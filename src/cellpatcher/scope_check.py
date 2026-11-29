@@ -2,7 +2,7 @@
 
 Also refuses, at a CSV scope, a multichannel image without its channel IDs (:func:`refuse_unnamed_channels`).
 
-Issue #107: at a CSV scope (``biological_repeat`` or ``image``) the normalization brick's ``fit`` refuses a
+Issue #107: at a CSV scope (``biological_repeat``, ``fov`` or ``plane``) the normalization brick's ``fit`` refuses a
 group whose planes do not all have every channel some plane of it has (Spec ``A_SCOPE_INCOMPLETE``): a channel
 is never fitted over part of a group nor filled in. Whether a group is complete is decided by the rows of
 ``plane_histograms.csv``, which exist before CellPatcher reads any image, so a folder or tree run checks every

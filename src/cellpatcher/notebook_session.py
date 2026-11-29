@@ -39,6 +39,7 @@ from cellpatcher.pipeline import RUN_CONFIG_FILENAME
 from cellpatcher.run_open import open_run, run_image_type
 from cellpatcher.run_reading import run_layout
 from cellpatcher.run_session import statistics_session
+from cellpatcher.setting_checks import check_run_settings
 
 if TYPE_CHECKING:
     import numpy as np
@@ -276,13 +277,14 @@ def group_parameters_of_run(config: CellPatcherConfig, summary: RunSummary) -> G
         When the run is refused, or its table or design does not fit the settings.
     """
     config = file_run_config(config, summary)
+    check_run_settings(config)  # the config is mutable: re-checked where it is used ("image" is read as "fov")
     settings = config.normalization
     if not settings.enabled:
         raise ValueError("Normalization is off: tick 'Normalize the patches' in step 2 first.")
     if settings.scope not in CSV_SCOPES:
         raise ValueError(
             "The patch scope has no parameters per group: each patch gets them from its own pixels. "
-            "Show the preview to see some, or choose the image or biological-repeat scope."
+            "Show the preview to see some, or choose the biological-repeat, fov or plane scope."
         )
     with statistics_session(), warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always", NormalizationWarning)

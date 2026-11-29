@@ -53,7 +53,7 @@ def _preprocess(root, output, axes, repeats=None, histogram_settings=None):
     return result.csv_path
 
 
-def _config(csv_path, *, mode="grid", image_axes="TCYX", scope="image", method="minmax", **normalization):
+def _config(csv_path, *, mode="grid", image_axes="TCYX", scope="fov", method="minmax", **normalization):
     config = CellPatcherConfig(mode=mode, grid=GridConfig(tile_size=8))
     config.common.image_axes = image_axes
     config.common.extract_arrays = True
@@ -123,7 +123,7 @@ def test_a_tree_of_links_matches_the_brick_statistics(experiment, tmp_path):
 
     patches = [patch for leaf in results for patch in leaf.result.patches]
     assert {patch.source_relative_path for patch in patches} == set(IMAGES)
-    assert all(patch.normalization_scope == "image" for patch in patches)
+    assert all(patch.normalization_scope == "fov" for patch in patches)
 
 
 # ---------------------------------------------------------------------------
@@ -136,7 +136,7 @@ def test_config_defaults_and_validation():
 
     assert cellpatcher.NormalizationConfig is NormalizationConfig
     settings = NormalizationConfig()
-    assert (settings.enabled, settings.method, settings.scope, settings.percentile) == (False, "percentile", "image", (1.0, 99.8))
+    assert (settings.enabled, settings.method, settings.scope, settings.percentile) == (False, "percentile", "biological_repeat", (1.0, 99.8))
     with pytest.raises(ValueError, match="method must be one of"):
         NormalizationConfig(method="quantile")
     with pytest.raises(ValueError, match="Scope 'well' does not exist. Choose 'biological_repeat'"):
@@ -179,13 +179,13 @@ def test_csv_scopes_need_the_table_and_regions_need_cell_mode():
 
 
 # ---------------------------------------------------------------------------
-# Image and group scopes
+# FOV and group scopes
 # ---------------------------------------------------------------------------
 
 
-def test_image_scope_pools_every_z_plane_of_the_image_per_channel(experiment, tmp_path):
+def test_fov_scope_pools_every_z_plane_of_the_image_per_channel(experiment, tmp_path):
     root, stacks, csv_path = experiment
-    config = _config(csv_path, scope="image")
+    config = _config(csv_path, scope="fov")
     config.export.enabled, config.common.output_dir = True, str(tmp_path / "out")
 
     results = _tree(root, config, combine_metadata=True)
@@ -202,7 +202,7 @@ def test_image_scope_pools_every_z_plane_of_the_image_per_channel(experiment, tm
             assert patch.normalization_parameters.channels == ("C0", "C1")
             assert patch.normalization_channels == ("C0", "C1")
             assert (patch.normalization_method, patch.normalization_scope, patch.normalization_group) == (
-                "min-max", "image", patch.source_relative_path,
+                "min-max", "fov", patch.source_relative_path,
             )
             assert patch.normalization_exact is True
 
@@ -217,7 +217,7 @@ def test_image_scope_pools_every_z_plane_of_the_image_per_channel(experiment, tm
     lows = stacks[first["source_relative_path"]].min(axis=(0, 2, 3))
     assert (first["Normalization_Offset_C0"], first["Normalization_Offset_C1"]) == tuple(repr(float(v)) for v in lows)
     saved = json.loads((tmp_path / "out" / RUN_CONFIG_FILENAME).read_text(encoding="utf-8"))
-    assert saved["normalization"]["scope"] == "image"
+    assert saved["normalization"]["scope"] == "fov"
     inputs = saved["normalization_inputs"]
     assert (inputs["schema_version"], inputs["manifest_used"], inputs["manifest_version"]) == ("5", True, "5")
     assert len(inputs["plane_histograms_sha256"]) == 64
@@ -225,7 +225,7 @@ def test_image_scope_pools_every_z_plane_of_the_image_per_channel(experiment, tm
     from morphobricks_normalization import NormalizationSettings, __version__
 
     assert saved["normalization_settings"] == {
-        "library_version": __version__, "image_type": "fluorescence", "method": "minmax", "scope": "image",
+        "library_version": __version__, "image_type": "fluorescence", "method": "minmax", "scope": "fov",
         "per_time_point": False,
     }
     assert NormalizationSettings.from_dict(saved["normalization_settings"]).method_name == "min-max"
@@ -272,9 +272,9 @@ def test_group_parameters_lists_every_group_for_review(experiment):
     every = np.stack([stacks[path] for path in IMAGES])
     assert rows[1]["offset"] == float(every[:, :, 1].min()) and rows[1]["planes"] == 6
     assert rows[1]["exact"] is True
-    rows = group_parameters(_config(csv_path, scope="image", method="minmax"))
+    rows = group_parameters(_config(csv_path, scope="fov", method="minmax"))
     assert [row["group"] for row in rows[::2]] == sorted(IMAGES)
-    with pytest.raises(ValueError, match="biological-repeat and image scopes"):
+    with pytest.raises(ValueError, match="biological-repeat, fov and plane scopes"):
         group_parameters(_config(None, image_axes="YX", scope="patch"))
 
 
@@ -469,7 +469,7 @@ def test_warnings_explain_the_scope(experiment):
             _tree(root, config)
         return " ".join(str(w.message) for w in caught)
 
-    assert "background" in messages(_config(csv_path, scope="image"))
+    assert "background" in messages(_config(csv_path, scope="fov"))
     assert "differences between conditions within a repeat are kept" in messages(
         _config(csv_path, scope="biological_repeat")
     )
@@ -617,7 +617,7 @@ def test_clipping_after_the_brick_equals_clipping_before_rounding():
     rng = np.random.default_rng(1)
     pixels = rng.normal(0.5, 0.4, (3, 64, 64)) * 1000
     parameters = mbn.Parameters(
-        "min-max", "image", "g", True, offset=(1.0, -3.5, 0.25), scale=(999.7, 1000.3, 0.1), channels=("A", "B", "C")
+        "min-max", "fov", "g", True, offset=(1.0, -3.5, 0.25), scale=(999.7, 1000.3, 0.1), channels=("A", "B", "C")
     )
     for clip in ((0.0, 1.0), (0.1, 0.30000001), (-1e-9, 1e-9)):
         new = PatchNormalization(parameters, ("A", "B", "C")).apply(pixels, "CYX", clip=clip)
@@ -635,7 +635,7 @@ def test_run_config_records_the_brick_settings_and_the_description(experiment, t
 
     root, _, csv_path = experiment
     description = (csv_path.parent / "morphobricks.toml").read_bytes()
-    for scope in ("image", "biological_repeat"):
+    for scope in ("fov", "biological_repeat"):
         config = _config(csv_path, scope=scope, pooling="conditions")
         config.export.enabled, config.common.output_dir = True, str(tmp_path / scope)
         _tree(root, config, combine_metadata=True)
@@ -755,7 +755,7 @@ def test_csv_scopes_refuse_a_table_without_its_manifest(experiment):
     alone = csv_path.parent.parent / "alone"
     alone.mkdir()
     (alone / csv_path.name).write_bytes(csv_path.read_bytes())
-    for scope in ("image", "biological_repeat"):
+    for scope in ("fov", "biological_repeat"):
         with pytest.raises(PreprocessingCheckError, match="holds no run_manifest.json") as caught:
             _tree(root, _config(alone / csv_path.name, scope=scope))
         assert [issue.code for issue in caught.value.issues] == ["preprocessing_run_refused"]

@@ -295,20 +295,30 @@ def test_f01_corner_touching_blobs_are_one_object_8_connected(tmp_path):
 
 def test_f01_a_config_with_binary_mask_connectivity_is_refused_as_an_unknown_key(tmp_path):
     # AR10: removed keys are refused by name, never mapped (1 gave 4-connected objects before).
-    from cellpatcher import load_config, save_default_config
+    from cellpatcher import load_config
     from cellpatcher.config import CellConfig
 
     with pytest.raises(TypeError, match="binary_mask_connectivity"):
         CellConfig(binary_mask_connectivity=2)
     with pytest.raises(AttributeError, match="binary_mask_connectivity"):
         CellConfig().binary_mask_connectivity = 1
-    path = tmp_path / "config.json"
-    save_default_config(path)
-    data = json.loads(path.read_text("utf-8"))
-    data.setdefault("cell", {})["binary_mask_connectivity"] = 2
+    from dataclasses import asdict
+
+    from cellpatcher import settings as cp_settings
+
+    path = tmp_path / "config.json"  # a config JSON written before v0.10.0 (version 2)
+    data = {"run_config_version": 2, **asdict(CellPatcherConfig())}
+    data["cell"]["binary_mask_connectivity"] = 2
     path.write_text(json.dumps(data), "utf-8")
     with pytest.raises(TypeError, match="binary_mask_connectivity"):
         load_config(path)
+    with pytest.raises(ValueError, match="binary_mask_connectivity"):
+        cp_settings.load_settings(path)
+    # A settings file (Spec ADR 0011): refused by name too.
+    path = tmp_path / "settings.toml"
+    path.write_text("settings_version = 1\n\n[cell]\nbinary_mask_connectivity = 2\n", "utf-8")
+    with pytest.raises(ValueError, match="binary_mask_connectivity"):
+        cp_settings.load_settings(path)
 
 
 # --- Spec ADR 0005 F13: the resolver's contract version ---------------------------------------

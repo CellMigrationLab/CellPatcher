@@ -166,7 +166,7 @@ class GridConfig:
         """Refuse an unknown ``partial_mode``, or ``"clipped"`` without ``include_partial``.
 
         Also called by the grid strategy, since fields edited after
-        construction (``apply_overrides``, attribute assignment) skip
+        construction (attribute assignment) skip
         ``__post_init__``.
         """
         check_partial_mode(self)
@@ -282,13 +282,17 @@ class NormalizationConfig:
         default: no clip). For example ``(0, 1)`` with ``"percentile"`` or
         ``"minmax"``.
     scope
-        Pixels the parameters come from: ``"biological_repeat"`` (one repeat
-        group: the same biological repeat in every condition, technical
-        repeats merged, as the run's published description pairs them,
-        ``Fov.repeat_group``), ``"image"`` (default: all Z and T planes
-        of the source image) or ``"patch"`` (the patch's own pixels). Per
-        channel, except for ``image_type="rgb"``. The former ``"condition"``
-        and ``"technical_repeat"`` scopes are refused.
+        Pixels the parameters come from, in the scope words every MorphoBricks
+        brick shares (normalization v0.9.0, Spec ADR 0011):
+        ``"biological_repeat"`` (default: one repeat group: the same biological
+        repeat in every condition, technical repeats merged, as the run's
+        published description pairs them, ``Fov.repeat_group``), ``"fov"``
+        (all Z and T planes of the source image), ``"plane"`` (one Z and T
+        plane of the source image) or ``"patch"`` (the patch's own pixels).
+        Per channel, except for ``image_type="rgb"``. The old word
+        ``"image"`` is read as ``"fov"`` with a ``DeprecationWarning`` and never
+        written. The former ``"condition"`` and ``"technical_repeat"`` scopes
+        are refused.
     per_time_point
         Normalize each time point separately (adds ``t`` to the group).
     patch_region
@@ -335,7 +339,7 @@ class NormalizationConfig:
     method: str = "percentile"
     percentile: tuple[float, float] = (1.0, 99.8)
     clip: tuple[float, float] | None = None
-    scope: str = "image"
+    scope: str = "biological_repeat"
     per_time_point: bool = False
     patch_region: str | None = None
     export_values: str = "normalized"
@@ -400,15 +404,14 @@ class CellPatcherConfig:
         cfg.common.output_dir = "./patches"
         cfg.export.enabled = True
 
-    For batch runs where you want to keep a shared base config immutable, use
-    :func:`~cellpatcher.apply_overrides` to produce independent copies::
+    Settings files are loaded, modified and saved with :mod:`cellpatcher.settings`
+    (Spec ADR 0011; the defaults are declared in the package's ``defaults.toml``)::
 
-        from cellpatcher import CellPatcherConfig, apply_overrides
+        from cellpatcher import settings as cp_settings
 
-        base = CellPatcherConfig(mode="grid")
-        for tile_size in [64, 128, 256]:
-            cfg = apply_overrides(base, {"grid.tile_size": tile_size})
-            run_patching_pipeline("./images", config=cfg)
+        settings = cp_settings.load_settings("cellpatcher.toml", mode="grid")
+        settings = cp_settings.update_settings(settings, {"grid": {"tile_size": 64}})
+        cfg = cp_settings.config_from_settings(settings, "grid")
 
     Parameters
     ----------

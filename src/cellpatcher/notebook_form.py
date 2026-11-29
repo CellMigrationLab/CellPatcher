@@ -49,9 +49,11 @@ PLANE_POLICIES = (
     ("First plane", "first"),
     ("One plane (index below)", "select"),
 )
+# The shared scope words (normalization v0.9.0); the default is NormalizationConfig's.
 SCOPES = (
-    ("Image: all planes of the patch's image (recommended)", "image"),
     ("Biological repeat: the repeat group across conditions", "biological_repeat"),
+    ("FOV: all planes of the patch's image", "fov"),
+    ("Plane: the patch's own Z and T plane of its image", "plane"),
     ("Patch: each patch's own pixels", "patch"),
 )
 METHODS = (
@@ -189,12 +191,13 @@ class NormalizationControls:
     @classmethod
     def build(cls) -> NormalizationControls:
         """Return the controls at the defaults of :class:`cellpatcher.NormalizationConfig`."""
+        defaults = NormalizationConfig()
         return cls(
             enabled=_check("Normalize the patches"),
-            scope=_choice("Statistics from", SCOPES, "image"),
-            method=_choice("Method", METHODS, "percentile"),
-            low=_float("Low percentile", 1.0, 100),
-            high=_float("High percentile", 99.8, 100),
+            scope=_choice("Statistics from", SCOPES, defaults.scope),
+            method=_choice("Method", METHODS, defaults.method),
+            low=_float("Low percentile", defaults.percentile[0], 100),
+            high=_float("High percentile", defaults.percentile[1], 100),
             per_time_point=_check("Normalize each time point separately"),
             raw=_check("Export the raw values (parameters in patches.csv)"),
         )
