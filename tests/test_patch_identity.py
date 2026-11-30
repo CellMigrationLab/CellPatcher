@@ -265,13 +265,14 @@ def test_random_planes_are_seeded_by_their_own_indices():
 # ---------------------------------------------------------------------------
 
 
-def test_the_unused_mask_file_name_rule_is_gone():
-    # CP-2 (D86): object_set_from_mask_file had no caller and read "img.ome.tif" as "img.ome";
-    # the object set of a mask file is its preprocessing mask type (object_set_from_mask_type).
+def test_the_mask_name_rules_are_gone():
+    # CP-2 (D86): object_set_from_mask_file had no caller and read "img.ome.tif" as "img.ome".
+    # Issue #145: the object set of a described run is its canonical mask ID, so the sanitised
+    # mask type (object_set_from_mask_type) is gone too.
     from cellpatcher import ids
 
     assert not hasattr(ids, "object_set_from_mask_file")
-    assert ids.object_set_from_mask_type("Nuclei") == "Nuclei"
+    assert not hasattr(ids, "object_set_from_mask_type")
 
 
 def test_object_set_precedence(tmp_path):
@@ -545,10 +546,10 @@ def test_a_folder_run_refuses_config_identity_before_reading(tmp_path, monkeypat
 
 
 @pytest.mark.parametrize("planes", ["keep", "all"])
-def test_a_mask_type_object_set_is_refused_before_any_read(tmp_path, monkeypatch, planes):
-    """Issue #42: the object set from the run's mask type is checked before any image or mask
-    is read. A mask type always gives a valid name today (object_set_from_mask_type replaces
-    other characters), so the refusal is forced to show *when* it is checked."""
+def test_a_mask_id_object_set_is_refused_before_any_read(tmp_path, monkeypatch, planes):
+    """Issue #42: the object set of a described run (its mask ID since issue #145) is checked
+    before any image or mask is read. A mask ID is a Token, always a valid name today, so the
+    refusal is forced to show *when* it is checked."""
     from cellpatcher import file_runs, run_reading
 
     def no_read(*args, **kwargs):
@@ -557,12 +558,12 @@ def test_a_mask_type_object_set_is_refused_before_any_read(tmp_path, monkeypatch
     images, masks = tmp_path / "images", tmp_path / "masks"
     write_array(images / "img.tif", _image(0), axes="YX")
     write_array(masks / "img_cells.tif", _labels(0), axes="YX")
-    monkeypatch.setattr(file_runs, "object_set_from_mask_type", lambda mask_type: "bad/name")
+    monkeypatch.setattr(file_runs, "_described_object_set", lambda object_mask: "bad/name")
     monkeypatch.setattr(run_reading, "read_fov", no_read)
     monkeypatch.setattr(file_runs, "read_fov_mask", no_read)
     config = _cell_config()
     config.common.z_policy = planes
-    with pytest.raises(ValueError, match="object set from mask type 'cells'"):
+    with pytest.raises(ValueError, match="object set from the description's mask ID"):
         _folder(images, mask_folder_path=masks, config=config)
 
 

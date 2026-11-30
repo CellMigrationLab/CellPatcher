@@ -258,13 +258,14 @@ def _refuse_binary_masks_described_as_instances(inputs):
                 )
 
 
-def run_described(root, mapping, *, output_folder, repeats=None, representations=None, **options):
+def run_described(root, mapping, *, output_folder, repeats=None, representations=None, ids=None, **options):
     """``morphobricks_preprocessing.run_experiment``, described: survey, :func:`describe_experiment`, run.
 
     The images (and their channel counts) the description is written from are what preprocessing's
     pass 1 finds (:func:`survey_experiment`, with the run's own masks folder, mask axes, excluded
     images and image type; without a masks folder, the one an earlier run in *output_folder* recorded,
-    which the run takes too; *repeats*, *representations*: as :func:`describe_experiment` takes them).
+    which the run takes too; *repeats*, *representations*, *ids*: as :func:`describe_experiment` takes them,
+    *ids* default :data:`TEST_IDS`).
     The description is published in *output_folder* before the run. Returns the run's result.
     """
     from pathlib import Path
@@ -280,7 +281,9 @@ def run_described(root, mapping, *, output_folder, repeats=None, representations
         root, mapping, output_folder, masks_folder=masks_folder,
         mask_axes=options.get("mask_axes"), exclude=options.get("exclude"), image_type=options.get("image_type"),
     )
-    describe_experiment(output_folder, survey, repeats=repeats, representations=representations)
+    describe_experiment(
+        output_folder, survey, ids=TEST_IDS if ids is None else ids, repeats=repeats, representations=representations
+    )
     result = mbp.run_experiment(root, mapping, output_folder=output_folder, **options)
     if result.written:
         check_masks(output_folder)
@@ -298,7 +301,7 @@ def make_clean_run(folder, **options):
     return make_described_clean_run(folder, **options)
 
 
-def preprocess(root, axes="YX", *, masks=None, output=None, stored=None, representations=None, **options):
+def preprocess(root, axes="YX", *, masks=None, output=None, stored=None, representations=None, ids=None, **options):
     """Run the preprocessing brick on the experiment *root*, described, and return its output folder.
 
     Folder and tree runs read files only through a clean preprocessing run
@@ -307,7 +310,8 @@ def preprocess(root, axes="YX", *, masks=None, output=None, stored=None, represe
     ``morphobricks-preprocessing run --axes`` takes them (*stored*: the
     file's own axes when they differ, e.g. ``"IYX"`` for a plain stack);
     *masks* the masks folder. The output goes beside *root* unless *output* is given.
-    *representations* is the masks' representation by type, as :func:`describe_experiment` takes it.
+    *representations* is the masks' representation by type, and *ids* the declared ID of a folder
+    label or mask type, as :func:`describe_experiment` takes them.
     """
     from pathlib import Path
 
@@ -321,6 +325,7 @@ def preprocess(root, axes="YX", *, masks=None, output=None, stored=None, represe
         output_folder=output,
         masks_folder=masks,
         representations=representations,
+        ids=ids,
         **options,  # image_type, mask_axes, missing_as_singleton, ...
     )
     if not result.written:

@@ -51,9 +51,9 @@ class PatchRegion:
       (one file is one position, D85); an in-memory image with neither is
       refused.
     - ``object_set``: the mask a ``cell``-mode patch's ``label_id`` belongs
-      to (the OME-NGFF label name, the mask file's suffix, or
-      ``common.object_set``; ``"mask"`` when none names it); ``None`` in
-      other modes.
+      to (``common.object_set``, else in folder and tree runs the
+      description's mask ID, issue #145; in memory ``"mask"`` when none
+      names it); ``None`` in other modes.
     - ``image_file``, ``mask_file``: source filenames, from folder-based runs.
     - ``patch_file``: exported patch filename, from ``export_patches``.
     - ``output_height``, ``output_width``: final exported array shape, which

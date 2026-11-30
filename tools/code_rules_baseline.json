@@ -104,8 +104,6 @@
     "src/cellpatcher/ids.py build_patch_id: # Ruff findings non-imperative-mood": 1,
     "src/cellpatcher/ids.py check_unique_position: # Ruff findings missing-type-function-argument": 3,
     "src/cellpatcher/ids.py identity_text: # Ruff findings missing-type-function-argument": 1,
-    "src/cellpatcher/ids.py object_set_from_mask_type: # Ruff findings missing-type-function-argument": 1,
-    "src/cellpatcher/ids.py object_set_from_mask_type: # Ruff findings non-imperative-mood": 1,
     "src/cellpatcher/ids.py parent_patch_id: # Ruff findings missing-type-function-argument": 1,
     "src/cellpatcher/ids.py parent_patch_id: # Ruff findings non-imperative-mood": 1,
     "src/cellpatcher/ids.py patch_token: # Ruff findings missing-type-function-argument": 1,

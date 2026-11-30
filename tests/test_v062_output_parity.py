@@ -14,6 +14,13 @@ digests were regenerated with this module, and nothing else changed. Each new ta
 ``channel_ids`` column removed, has the v0.6.2 digest (``DNA;ACTIN`` in every row, the C order the
 fixtures declare; the grid cases' tables have no rows, so only their header gained the column).
 
+Issue #145 (consolidation item A9) made a described run's object set its canonical mask ID: the
+nine cell-mode cases' digests were regenerated with this module. Their patch pixels are those of
+v0.6.2 (each file's digest unchanged, under its new name), ``images.csv`` and ``positions.csv``
+are unchanged, and in ``patches.csv`` only ``object_set``, ``patch_id``, ``patch_file`` and the
+patch-scope ``normalization_group`` (the patch_id) differ, by the mask type becoming the mask ID
+(``cells`` -> ``Cells``, ``nuclei`` -> ``Nuclei``, ``tumor_region`` -> ``TumorRegion``).
+
 The fixtures' images and masks are made by preprocessing's ``make_described_run``. The cases are
 file runs in every mode: cell mode on each ``instances`` mask (plain, ``apply_mask``, patch-scope
 normalization over the mask), random mode inside each mask, grid (with and without image-scope
