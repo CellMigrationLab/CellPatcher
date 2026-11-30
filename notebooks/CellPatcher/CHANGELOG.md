@@ -15,7 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   `_`): a mask `Cells` of source type `cell masks` gave `cell_masks`, and two masks whose types
   differed only in such characters (`cell masks`, `cell_masks`) gave one object set, so the same
   label in the two masks had one `patch_id`. A run that bound no mask ID is refused instead of
-  named. **Identity change:** `object_set` and `patch_id` (and exported file names) change for
+  named. **Identity change** (approved, owner decision of 2026-11-30): `object_set` and `patch_id` (and exported file names) change for
   every described run whose mask ID differs from its source type; they are unchanged where the
   ID equals the type (the ID the description proposes for a type that is already a valid ID).
   Patch pixels, normalization parameters, `images.csv` and `positions.csv` do not change; with
@@ -23,7 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   fixtures v07/v08 the nine cell-mode cases of `tests/test_v062_output_parity.py` change only in
   these names; their digests were regenerated. Outputs or caches keyed by the old `object_set` or
   `patch_id` must not be reused with the new ones.
-  In-memory runs keep `"mask"` when nothing names the object set. `ids.object_set_from_mask_type`
+  In-memory runs keep `"mask"` when nothing names the object set (owner decision of 2026-11-30). `ids.object_set_from_mask_type`
   (internal, not exported) is removed.
 
 ---
@@ -52,7 +52,7 @@ Release v0.9.1: preprocessing v0.9.1 (pin only)
   `_`): a mask `Cells` of source type `cell masks` gave `cell_masks`, and two masks whose types
   differed only in such characters (`cell masks`, `cell_masks`) gave one object set, so the same
   label in the two masks had one `patch_id`. A run that bound no mask ID is refused instead of
-  named. **Identity change:** `object_set` and `patch_id` (and exported file names) change for
+  named. **Identity change** (approved, owner decision of 2026-11-30): `object_set` and `patch_id` (and exported file names) change for
   every described run whose mask ID differs from its source type; they are unchanged where the
   ID equals the type (the ID the description proposes for a type that is already a valid ID).
   Patch pixels, normalization parameters, `images.csv` and `positions.csv` do not change; with
@@ -60,7 +60,7 @@ Release v0.9.1: preprocessing v0.9.1 (pin only)
   fixtures v07/v08 the nine cell-mode cases of `tests/test_v062_output_parity.py` change only in
   these names; their digests were regenerated. Outputs or caches keyed by the old `object_set` or
   `patch_id` must not be reused with the new ones.
-  In-memory runs keep `"mask"` when nothing names the object set. `ids.object_set_from_mask_type`
+  In-memory runs keep `"mask"` when nothing names the object set (owner decision of 2026-11-30). `ids.object_set_from_mask_type`
   (internal, not exported) is removed.
 
 ---
