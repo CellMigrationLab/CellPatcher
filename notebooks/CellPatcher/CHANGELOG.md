@@ -4,6 +4,22 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## Unreleased
+
+### Fixed
+- Exported patches are no longer delivered when their run config cannot be read (issue #141,
+  consolidation item A1). `iter_exported_patches` and `ExportedPatchTorchDataset` now check the
+  rows' `config_file` with `read_patch_table`'s check before any patch is delivered, and refuse
+  (`PatchTableError`, a `ValueError`) a `run_config.json` that is named but missing, several config
+  names, rows of which only some name one, a config that is not JSON, not a JSON object or not
+  `run_config_version` 2, and rows holding `Normalization_` parameters with no `config_file`.
+  Before, a named but missing config was read as "no normalization": files exported with
+  `export_values="raw"` were returned as raw values where normalized ones were expected, with no
+  error. `iter_exported_patches` now refuses when called rather than at the first patch, and
+  `load_exported_patch` refuses a row naming a config file when no `run_config` is given.
+  Values are unchanged for every table that was read correctly before (parity tests).
+
+---
 ## [0.9.1] - 2026-11-27
 
 ### Changed
