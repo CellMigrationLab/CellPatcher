@@ -469,7 +469,7 @@ from GitHub at a pinned version) **[D1]**.
   before/after preview; user guide [normalization.md](normalization.md).
 - **Follow-up C1 — The normalization brick's fitting and columns:** *Done (October 2026),*
   as planned in the normalization brick's
-  [CellPatcher follow-up](https://github.com/CellMigrationLab/morphobricks-normalization/blob/main/docs/followup_cellpatcher.md).
+  [CellPatcher follow-up](https://github.com/CellMigrationLab/morphobricks-normalization/blob/main/docs/archive/followup_cellpatcher.md).
   Parameters come from the brick's `fit` and are applied with `Parameters.apply` (every scope;
   CellPatcher's group scopes are fitted as groups of rows until C2 replaces them);
   `normalization.clip` stays in CellPatcher, after `apply`, because the brick never clips
