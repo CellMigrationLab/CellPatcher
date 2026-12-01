@@ -366,8 +366,10 @@ def _typed(text: str, kind: type, optional: bool, column: str):
     raise TypeError(f"no reader for {column} ({kind})")
 
 
-def _read_run_config(csv_path: Path, names: set[str], problems: list[str]) -> dict | None:
-    """The ``run_config.json`` the rows' ``config_file`` names (relative to the CSV's folder), or None."""
+def _read_run_config(
+    csv_path: Path, names: set[str], problems: list[str], *, folder: Path | None = None
+) -> dict | None:
+    """Return the ``run_config.json`` the rows' ``config_file`` names (in *folder*, else the CSV's), or None."""
     import json
 
     named = names - {""}
@@ -379,7 +381,7 @@ def _read_run_config(csv_path: Path, names: set[str], problems: list[str]) -> di
     if len(named) > 1:
         problems.append(f"the rows name several config files {sorted(named)}; CellPatcher writes one per table")
         return None
-    path = csv_path.parent / named.pop()
+    path = (Path(folder) if folder is not None else csv_path.parent) / named.pop()
     if not path.is_file():
         problems.append(f"config file {path} does not exist")
         return None

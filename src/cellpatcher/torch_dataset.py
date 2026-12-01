@@ -1,13 +1,12 @@
 from dataclasses import dataclass
 from pathlib import Path
 import csv
-import json
 
 import numpy as np
 
 from cellpatcher.axes import axis_index, normalize_axes, refuse_transposed_inputs, require_spatial_axes
 from cellpatcher.config import CellPatcherConfig, CommonConfig, ExtractionConfig
-from cellpatcher.delivery import _refuse_file, on_load_normalizer, patch_array, patch_axes
+from cellpatcher.delivery import _refuse_file, on_load_normalizer, patch_array, patch_axes, table_run_config
 from cellpatcher.io import read_array
 from cellpatcher.export import sanitize_filename, written_columns
 
@@ -296,7 +295,6 @@ class ExportedPatchTorchDataset(torch.utils.data.Dataset):
             raise FileNotFoundError(f"metadata_file not found: {self._metadata_file}")
 
         self._root_dir = Path(root_dir) if root_dir is not None else self._metadata_file.parent
-        self._run_configs: dict = {}
         self._axes = axes
         self._tensor_config = tensor_config if tensor_config is not None else PatchTensorConfig()
         self._transform = transform
@@ -330,17 +328,16 @@ class ExportedPatchTorchDataset(torch.utils.data.Dataset):
                     "metadata_file has a 'repeat' column, which CellPatcher does not write; run CellPatcher again."
                 )
             self._rows = list(reader)
+        # The rows' run_config.json is checked before any patch is delivered (issue #141): a missing,
+        # several or malformed config is refused, never read as "the files hold normalized values".
+        self._run_config_data = table_run_config(self._metadata_file, self._rows, folder=self._root_dir)
 
     def __len__(self):
         return len(self._rows)
 
     def _run_config(self, row):
-        """The run_config.json named by a row's config_file, read once; None without one."""
-        name = row.get("config_file") or ""
-        if name not in self._run_configs:
-            path = self._root_dir / name if name else None
-            self._run_configs[name] = json.loads(path.read_text(encoding="utf-8")) if path and path.is_file() else None
-        return self._run_configs[name]
+        """The run_config.json the table's rows name (checked at construction); None without one."""
+        return self._run_config_data
 
     def _resolve_row_path(self, row: dict) -> Path:
         patch_id = row.get("patch_id")
