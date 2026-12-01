@@ -54,9 +54,9 @@ from cellpatcher.io import (
 )
 from cellpatcher.filters import compute_threshold, filter_regions, foreground_fraction
 from cellpatcher.mask_windows import WindowedMask, windowed_foreground_counts
+from cellpatcher.object_extent import CropExtent, fit_max_object_extent, max_object_extent
 from cellpatcher.object_geometry import (
     ObjectBoxes,
-    border_labels,
     object_boxes,
     object_sides,
 )
@@ -65,6 +65,20 @@ from cellpatcher.patch_checks import (
     WindowRecord,
     check_patch_bounds,
     context_bounds,
+)
+from cellpatcher.patch_sets import (
+    EmptyRegion,
+    PatchDescriptor,
+    PatchPlane,
+    PatchSet,
+    PatchSetError,
+    PlaneCut,
+    PlaneRefusal,
+    cut_patch_set,
+    cut_run_patch_sets,
+    cut_sets,
+    fit_patch_side,
+    object_mask_refusal,
 )
 from cellpatcher.pipeline import RUN_CONFIG_FILENAME, PatchingResult, run_patching
 from cellpatcher.preprocess import (
@@ -171,7 +185,22 @@ __all__ = [
     "ObjectBoxes",
     "object_boxes",
     "object_sides",
-    "border_labels",
+    # Run-level crop extent and patch sets (Spec ADR 0012 FP3, FP4), moved from MorphoFeature.
+    "CropExtent",
+    "max_object_extent",
+    "fit_max_object_extent",
+    "PatchSet",
+    "PatchDescriptor",
+    "PatchPlane",
+    "PatchSetError",
+    "PlaneRefusal",
+    "EmptyRegion",
+    "PlaneCut",
+    "cut_patch_set",
+    "cut_sets",
+    "object_mask_refusal",
+    "fit_patch_side",
+    "cut_run_patch_sets",
     "PatchBoundsError",
     "check_patch_bounds",
     "WindowRecord",

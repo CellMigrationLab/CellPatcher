@@ -223,11 +223,9 @@ def test_fov_scope_pools_every_z_plane_of_the_image_per_channel(experiment, tmp_
     from morphobricks_normalization import NormalizationSettings, content_sha256
     from morphobricks_normalization.settings import load_settings, request_parameters
 
-    # The table's content digest, its identity (Spec ADR 0008 PQ6).
-    assert inputs["plane_histograms_content_sha256"] == content_sha256(csv_path)
+    assert inputs["plane_histograms_content_sha256"] == content_sha256(csv_path)  # its identity (ADR 0008 PQ6)
     assert load_config(tmp_path / "out" / RUN_CONFIG_FILENAME).normalization == config.normalization
-    # The brick's settings, every key (to_settings()["common"]; normalization v0.10.0 removed to_dict).
-    expected = NormalizationSettings(image_type="fluorescence", method="minmax", scope="fov")
+    expected = NormalizationSettings(image_type="fluorescence", method="minmax", scope="fov")  # every key
     assert saved["normalization_settings"] == dict(expected.to_settings()["common"])
     loaded = NormalizationSettings(**request_parameters(load_settings({"common": saved["normalization_settings"]})))
     assert loaded == expected and loaded.method_name == "min-max"

@@ -153,7 +153,7 @@ def _repeat_scope(run, tmp_path):
 def test_p25_normalization_pools_by_the_runs_repeat_group_not_the_folder_name(tmp_path, name):
     # The repeat groups are Fov.repeat_group through RunInputs (owner answer 3, AR11 (3)), never the derived
     # experiment_design.csv (an output only, which preprocessing v0.5.1 always writes; the next test changes it).
-    from cellpatcher.normalization import repeat_groups
+    from cellpatcher.normalization import run_repeat_groups as repeat_groups
     from cellpatcher.run_open import load_plane_statistics
 
     run = _described_run(tmp_path, name)
@@ -169,7 +169,7 @@ def test_p25_normalization_pools_by_the_runs_repeat_group_not_the_folder_name(tm
 def test_a_missing_repeat_group_is_refused_never_grouped_by_folder(tmp_path, monkeypatch):
     from morphobricks_preprocessing.run_inputs import RunInputs
 
-    from cellpatcher.normalization import repeat_groups
+    from cellpatcher.normalization import run_repeat_groups as repeat_groups
     from cellpatcher.run_open import load_plane_statistics
 
     run = _described_run(tmp_path, "v30")
@@ -181,12 +181,15 @@ def test_a_missing_repeat_group_is_refused_never_grouped_by_folder(tmp_path, mon
         repeat_groups(statistics)
     assert [issue.code for issue in error.value.issues] == ["missing_repeat_group"]
     assert fovs[0].relative_path in str(error.value)
+    # preprocessing's refusal (Spec ADR 0012 FP1, FP7), passed on with its code, str() and paths.
+    cause = error.value.__cause__
+    assert (error.value.issues[0].message, list(error.value.issues[0].paths)) == (str(cause), list(cause.paths))
 
 
 def test_one_folder_with_two_repeat_groups_is_refused(tmp_path, monkeypatch):
     from morphobricks_preprocessing.run_inputs import RunInputs
 
-    from cellpatcher.normalization import repeat_groups
+    from cellpatcher.normalization import run_repeat_groups as repeat_groups
     from cellpatcher.run_open import load_plane_statistics
 
     run = _described_run(tmp_path, "v03")

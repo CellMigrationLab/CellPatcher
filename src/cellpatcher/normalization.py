@@ -127,55 +127,29 @@ def validate_normalization(config) -> None:
         )
 
 
-def repeat_groups(statistics: PlaneStatistics) -> dict[tuple[str, str], str]:
-    """Return the repeat group of every ``(condition, biological_repeat)`` of the run, from its description.
+def run_repeat_groups(statistics: PlaneStatistics) -> dict[tuple[str, str], str]:
+    """Return the run's repeat group of every ``(condition, biological_repeat)``: ``RunInputs.repeat_groups()``.
 
-    The ``biological_repeat`` scope pools one repeat group: ``Fov.repeat_group``, the repeat ID the
-    published description gives each FOV through ``RunInputs`` (Spec ADR 0002 AR11 (3)), never the
-    derived ``experiment_design.csv`` (an output only) nor a folder name. The keys are the FOV key's
-    condition and biological-repeat labels, as the normalization brick's ``scope_groups`` takes them.
+    The ``biological_repeat`` scope pools one repeat group, as the run's published description pairs
+    the repeats (``Fov.repeat_group``). The groups have one source, preprocessing's
+    ``RunInputs.repeat_groups()`` (Spec ADR 0012 FP1), which replaced CellPatcher's own
+    ``repeat_groups`` in v0.10.0; this only passes its refusal on.
 
     Raises
     ------
     PreprocessingCheckError
-        ``missing_repeat_group`` when a FOV of the run has none, or ``repeat_group_conflict``
-        when the images of one condition and biological-repeat folder name two repeat groups.
+        One issue with the code (``missing_repeat_group`` or ``repeat_group_conflict``), ``str()`` and
+        paths of preprocessing's ``FitError``, unchanged (Spec ADR 0005 propagation rule), and an empty
+        action: the fix is in the message.
     """
+    from morphobricks_preprocessing import FitError
     from morphobricks_preprocessing.validation import error
 
-    groups: dict[tuple[str, str], set[str]] = defaultdict(set)
-    missing = []
-    for fov in statistics.inputs.fovs():
-        if not fov.repeat_group:
-            missing.append(fov.relative_path)
-            continue
-        groups[(fov.key[0], fov.key[1])].add(fov.repeat_group)
-    if missing:
-        raise PreprocessingCheckError([
-            error(
-                "missing_repeat_group",
-                "normalization.scope='biological_repeat' pools the biological repeats as the run's experiment "
-                "description pairs them, but these images of the run have no repeat group.",
-                missing,
-                "Run preprocessing again on the experiment with its published description, and give CellPatcher "
-                "that run.",
-            )
-        ])
-    conflicts = sorted(key for key, names in groups.items() if len(names) > 1)
-    if conflicts:
-        raise PreprocessingCheckError([
-            error(
-                "repeat_group_conflict",
-                "The run's description gives several repeat groups to the images of one condition and "
-                "biological-repeat folder ("
-                + "; ".join(f"{'/'.join(key)}: {', '.join(sorted(groups[key]))}" for key in conflicts)
-                + "), so the biological_repeat scope cannot pool them.",
-                [str(statistics.manifest_path)],
-                "Correct the experiment description in the preprocessing notebook, publish it and run "
-                "preprocessing again.",
-            )
-        ])
-    return {key: next(iter(names)) for key, names in sorted(groups.items())}
+    try:
+        groups = statistics.inputs.repeat_groups()
+    except FitError as exc:
+        raise PreprocessingCheckError([error(exc.code, str(exc), list(exc.paths))]) from exc
+    return dict(groups.groups)
 
 
 def normalization_inputs(config: CellPatcherConfig) -> dict | None:
@@ -202,7 +176,7 @@ def normalization_inputs(config: CellPatcherConfig) -> dict | None:
         "preprocessing_version": _preprocessing().__version__,
     }
     if settings.scope == "biological_repeat":
-        repeat_groups(statistics)
+        run_repeat_groups(statistics)
         inputs.update(description_sha256=manifest.experiment_description["sha256"])
     return inputs
 
@@ -354,7 +328,7 @@ class Normalizer:
                 stacklevel=2,
             )
             if settings.scope == "biological_repeat":
-                groups = repeat_groups(statistics)
+                groups = run_repeat_groups(statistics)
         mbn = require_normalization()
         for issue in mbn.check_settings(fit_settings(settings), statistics_file=statistics is not None):
             warnings.warn(issue.message, NormalizationWarning, stacklevel=2)

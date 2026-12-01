@@ -1,6 +1,7 @@
 from operator import index
 
 import numpy as np
+from morphobricks_preprocessing import border_labels
 
 from cellpatcher.axes import axis_index, normalize_axes, refuse_transposed_mask_axes
 from cellpatcher.config import CellConfig
@@ -138,7 +139,8 @@ class CellSegmentationStrategy(BasePatchStrategy):
 
         labeled = self.object_labels(selected, image_id=image_id)
 
-        object_ids = [int(v) for v in np.unique(labeled) if int(v) != 0]
+        # The objects on the border: the one border rule, preprocessing's (Spec ADR 0012 FP9).
+        object_ids, border_objects = [int(v) for v in np.unique(labeled) if int(v) != 0], border_labels(labeled)
         patches: list[PatchRegion] = []
 
         # One patch per labeled object; objects are skipped (not raised on)
@@ -160,7 +162,7 @@ class CellSegmentationStrategy(BasePatchStrategy):
             obj_h = y_max - y_min + 1
             obj_w = x_max - x_min + 1
 
-            touches_border = y_min == 0 or x_min == 0 or y_max == image_h - 1 or x_max == image_w - 1
+            touches_border = label_id in border_objects
             if self.config.exclude_border and touches_border:
                 continue
 

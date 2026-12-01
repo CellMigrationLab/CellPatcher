@@ -1,5 +1,8 @@
 """object_sides, border_labels and object_boxes (D86 API C1) and scan_cell_objects on them.
 
+``border_labels`` is preprocessing's since CellPatcher v0.10.0 (Spec ADR 0012 FP9): CellPatcher's moved
+there unchanged, and these tests hold it equal to CellPatcher's before (ADR 0012 T8).
+
 The references below are the implementations the new functions replace: the
 per-object loop of scan_cell_objects before D86, and MorphoFeature's
 object_extent.object_sides/assembly.border_labels (copied byte-for-byte in
@@ -8,10 +11,11 @@ MorphoEmbed's provider_crop_scale). The outputs must be identical.
 
 import numpy as np
 import pytest
+from morphobricks_preprocessing import border_labels
 
+import cellpatcher
 from cellpatcher import (
     CellConfig,
-    border_labels,
     object_boxes,
     object_sides,
     scan_cell_objects,
@@ -208,3 +212,11 @@ def test_a_label_one_above_the_int32_maximum_is_refused():
     for function in (object_sides, border_labels, object_boxes):
         with pytest.raises(ValueError, match="2147483647"):
             function(mask)
+
+
+def test_the_border_rule_is_preprocessings_alone():
+    # Spec ADR 0012 FP9: one border rule, preprocessing's; CellPatcher keeps no copy of it.
+    import cellpatcher.object_geometry as geometry
+
+    assert not hasattr(cellpatcher, "border_labels") and "border_labels" not in cellpatcher.__all__
+    assert not hasattr(geometry, "border_labels") and not hasattr(geometry, "_checked_mask")

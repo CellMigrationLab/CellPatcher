@@ -34,7 +34,7 @@ from cellpatcher.normalization import (
     CSV_SCOPES,
     check_image_type,
     fit_settings,
-    repeat_groups,
+    run_repeat_groups,
     validate_normalization,
 )
 from cellpatcher.pipeline import (
@@ -385,7 +385,7 @@ def _csv_statistics(
     statistics = statistics_of(inputs)
     keep_in_session(statistics)
     if settings.scope == "biological_repeat":
-        repeat_groups(statistics)
+        run_repeat_groups(statistics)
     rows_only = PlaneStatistics(statistics.plane_histograms, statistics.records, statistics.content_sha256)
     check_images(rows_only, dict(layouts))
     planes = [  # issue #107: before any read, from the table and the planes z_policy/t_policy choose
@@ -393,7 +393,7 @@ def _csv_statistics(
         for fov in inputs.fovs()
         for choice in chosen_planes(fov, layouts[fov.relative_path], config.common, single_planes=True)
     ]
-    groups = repeat_groups(statistics) if settings.scope == "biological_repeat" else None
+    groups = run_repeat_groups(statistics) if settings.scope == "biological_repeat" else None
     refuse_incomplete_scopes(statistics.records, fit_settings(settings), groups, planes)
     return statistics
 

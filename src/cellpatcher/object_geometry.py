@@ -1,15 +1,16 @@
 """Bounding boxes of the objects of a 2D instance mask, computed in one pass.
 
 The patch geometry other MorphoBricks bricks need from a mask (MorphoBricks
-decision D86, API C1): each object's bounding-box side, and the objects that
-touch the image border. MorphoFeature (``object_extent.object_sides``,
-``assembly.border_labels``) and MorphoEmbed (``provider_crop_scale``) kept
+decision D86, API C1): each object's bounding-box side. MorphoFeature
+(``object_extent.object_sides``) and MorphoEmbed (``provider_crop_scale``) kept
 byte-for-byte copies of this; :func:`cellpatcher.scan_cell_objects` uses the
 same boxes, so a patch size fitted downstream and CellPatcher's own scan agree.
 
-Labels are checked with the preprocessing brick's ``check_labels`` (owner
-decision D-b): whole-number labels from 0 (background) to the int32 maximum;
-a float mask is refused even when its values are whole numbers.
+Which objects touch the image border is preprocessing's ``border_labels``, the one border rule
+(Spec ADR 0012 FP9): CellPatcher's own ``border_labels`` and its label check moved there in v0.10.0,
+unchanged, and :func:`object_sides` and the cell scan call it. The masks are checked with
+preprocessing's ``checked_labels`` (owner decision D-b): 2-D, not empty, whole-number labels from 0
+(background) to the int32 maximum; a float mask is refused even when its values are whole numbers.
 
 It labels nothing (Spec ADR 0005 BM2, BM6): a ``binary`` mask becomes objects only in a
 described file run, through preprocessing's ``RunInputs.read_objects`` with the conversion the
@@ -70,18 +71,6 @@ class ObjectBoxes:
         return (self.y_min == 0) | (self.x_min == 0) | (self.y_max == height - 1) | (self.x_max == width - 1)
 
 
-def _checked_mask(labels, name: str) -> np.ndarray:
-    from morphobricks_preprocessing.masks import check_labels
-
-    mask = np.asarray(labels)
-    if mask.ndim != 2:
-        raise ValueError(f"{name} must be a 2D instance mask (Y, X); got {mask.ndim} dimensions, shape {mask.shape}.")
-    if mask.size == 0:
-        raise ValueError(f"{name} is empty (shape {mask.shape}).")
-    check_labels(mask, name)
-    return mask
-
-
 def object_boxes(labels, name: str = "the mask") -> ObjectBoxes:
     """Bounding boxes and areas of every object of a 2D instance mask.
 
@@ -96,9 +85,11 @@ def object_boxes(labels, name: str = "the mask") -> ObjectBoxes:
     ------
     ValueError
         If the mask is not 2D, is empty, or its labels are not whole numbers
-        from 0 to the int32 maximum (preprocessing ``check_labels``).
+        from 0 to the int32 maximum (preprocessing ``checked_labels``).
     """
-    mask = _checked_mask(labels, name)
+    from morphobricks_preprocessing import checked_labels
+
+    mask = checked_labels(labels, name)
     rows, cols = np.nonzero(mask)
     values = mask[rows, cols].astype(np.int64)
     order = np.argsort(values, kind="stable")
@@ -119,34 +110,20 @@ def object_boxes(labels, name: str = "the mask") -> ObjectBoxes:
     )
 
 
-def border_labels(labels, name: str = "the mask") -> frozenset[int]:
-    """The non-zero labels with at least one pixel on the image border.
-
-    Raises
-    ------
-    ValueError
-        As :func:`object_boxes`.
-    """
-    mask = _checked_mask(labels, name)
-    edges = np.concatenate([mask[0, :], mask[-1, :], mask[:, 0], mask[:, -1]])
-    return frozenset(int(label) for label in np.unique(edges) if label != 0)
-
-
 def object_sides(labels, name: str = "the mask") -> dict[int, int]:
     """Label -> bounding-box side (the larger of height and width) of every interior object.
 
-    Objects with a pixel on the image border are left out (their box is cut
-    by the image edge), as MorphoFeature's crop-extent fit and MorphoEmbed's
-    crops need.
+    Objects with a pixel on the image border (preprocessing's ``border_labels``) are left out (their
+    box is cut by the image edge), as the crop-extent fit (:func:`cellpatcher.max_object_extent`) and
+    MorphoEmbed's crops need.
 
     Raises
     ------
     ValueError
         As :func:`object_boxes`.
     """
+    from morphobricks_preprocessing import border_labels
+
     boxes = object_boxes(labels, name)
-    return {
-        int(label): int(side)
-        for label, side, border in zip(boxes.labels, boxes.side, boxes.touches_border)
-        if not border
-    }
+    border = border_labels(labels, name)
+    return {int(label): int(side) for label, side in zip(boxes.labels, boxes.side) if int(label) not in border}
