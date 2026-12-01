@@ -53,7 +53,6 @@
     "src/cellpatcher/export.py <module>: # Ruff findings missing-required-import": 1,
     "src/cellpatcher/export.py <module>: # Ruff findings undocumented-public-module": 1,
     "src/cellpatcher/export.py _read_run_config: # Ruff findings line-too-long": 1,
-    "src/cellpatcher/export.py _read_run_config: # Ruff findings non-imperative-mood": 1,
     "src/cellpatcher/export.py _table_cells: # Ruff findings non-imperative-mood": 1,
     "src/cellpatcher/export.py _table_cells: # Ruff findings zip-without-explicit-strict": 1,
     "src/cellpatcher/export.py _typed: # Ruff findings missing-return-type-private-function": 1,

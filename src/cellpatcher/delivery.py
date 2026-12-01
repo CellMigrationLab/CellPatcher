@@ -24,7 +24,6 @@ of resized or masked patches up to float32 rounding).
 from __future__ import annotations
 
 import csv
-import json
 import os
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
@@ -34,6 +33,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from cellpatcher.axes import normalize_axes, refuse_transposed_image_axes, refuse_transposed_mask_axes
+from cellpatcher.export import PatchTableError, _read_run_config
 from cellpatcher.extract import extract_patch
 from cellpatcher.io import read_array
 from cellpatcher.masking import apply_label_mask_to_patch
@@ -164,18 +164,58 @@ def iter_exported_patches(metadata_file, *, root_dir=None) -> Iterator[tuple[dic
     *root_dir* is where ``patch_file`` paths are relative to: the CSV's
     folder by default. Each row's ``config_file`` (``run_config.json``) says
     whether its files hold raw values; see :func:`load_exported_patch`.
+
+    The rows' config association is checked when this is called, before any
+    patch is delivered (issue #141), with the check of
+    :func:`cellpatcher.read_patch_table` (:func:`cellpatcher.export.table_run_config`):
+    a ``config_file`` that is missing, named by only some rows, not one file
+    for every row, not a JSON object or not a run config version this
+    CellPatcher reads is refused (``PatchTableError``), and so are rows with
+    normalization parameters that name none.
     """
     metadata_file = Path(metadata_file)
     root = Path(root_dir) if root_dir is not None else metadata_file.parent
-    run_configs: dict[str, dict | None] = {}
     with metadata_file.open(newline="", encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
+    run_config = table_run_config(metadata_file, rows, folder=root)
+    return _iter_rows(rows, root, run_config)
+
+
+def _iter_rows(rows: list[dict], root: Path, run_config: dict | None) -> Iterator[tuple[dict, np.ndarray]]:
     for row in rows:
-        name = row.get("config_file") or ""
-        if name not in run_configs:
-            path = root / name if name else None
-            run_configs[name] = json.loads(path.read_text(encoding="utf-8")) if path and path.is_file() else None
-        yield row, load_exported_patch(row, root_dir=root, run_config=run_configs[name])
+        yield row, load_exported_patch(row, root_dir=root, run_config=run_config)
+
+
+def table_run_config(csv_path: str | os.PathLike, rows: list[dict], *, folder: Path) -> dict | None:
+    """Return the one ``run_config.json`` the rows of a ``patches.csv`` name, checked before delivery.
+
+    :func:`cellpatcher.read_patch_table`'s check, for the readers of exported files (issue #141):
+    the ``config_file`` (in *folder*) must be named by every row or by none, be one file, exist,
+    hold a JSON object and be a run config version this CellPatcher reads. Rows with normalization
+    parameters and no ``config_file`` are refused too: whether their files hold raw values is unknown.
+    None when no row names a config file and none has parameters.
+
+    Raises
+    ------
+    PatchTableError
+        Listing every problem.
+    """
+    problems: list[str] = []
+    names = {row.get("config_file") or "" for row in rows}
+    run_config = _read_run_config(Path(csv_path), names, problems, folder=folder)
+    if run_config is None and not problems and any(_has_parameters(row) for row in rows):
+        problems.append("rows hold normalization parameters but name no config_file")
+    if problems:
+        raise PatchTableError(
+            f"{csv_path}: " + "; ".join(problems) + ". The patches are not delivered: without their run's "
+            "run_config.json raw values could be returned as normalized ones. Keep the run_config.json "
+            "CellPatcher wrote beside the table, or export the patches again."
+        )
+    return run_config
+
+
+def _has_parameters(row: Mapping) -> bool:
+    return any(isinstance(name, str) and name.startswith("Normalization_") and value for name, value in row.items())
 
 
 def on_load_normalizer(row: Mapping, run_config: Mapping | None) -> Callable[[np.ndarray], np.ndarray]:
@@ -186,6 +226,12 @@ def on_load_normalizer(row: Mapping, run_config: Mapping | None) -> Callable[[np
     """
     if run_config is not None:
         run_config_version(run_config, "run_config.json")
+    elif row.get("config_file"):
+        raise ValueError(
+            f"The row of patch {row.get('patch_id')!r} names the config file {row['config_file']!r}, but no run "
+            "config was given: without it whether the file holds raw values cannot be told (issue #141). Pass "
+            "that run_config.json's content as run_config, or use cellpatcher.iter_exported_patches."
+        )
     settings = (run_config or {}).get("normalization") or {}
     if settings.get("export_values") != "raw":
         return _as_stored
