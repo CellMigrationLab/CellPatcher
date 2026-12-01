@@ -490,7 +490,7 @@ bricks (core dependencies, pinned tags in `setup.py`), CellPatcher:
   in folder and tree runs from each image's path under the root (a linked
   image or folder keeps the link's path, as in the brick; since preprocessing
   v0.4.0rc4 a link must stay inside the experiment folder: `link_outside_folder`);
-- opens the preprocessing run that wrote `plane_histograms.csv` through
+- opens the preprocessing run that wrote `plane_histograms.parquet` through
   the brick's `RunInputs` (v0.2.0, CP-1: table, design and v0.4
   `run_manifest.json`, all required; `cellpatcher.statistics`) and runs the
   checks of contract §5;
@@ -525,7 +525,7 @@ The notebook offers all of these, with the image type taken from the
 run's description by `statistics.recorded_image_type` (follow-up C4; `Fov.image_type` since CP-4). In summary:
 
 - **Inputs:** CellPatcher reads
-  `plane_histograms.csv` from
+  `plane_histograms.parquet` from
   [morphobricks-preprocessing](https://github.com/CellMigrationLab/morphobricks-preprocessing)
 (needed for the biological-repeat, fov and plane scopes), read through the brick's `RunInputs` with its `run_manifest.json` (required since v0.2.0). It still
   discovers images with its own folder rules. OME-Zarr images and their
@@ -733,7 +733,7 @@ and technical-repeat-subfolder cases.
 
 | Step | Repo          | Description                                                          | Link                                                        |
 | ---- | ------------- | --------------------------------------------------------------------- | ------------------------------------------------------------ |
-| 0 (optional) | morphobricks-preprocessing | Folder and metadata validation, per-plane intensity histograms (`plane_histograms.csv`) and normalization methods; used by CellPatcher's planned normalization (§5) | https://github.com/CellMigrationLab/morphobricks-preprocessing |
+| 0 (optional) | morphobricks-preprocessing | Folder and metadata validation, per-plane intensity histograms (`plane_histograms.parquet`) and normalization methods; used by CellPatcher's planned normalization (§5) | https://github.com/CellMigrationLab/morphobricks-preprocessing |
 | 1    | CellPatcher   | Image patching                                                       | https://github.com/CellMigrationLab/CellPatcher              |
 | 2    | fiberfeatures | Feature extraction (starting point; many more feature-extraction repos expected over time) | https://github.com/CellMigrationLab/fiberfeatures/tree/main  |
 | 3    | BioExplainer  | Downstream analysis / XAI (initial version; not yet updated to follow the standards in this document) | https://github.com/CellMigrationLab/BioExplainer             |

@@ -4,7 +4,7 @@ Implements ``docs/normalization_contract.md`` §6–§9 for ``config.normalizati
 
 - **Scopes** (normalization v0.9.0's words; ``"image"`` is read as ``"fov"``).
   ``"biological_repeat"``, ``"fov"`` and ``"plane"`` pool the rows of
-  ``plane_histograms.csv`` of the patch's group, grouped by the normalization
+  ``plane_histograms.parquet`` of the patch's group, grouped by the normalization
   brick's ``scope_groups`` (with ``per_time_point`` the time point added to
   the key). A ``biological_repeat`` group is one repeat group: the same
   biological repeat in every condition, technical repeats merged, paired by
@@ -24,7 +24,7 @@ Implements ``docs/normalization_contract.md`` §6–§9 for ``config.normalizati
 - **Channels by ID** (normalization v0.5.0, Spec ADR 0003 HV2). Every channel is
   named by its canonical channel ID, never by its C index: in a file run the ID of
   each C index of an image is the image's own (``image_metadata["channel_ids"]``,
-  ``Fov.channel_ids``), and at a CSV scope its ``plane_histograms.csv`` row's, which
+  ``Fov.channel_ids``), and at a CSV scope its ``plane_histograms.parquet`` row's, which
   must agree. An in-memory image without channel IDs has no description: its
   channels are named by position (``C0``, ``C1``, ...; ``R``, ``G``, ``B`` for
   ``"rgb"``) at the patch scope only, whose parameters come from the patch itself.
@@ -115,7 +115,7 @@ def validate_normalization(config) -> None:
         )
     if settings.scope in CSV_SCOPES and settings.plane_histograms is None:
         raise ValueError(
-            f"normalization.scope={settings.scope!r} needs the plane_histograms.csv written by the "
+            f"normalization.scope={settings.scope!r} needs the plane_histograms.parquet written by the "
             "preprocessing brick (normalization.plane_histograms). Run the preprocessing brick on this "
             "experiment and give its table, or use normalization.scope='patch', which does not need it."
         )
@@ -182,8 +182,9 @@ def normalization_inputs(config: CellPatcherConfig) -> dict | None:
     """The ``normalization_inputs`` of ``run_config.json`` (contract §11), from the opened run.
 
     None when normalization is off or uses no CSV (the patch scope). The
-    values come from the run ``RunInputs`` opened: the table's SHA-256 and
-    the manifest version its manifest records. Paths are not recorded: they
+    values come from the run ``RunInputs`` opened: the table's content digest
+    (``plane_histograms_content_sha256``, Spec ADR 0008 PQ6) and the manifest
+    version its manifest records. Paths are not recorded: they
     are machine-specific. The ``biological_repeat`` scope also records the
     SHA-256 of the published description its repeat groups come from.
     """
@@ -193,7 +194,8 @@ def normalization_inputs(config: CellPatcherConfig) -> dict | None:
     statistics = settings_statistics(settings)
     manifest = statistics.manifest
     inputs = {
-        "plane_histograms_sha256": manifest.csv_sha256,
+        # The table's content digest, its identity (Spec ADR 0008 PQ6), not the file's bytes.
+        "plane_histograms_content_sha256": manifest.histogram_table_content_sha256,
         "schema_version": manifest.schema_version,
         "manifest_used": True,
         "manifest_version": manifest.manifest_version,
@@ -220,12 +222,17 @@ def fit_settings(settings):
 
 
 def run_settings(config) -> dict | None:
-    """The brick's ``NormalizationSettings.to_dict()``, ``normalization_settings`` of ``run_config.json``; None when off."""
+    """The ``normalization_settings`` of ``run_config.json``: the brick's settings, every key; None when off.
+
+    ``NormalizationSettings.to_settings()["common"]`` (normalization v0.10.0 removed ``to_dict``), the
+    settings a run-level fit records too (preprocessing's ``ScalingFit.record``). Records written by
+    ``to_dict`` before (only the keys that apply, and ``library_version``) stay readable
+    (:func:`parameters_from_row`, normalization's ``load_settings``).
+    """
     settings = config.normalization
     if not settings.enabled:
         return None
-    with warnings.catch_warnings(action="ignore", category=DeprecationWarning):  # a run record, format kept (ADR 0011)
-        return fit_settings(settings).to_dict()
+    return dict(fit_settings(settings).to_settings()["common"])
 
 
 def parameters_from_row(row: Mapping, settings: Mapping) -> object | None:
@@ -258,7 +265,7 @@ def normalization_fields(row: Mapping, settings: Mapping) -> dict:
 
 
 def group_parameters(config) -> list[dict]:
-    """The normalization parameters of every group in ``plane_histograms.csv``, for review before a run.
+    """The normalization parameters of every group in ``plane_histograms.parquet``, for review before a run.
 
     For a CSV scope (``biological_repeat``, ``fov`` or ``plane``), one entry per group
     and channel (and time point with ``per_time_point``), in sorted order:
@@ -430,14 +437,14 @@ class Normalizer:
         if missing:
             raise ValueError(
                 f"normalization.scope={self.settings.scope!r} links each image to its rows in "
-                "plane_histograms.csv by its path relative to the experiment root, but "
+                "plane_histograms.parquet by its path relative to the experiment root, but "
                 f"{len(missing)} image(s) have none (image_metadata 'source_relative_path'). Folder and "
                 "tree runs fill it; for run_patching, pass image_metadata=[{'source_relative_path': ...}]."
             )
         # Images without any row are reported together first; the manifest's
         # file checks need the files and run in folder and tree runs.
         without_manifest = PlaneStatistics(
-            self.statistics.plane_histograms, self.statistics.records, self.statistics.csv_sha256
+            self.statistics.plane_histograms, self.statistics.records, self.statistics.content_sha256
         )
         check_images(
             without_manifest, {metadata[index]["source_relative_path"]: image_axes for index in channel_planes}
@@ -597,7 +604,7 @@ class Normalizer:
 
 
 def _check_row_channel_ids(meta: Mapping, channel_records: list) -> None:
-    """Refuse an image whose own channel IDs are not those of its ``plane_histograms.csv`` rows, C index by C index."""
+    """Refuse an image whose own channel IDs are not those of its plane histogram rows, C index by C index."""
     from morphobricks_preprocessing.validation import error
 
     ids = meta.get("channel_ids")
@@ -609,7 +616,7 @@ def _check_row_channel_ids(meta: Mapping, channel_records: list) -> None:
                 error(
                     "channel_id_mismatch",
                     f"Channel C{record.c} of {meta.get('source_relative_path')} is {given!r} for the image but "
-                    f"{record.channel!r} in plane_histograms.csv ({record.plane_id}).",
+                    f"{record.channel!r} in plane_histograms.parquet ({record.plane_id}).",
                     [str(meta.get("source_relative_path"))],
                     "Run preprocessing again so its table describes the run's images.",
                 )

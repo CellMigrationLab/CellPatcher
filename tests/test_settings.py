@@ -162,7 +162,7 @@ def test_load_modify_save_load_gives_the_same_config(tmp_path, suffix):
         settings,
         {
             "random": {"n_patches": 7, "min_mask_fraction": 0.5},
-            "common": {"normalization": {"plane_histograms": "run/plane_histograms.csv", "clip": [0.0, 1.0]}},
+            "common": {"normalization": {"plane_histograms": "run/plane_histograms.parquet", "clip": [0.0, 1.0]}},
         },
     )
     path = cp_settings.save_settings(settings, tmp_path / f"cellpatcher{suffix}")
@@ -170,7 +170,7 @@ def test_load_modify_save_load_gives_the_same_config(tmp_path, suffix):
     config = cp_settings.config_from_settings(again, "random")
     assert config == cp_settings.config_from_settings(settings, "random")
     assert config.random.n_patches == 7 and config.random.min_mask_fraction == 0.5
-    assert config.normalization.plane_histograms == "run/plane_histograms.csv"
+    assert config.normalization.plane_histograms == "run/plane_histograms.parquet"
     assert config.normalization.clip == (0.0, 1.0)
     assert config.common.output_dir == "out"
     assert cp_settings.request_parameters(again, "random") == cp_settings.request_parameters(settings, "random")

@@ -1,7 +1,7 @@
 """The shared normalization scope words in a run (normalization v0.9.0, Spec ADR 0011).
 
 ``plane`` is new: one Z and T plane of one image, grouped by the normalization brick's
-``scope_groups`` from the rows of ``plane_histograms.csv``. The fixtures are those of
+``scope_groups`` from the rows of ``plane_histograms.parquet``. The fixtures are those of
 ``tests/test_normalization.py``.
 """
 

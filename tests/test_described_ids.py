@@ -141,7 +141,7 @@ def _repeat_scope(run, tmp_path):
     """Patch *run* at the ``biological_repeat`` scope; return ``{(condition, biological_repeat): group}``."""
     config = _config(run, tmp_path / "out")
     config.normalization = NormalizationConfig(
-        enabled=True, plane_histograms=str(run.output / "plane_histograms.csv"), scope="biological_repeat"
+        enabled=True, plane_histograms=str(run.output / "plane_histograms.parquet"), scope="biological_repeat"
     )
     results = run_patching_condition_repeat_tree(run.experiment, config=config)
     patches = [patch for leaf in results for patch in leaf.result.patches]
@@ -157,7 +157,7 @@ def test_p25_normalization_pools_by_the_runs_repeat_group_not_the_folder_name(tm
     from cellpatcher.run_open import load_plane_statistics
 
     run = _described_run(tmp_path, name)
-    histograms = str(run.output / "plane_histograms.csv")
+    histograms = str(run.output / "plane_histograms.parquet")
 
     groups = repeat_groups(load_plane_statistics(histograms))
 
@@ -173,7 +173,7 @@ def test_a_missing_repeat_group_is_refused_never_grouped_by_folder(tmp_path, mon
     from cellpatcher.run_open import load_plane_statistics
 
     run = _described_run(tmp_path, "v30")
-    statistics = load_plane_statistics(run.output / "plane_histograms.csv")
+    statistics = load_plane_statistics(run.output / "plane_histograms.parquet")
     fovs = statistics.inputs.fovs()
     monkeypatch.setattr(RunInputs, "fovs", lambda self: (replace(fovs[0], repeat_group=None), *fovs[1:]))
 
@@ -190,7 +190,7 @@ def test_one_folder_with_two_repeat_groups_is_refused(tmp_path, monkeypatch):
     from cellpatcher.run_open import load_plane_statistics
 
     run = _described_run(tmp_path, "v03")
-    statistics = load_plane_statistics(run.output / "plane_histograms.csv")
+    statistics = load_plane_statistics(run.output / "plane_histograms.parquet")
     fovs = statistics.inputs.fovs()
     first = fovs[0]
     twin = next(fov for fov in fovs[1:] if fov.key[:2] == first.key[:2])
@@ -299,7 +299,7 @@ def test_the_statistics_of_an_undescribed_run_are_refused(tmp_path):
 
     _, output = _undescribed_run(tmp_path)
     with pytest.raises(PreprocessingCheckError) as raised:
-        load_plane_statistics(output / "plane_histograms.csv")
+        load_plane_statistics(output / "plane_histograms.parquet")
     _assert_description_required(raised, output)
 
 

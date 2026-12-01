@@ -225,7 +225,7 @@ Normalization with the statistics of the preprocessing brick, following the [nor
 | Field | Type | Default | Notes |
 |---|---|---|---|
 | `enabled` | `bool` | `False` | Normalize every patch. |
-| `plane_histograms` | `str \| None` | `None` | Path of the preprocessing brick's `plane_histograms.csv`, unrenamed in the run's output folder beside its `run_manifest.json` (since v0.2.0 a run of preprocessing v0.4 or later, read through `RunInputs`; earlier runs are refused with a message asking to run the brick again); required for every scope except `"patch"`. Give CellPatcher the same experiment root as the preprocessing brick. |
+| `plane_histograms` | `str \| None` | `None` | Path of the preprocessing brick's `plane_histograms.parquet`, unrenamed in the run's output folder beside its `run_manifest.json` (since v0.2.0 a run of preprocessing v0.4 or later, read through `RunInputs`; earlier runs are refused with a message asking to run the brick again); required for every scope except `"patch"`. Give CellPatcher the same experiment root as the preprocessing brick. |
 | `manifest` | `str \| None` | `None` | The run's `run_manifest.json`, which must be the one in the table's folder (`not_the_run_output` otherwise); `None` uses it. Since v0.2.0 the run is read through the preprocessing brick's `RunInputs` (design v0.4 §6), which needs a v0.4 manifest and refuses a table, design, image or mask changed since the run (`RUN_FOLDER_STALE`, Spec ADR 0007). |
 | `method` | `str` | `"percentile"` | `"minmax"`, `"percentile"`, `"zscore"` or `"robust_zscore"` (MAD × 1.4826). |
 | `percentile` | `(float, float)` | `(1.0, 99.8)` | Low and high percentile for `"percentile"`, `0 ≤ low < high ≤ 100`. |
@@ -274,7 +274,7 @@ for patch, array in iter_run_patch_arrays(patches, config):  # experiment_root=,
 
 **In-memory runs:** `run_patching` normalizes too; for the CSV scopes each image needs `image_metadata=[{"source_relative_path": ...}]` and the right `common` labels (folder and tree runs fill both). The run is opened where it recorded the experiment and masks folder, or where `normalization.experiment_root`/`masks_root` say they are now (an experiment moved since the run; owner decision of 2026-11-02). The manifest's file checks run in folder and tree runs.
 
-`cellpatcher.statistics` (loading `plane_histograms.csv`/`run_manifest.json`, contract §5 checks) exists since Milestone 1.
+`cellpatcher.statistics` (loading `plane_histograms.parquet`/`run_manifest.json`, contract §5 checks) exists since Milestone 1.
 
 ---
 

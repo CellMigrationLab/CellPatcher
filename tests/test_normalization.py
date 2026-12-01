@@ -1,6 +1,6 @@
 """Normalization with the preprocessing brick's statistics (docs/normalization_contract.md §6–§11).
 
-Fixtures are simulated experiments whose plane_histograms.csv and
+Fixtures are simulated experiments whose plane_histograms.parquet and
 run_manifest.json are written by the real ``morphobricks_preprocessing``; the
 expected parameters are computed directly from the pixels.
 """
@@ -167,7 +167,7 @@ def test_a_run_config_without_normalization_loads_as_off(tmp_path):
 
 
 def test_csv_scopes_need_the_table_and_regions_need_cell_mode():
-    with pytest.raises(ValueError, match="needs the plane_histograms.csv"):
+    with pytest.raises(ValueError, match="needs the plane_histograms.parquet"):
         run_patching(images=np.ones((16, 16), np.uint8), config=_config(None, image_axes="YX"),
             image_metadata=named(np.ones((16, 16), np.uint8)))
     with pytest.raises(ValueError, match="only mode='cell' has"):
@@ -219,16 +219,18 @@ def test_fov_scope_pools_every_z_plane_of_the_image_per_channel(experiment, tmp_
     saved = json.loads((tmp_path / "out" / RUN_CONFIG_FILENAME).read_text(encoding="utf-8"))
     assert saved["normalization"]["scope"] == "fov"
     inputs = saved["normalization_inputs"]
-    assert (inputs["schema_version"], inputs["manifest_used"], inputs["manifest_version"]) == ("5", True, "5")
-    assert len(inputs["plane_histograms_sha256"]) == 64
-    assert load_config(tmp_path / "out" / RUN_CONFIG_FILENAME).normalization == config.normalization
-    from morphobricks_normalization import NormalizationSettings, __version__
+    assert (inputs["schema_version"], inputs["manifest_used"], inputs["manifest_version"]) == ("6", True, "6")
+    from morphobricks_normalization import NormalizationSettings, content_sha256
+    from morphobricks_normalization.settings import load_settings, request_parameters
 
-    assert saved["normalization_settings"] == {
-        "library_version": __version__, "image_type": "fluorescence", "method": "minmax", "scope": "fov",
-        "per_time_point": False,
-    }
-    assert NormalizationSettings.from_dict(saved["normalization_settings"]).method_name == "min-max"
+    # The table's content digest, its identity (Spec ADR 0008 PQ6).
+    assert inputs["plane_histograms_content_sha256"] == content_sha256(csv_path)
+    assert load_config(tmp_path / "out" / RUN_CONFIG_FILENAME).normalization == config.normalization
+    # The brick's settings, every key (to_settings()["common"]; normalization v0.10.0 removed to_dict).
+    expected = NormalizationSettings(image_type="fluorescence", method="minmax", scope="fov")
+    assert saved["normalization_settings"] == dict(expected.to_settings()["common"])
+    loaded = NormalizationSettings(**request_parameters(load_settings({"common": saved["normalization_settings"]})))
+    assert loaded == expected and loaded.method_name == "min-max"
 
 
 def test_biological_repeat_pools_the_repeat_across_conditions_per_channel(experiment):
@@ -648,7 +650,7 @@ def test_run_config_records_the_brick_settings_and_the_description(experiment, t
             assert saved["normalization_settings"]["pooling"] == "conditions"
             assert inputs["description_sha256"] == hashlib.sha256(description).hexdigest()
         else:
-            assert "pooling" not in saved["normalization_settings"]  # no effect at the image scope
+            assert saved["normalization_settings"]["scope"] == "fov"  # every key written, pooling reset there
             assert "description_sha256" not in inputs
 
 

@@ -5,7 +5,7 @@ normalization and as it gives them with it, each with its intensity histogram. N
 normalizes or bins anything itself: the two sets of arrays are the patching runs' own (the
 preview patches the image with normalization off and on, :mod:`cellpatcher.notebook_session`),
 and the histograms are the normalization brick's ``compute_plane_histogram``, the one that
-binned ``plane_histograms.csv`` (design v0.4 §9: the maths stays with its owner). Patches are
+binned ``plane_histograms.parquet`` (design v0.4 §9: the maths stays with its owner). Patches are
 paired by ``patch_id``, never by their order, so a patch the normalization discarded (its own
 pixels have no spread, decision D8) is simply not shown.
 """

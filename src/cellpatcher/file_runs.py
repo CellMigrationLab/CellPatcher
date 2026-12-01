@@ -386,7 +386,7 @@ def _csv_statistics(
     keep_in_session(statistics)
     if settings.scope == "biological_repeat":
         repeat_groups(statistics)
-    rows_only = PlaneStatistics(statistics.plane_histograms, statistics.records, statistics.csv_sha256)
+    rows_only = PlaneStatistics(statistics.plane_histograms, statistics.records, statistics.content_sha256)
     check_images(rows_only, dict(layouts))
     planes = [  # issue #107: before any read, from the table and the planes z_policy/t_policy choose
         (fov.relative_path, choice.index("Z"), choice.index("T"))
