@@ -73,8 +73,16 @@ scope words every brick shares. No release before the whole ADR 0011 wave is in 
   `preprocessing_run_refused`, and CellPatcher's own suggested action. `unrecorded_files` is no longer
   raised. `preprocessing_run_refused` remains for a refusal without a `RUN_FOLDER_*` code (for example a
   manifest that cannot be parsed) and for a run whose `run_manifest.json` changed while CellPatcher read it.
-  `RUN_FOLDER_STOPPED`, `RUN_FOLDER_REPORT_UNREADABLE`, `A_DESCRIPTION_REQUIRED` and `zarr_extra_missing`
-  are unchanged. The notebook shows the code and preprocessing's message, with no "What to do".
+  `RUN_FOLDER_STOPPED`, `RUN_FOLDER_REPORT_UNREADABLE` and `zarr_extra_missing` are unchanged. The notebook
+  shows the code and preprocessing's message, with no "What to do".
+- **`A_DESCRIPTION_REQUIRED` and `A_DRAFT_REFUSED` are passed on unchanged too** (ADR 0007's refusal table:
+  "today's message, unchanged"; owner decision of 1 December 2026): the issue's message is preprocessing's
+  `str()` (for example "No published experiment description (morphobricks.toml) was found in ...: every run
+  needs one (A_DESCRIPTION_REQUIRED). Describe the experiment first: ..."), its path the run folder, its
+  action empty. Before, `A_DESCRIPTION_REQUIRED` had CellPatcher's own message (preprocessing's in
+  parentheses) and action, and `A_DRAFT_REFUSED` was reported as `preprocessing_run_refused`.
+  `cellpatcher.run_open.DESCRIPTION_REQUIRED` is removed (use `DescriptionRequiredError.code` from
+  `morphobricks_preprocessing`).
 
 #### Migration
 - For the behaviour of v0.9.1 and earlier, name the scope: `NormalizationConfig(scope="fov")`, or
@@ -93,7 +101,9 @@ scope words every brick shares. No release before the whole ADR 0011 wave is in 
   `RUN_FOLDER_VERSION`, `RUN_FOLDER_STALE`, `RUN_FOLDER_MOVED`, `RUN_FOLDER_LAYOUT`, ...), or test
   `issue.code in morphobricks_preprocessing.RUN_FOLDER_CODES`. The refusal itself is the exception's
   `__cause__`, a `RunFolderError` with `code`, `paths` and `reason`. Do not match the message text: it is
-  preprocessing's (Spec ADR 0007), not CellPatcher's.
+  preprocessing's (Spec ADR 0007), not CellPatcher's. A refusal of an unconfirmed repeat that was checked as
+  `preprocessing_run_refused` is now `A_DRAFT_REFUSED`; `A_DESCRIPTION_REQUIRED` keeps its code, and its
+  fix is in the message (the issue's `action` is empty).
 
 ### Fixed
 - Preprocessing's run-folder refusals (Spec ADR 0007, CellMigrationLab/morphobricks-preprocessing#604) are

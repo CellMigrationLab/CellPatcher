@@ -169,10 +169,10 @@ def open_run(
         When ``RunInputs`` refuses the run with a ``RUN_FOLDER_*`` code (Spec ADR 0007: not a run,
         stopped, an unreadable report, another version, stale, moved, unrecorded files, busy, a
         refused layout), that code and preprocessing's message, unchanged (:func:`_refusal_issues`);
-        a stopped run's own error issues follow. Otherwise ``A_DESCRIPTION_REQUIRED``,
-        ``zarr_extra_missing`` or ``preprocessing_run_refused`` (a refusal without a ``RUN_FOLDER_*``
-        code, or the run's manifest changed while this call read it), or
-        ``unreadable_plane_histograms`` when its table cannot be read.
+        a stopped run's own error issues follow. ``A_DESCRIPTION_REQUIRED`` and ``A_DRAFT_REFUSED``
+        are passed on unchanged the same way. Otherwise ``zarr_extra_missing`` or
+        ``preprocessing_run_refused`` (another refusal, or the run's manifest changed while this
+        call read it), or ``unreadable_plane_histograms`` when its table cannot be read.
     """
     from morphobricks_normalization.csv_io import CsvFormatError
     from morphobricks_preprocessing.manifest import ManifestFormatError
@@ -207,10 +207,6 @@ def open_run(
     return inputs
 
 
-DESCRIPTION_REQUIRED = "A_DESCRIPTION_REQUIRED"
-"""The code of a run without a published experiment description (Spec ADR 0002 AR10, AR11 (1))."""
-
-
 def _refusal_issues(exc: Exception, folder: Path) -> list[ValidationIssue]:
     """Return the issues for ``RunInputs.open`` refusing the run in *folder*.
 
@@ -221,11 +217,15 @@ def _refusal_issues(exc: Exception, folder: Path) -> list[ValidationIssue]:
     with no prefix, suffix or advice of CellPatcher's (an empty action). For a stopped run (Spec
     ``v29``: ``R_HETEROGENEOUS_LAYOUT_NOT_ENABLED``) the stopped run's error ``issues`` follow,
     unchanged and in order; CellPatcher's own advice to run preprocessing again would loop there
-    (issue #126), and it never reads the run report itself. A refusal without such a code is
-    :func:`_refusal_issue`'s.
+    (issue #126), and it never reads the run report itself. ``A_DESCRIPTION_REQUIRED`` (a run
+    without a published description, Spec ADR 0002 AR10) and ``A_DRAFT_REFUSED`` (an unconfirmed
+    repeat), which ADR 0007's refusal table also lists with preprocessing's message unchanged, are
+    passed on the same way, naming the run folder. Any other refusal is :func:`_refusal_issue`'s.
     """
     from morphobricks_preprocessing import (
         MANIFEST_FILENAME,
+        DescriptionRequiredError,
+        DraftRefusedError,
         RunFolderError,
         RunReportUnreadableError,
         RunStoppedError,
@@ -238,6 +238,8 @@ def _refusal_issues(exc: Exception, folder: Path) -> list[ValidationIssue]:
         return [error(exc.code, str(exc), [str(exc.path)])]
     if isinstance(exc, RunFolderError):
         return [error(exc.code, str(exc), list(exc.paths))]
+    if isinstance(exc, (DescriptionRequiredError, DraftRefusedError)):
+        return [error(exc.code, str(exc), [str(folder)])]
     if not (folder / MANIFEST_FILENAME).exists():  # the manifest went away while this call read the run
         return [error(
             "preprocessing_run_refused",
@@ -250,32 +252,16 @@ def _refusal_issues(exc: Exception, folder: Path) -> list[ValidationIssue]:
 
 
 def _refusal_issue(exc: Exception, folder: Path) -> ValidationIssue:
-    """Return the issue for a refusal of the run in *folder* without a ``RUN_FOLDER_*`` code, by its reason.
+    """Return the issue for any other refusal of the run in *folder*, by its reason.
 
-    Since preprocessing v0.5.1 ``RunInputs.open`` refuses a run without a published description
-    (``DescriptionRequiredError``: ``A_DESCRIPTION_REQUIRED``, with CellPatcher's fix), and a run
-    with OME-Zarr images when the zarr package is missing (an install problem, not a folder state:
-    Spec ADR 0007). Their messages say what to do; every other refusal (one of preprocessing's
-    without a ``RUN_FOLDER_*`` code, or CellPatcher's own when the run's manifest changed while
-    this call read it) gets the generic advice.
+    A run with OME-Zarr images when the zarr package is missing is an install problem, not a folder
+    state (Spec ADR 0007): its message says what to install. Every other refusal (one of
+    preprocessing's without a code passed on unchanged, or CellPatcher's own when the run's manifest
+    changed while this call read it) gets the generic advice.
     """
-    from morphobricks_preprocessing.run_inputs import DescriptionRequiredError, ZarrUnavailableError
+    from morphobricks_preprocessing.run_inputs import ZarrUnavailableError
     from morphobricks_preprocessing.validation import error
 
-    if isinstance(exc, DescriptionRequiredError):
-        # Every run needs one (Spec ADR 0002 AR10, owner policy of 2026-11-10): its conditions, biological
-        # repeats (repeat_group), technical repeats, channels and image type are read from it through
-        # RunInputs, never from folder names or the derived experiment_design.csv. Nothing falls back.
-        return error(
-            DESCRIPTION_REQUIRED,
-            f"The preprocessing run in {folder} has no published experiment description (morphobricks.toml), "
-            "and CellPatcher reads a run's conditions, biological repeats, technical repeats and their IDs "
-            f"only from its description ({exc}).",
-            [str(folder)],
-            "Describe the experiment and publish its description in the preprocessing notebook "
-            "(morphobricks-preprocessing describe lists what is still open), run preprocessing again and "
-            "give CellPatcher that run.",
-        )
     if isinstance(exc.__cause__, ZarrUnavailableError):
         return error(
             "zarr_extra_missing",
