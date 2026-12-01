@@ -674,9 +674,10 @@ columns: `patch_id`, `image_id`, `mode`, `y0`/`y1`/`x0`/`x1`, `height`/
   one mask pixel (as before), an explicit 0 makes the mask filter no draw, and above 0 the patches are the stream's draws reaching the
   fraction, in order (`cellpatcher.strategies.random`).
 - `object_set` — cell mode only: `image_metadata["object_set"]`, else
-  `common.object_set`, else the mask's own name in folder/tree runs (the
-  OME-NGFF label name, or the mask file stem's part after the image stem:
-  `img_cells.tif` → `cells`), else `"mask"`. Appended as the last
+  `common.object_set`, else in folder/tree runs the canonical mask ID of
+  the run's description that the resolver bound (`masks.<ID>`, issue #145;
+  never the mask's source type made into a name, and a run that bound none
+  is refused), else, in memory only, `"mask"`. Appended as the last
   `patches.csv` column.
 
 Mask/patch columns are always present (never omitted) but hold `None`/empty

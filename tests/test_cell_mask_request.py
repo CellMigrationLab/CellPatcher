@@ -115,7 +115,7 @@ def test_v08_p27_a_b_c_binary_region_as_objects(v08, tmp_path, monkeypatch):
             patches = _tree(v08, config)
     assert reads["read_objects"] == 4 and reads["read_mask"] == 0  # one plane per image, never read raw
     assert len(patches) == 4 and {p.label_id for p in patches} == {1}  # one region of 1s in each of 4 images
-    assert {p.object_set for p in patches} == {"tumor_region"}  # the object set is still the mask type
+    assert {p.object_set for p in patches} == {"TumorRegion"}  # the object set is the mask ID (issue #145)
     saved = json.loads((tmp_path / "b" / "CTRL" / "rep1" / "run_config.json").read_text("utf-8"))
     assert saved["matching"]["mask_id"] == "TumorRegion"
     assert saved["cell"]["binary_mask_policy"] == "connected_components"  # the request field, as given
