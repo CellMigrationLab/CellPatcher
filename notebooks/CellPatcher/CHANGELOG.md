@@ -4,7 +4,14 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
-## [Unreleased] - Settings contract (Spec ADR 0011) and normalization v0.9.0
+## [0.10.0] - Unreleased - The v0.10.0 wave: settings (Spec ADR 0011), plane histograms schema 6 (ADR 0008), run-level fits and patch sets (ADR 0012), the run-folder entry (ADR 0007)
+
+Not released: the wave's PRs are built together and tagged after the combined gate. Until then
+CellPatcher pins preprocessing and normalization at the commits of their wave branches
+(CellMigrationLab/morphobricks-preprocessing#612, CellMigrationLab/morphobricks-normalization#125);
+the release commit re-pins them to their `v0.10.0` tags.
+
+**Settings contract (Spec ADR 0011) and normalization v0.9.0.**
 
 CellPatcher follows the MorphoBricks settings contract accepted on 29 November 2026 (Spec ADR 0011,
 migration table row 2): one way to load, modify, save and pass settings in every brick, and the
@@ -156,29 +163,6 @@ scope words every brick shares. No release before the whole ADR 0011 wave is in 
 - Message: Merge pull request #138 from CellMigrationLab/claude/pin-preprocessing-0.9.1
 
 Release v0.9.1: preprocessing v0.9.1 (pin only)
-
----
-## Unreleased
-
-### Fixed
-- The object set of a described run is its canonical mask ID (issue #145, consolidation item A9).
-  In a folder or tree run in cell mode without `common.object_set`, the `object_set` column and
-  the object-set level of `patch_id` are now the description's mask ID the run's resolver bound
-  (`masks.<ID>`), as MorphoFeature and MorphoObjects key objects. Before, they were the mask's
-  source type made into a name (characters other than letters, digits, `.`, `_`, `-` replaced by
-  `_`): a mask `Cells` of source type `cell masks` gave `cell_masks`, and two masks whose types
-  differed only in such characters (`cell masks`, `cell_masks`) gave one object set, so the same
-  label in the two masks had one `patch_id`. A run that bound no mask ID is refused instead of
-  named. **Identity change** (approved, owner decision of 2026-11-30): `object_set` and `patch_id` (and exported file names) change for
-  every described run whose mask ID differs from its source type; they are unchanged where the
-  ID equals the type (the ID the description proposes for a type that is already a valid ID).
-  Patch pixels, normalization parameters, `images.csv` and `positions.csv` do not change; with
-  patch-scope normalization `normalization_group` (the patch_id) changes with it. On the Spec
-  fixtures v07/v08 the nine cell-mode cases of `tests/test_v062_output_parity.py` change only in
-  these names; their digests were regenerated. Outputs or caches keyed by the old `object_set` or
-  `patch_id` must not be reused with the new ones.
-  In-memory runs keep `"mask"` when nothing names the object set (owner decision of 2026-11-30). `ids.object_set_from_mask_type`
-  (internal, not exported) is removed.
 
 ---
 ## [0.9.1] - 2026-11-27
