@@ -2,7 +2,7 @@
 
 ``load_plane_statistics`` reads only the run's own table, design and
 ``run_manifest.json``, in the run's output folder, and every refusal of
-``RunInputs.open`` stops the run (``preprocessing_run_refused``). Moved here
+``RunInputs.open`` stops the run (a ``RUN_FOLDER_*`` refusal passed on unchanged, Spec ADR 0007). Moved here
 from ``test_statistics.py``, which uses the same simulated experiment.
 """
 
@@ -16,7 +16,7 @@ from cellpatcher.config import CellPatcherConfig, GridConfig
 from cellpatcher.orchestration import run_patching_condition_repeat_tree
 from cellpatcher.run_open import load_plane_statistics
 from cellpatcher.statistics import PreprocessingCheckError
-from tests.helpers import run_described, run_folder_refusal
+from tests.helpers import passed_on, run_described
 from tests.test_statistics import STACK_IMAGES, _codes, _preprocess, _write_tiff
 
 
@@ -72,9 +72,7 @@ def test_load_refuses_a_table_without_its_manifest(stack_experiment, tmp_path):
 
     with pytest.raises(PreprocessingCheckError) as error_info:
         load_plane_statistics(alone / mbn.OUTPUT_FILENAME)
-    assert _codes(error_info) == ["preprocessing_run_refused"]
-    refusal = run_folder_refusal(error_info)
-    assert (refusal.code, refusal.paths) == ("RUN_FOLDER_NOT_A_RUN", (str(alone),))
+    passed_on(error_info, "RUN_FOLDER_NOT_A_RUN", (str(alone),))
 
 
 def test_load_refuses_a_manifest_other_than_the_run_s(stack_experiment, tmp_path):
@@ -115,9 +113,7 @@ def test_load_detects_a_table_changed_after_the_manifest(stack_experiment):
 
     with pytest.raises(PreprocessingCheckError) as error_info:
         load_plane_statistics(csv_path)
-    assert _codes(error_info) == ["preprocessing_run_refused"]
-    refusal = run_folder_refusal(error_info)  # Spec ADR 0007: a recorded file of the run changed
-    assert (refusal.code, refusal.paths) == ("RUN_FOLDER_STALE", (mbn.OUTPUT_FILENAME,))
+    passed_on(error_info, "RUN_FOLDER_STALE", (mbn.OUTPUT_FILENAME,))  # a recorded file of the run changed
 
 
 def test_load_refuses_a_run_before_v040(stack_experiment):
@@ -136,11 +132,7 @@ def test_load_refuses_a_run_before_v040(stack_experiment):
 
     with pytest.raises(PreprocessingCheckError) as error_info:
         load_plane_statistics(output / mbn.OUTPUT_FILENAME)
-    assert _codes(error_info) == ["preprocessing_run_refused"]
-    refusal = run_folder_refusal(error_info)
-    assert (refusal.code, refusal.paths, refusal.reason) == (
-        "RUN_FOLDER_VERSION", (str(manifest_path),), "run manifest version 1"
-    )
+    passed_on(error_info, "RUN_FOLDER_VERSION", (str(manifest_path),), "run manifest version 1")
 
 
 def test_load_refuses_a_run_whose_image_changed_since(stack_experiment):
@@ -152,9 +144,9 @@ def test_load_refuses_a_run_whose_image_changed_since(stack_experiment):
     stat = image_path.stat()
     os.utime(image_path, ns=(stat.st_atime_ns, stat.st_mtime_ns + 10**9))
 
-    with pytest.raises(PreprocessingCheckError, match="control/img1.tif") as error_info:
+    with pytest.raises(PreprocessingCheckError) as error_info:
         load_plane_statistics(output / mbn.OUTPUT_FILENAME)
-    assert _codes(error_info) == ["preprocessing_run_refused"]
+    passed_on(error_info, "RUN_FOLDER_STALE", ("control/img1.tif",), "fingerprint")
 
 
 def test_a_default_run_hashes_content_so_an_edit_that_keeps_size_and_time_is_refused(tmp_path):
@@ -180,9 +172,9 @@ def test_a_default_run_hashes_content_so_an_edit_that_keeps_size_and_time_is_ref
     _write_tiff(image_path, rng.integers(1, 4000, (3, 20, 24), dtype=np.uint16), "TYX")
     os.utime(image_path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
 
-    with pytest.raises(PreprocessingCheckError, match="control/img1.tif") as error_info:
+    with pytest.raises(PreprocessingCheckError) as error_info:
         load_plane_statistics(output / mbn.OUTPUT_FILENAME)
-    assert _codes(error_info) == ["preprocessing_run_refused"]
+    passed_on(error_info, "RUN_FOLDER_STALE", ("control/img1.tif",), "content")  # same size and time
 
 
 def test_a_clean_run_normalizes_a_tree_run_through_run_inputs(tmp_path):

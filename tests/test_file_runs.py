@@ -21,7 +21,7 @@ from cellpatcher.orchestration import (
     run_patching_pipeline,
 )
 from cellpatcher.statistics import PreprocessingCheckError
-from tests.helpers import run_folder_refusal
+from tests.helpers import passed_on
 
 
 def _clean_run(tmp_path, **kwargs):
@@ -80,8 +80,7 @@ def test_a_moved_experiment_is_opened_where_it_is_now(tmp_path):
     # Spec ADR 0007: none of the recorded masks where the run read them is RUN_FOLDER_MOVED, naming that root.
     with pytest.raises(PreprocessingCheckError) as refused:
         run_patching_condition_repeat_tree(moved, config=_cell_config(run))
-    refusal = run_folder_refusal(refused)
-    assert (refusal.code, refusal.paths) == ("RUN_FOLDER_MOVED", (str(run.masks),))
+    passed_on(refused, "RUN_FOLDER_MOVED", (str(run.masks),))
 
 
 def test_a_file_runs_patches_are_delivered_lazily_through_the_run_where_it_is_now(tmp_path):
@@ -138,8 +137,7 @@ def test_run_patching_at_a_csv_scope_opens_a_moved_experiment_where_normalizatio
     meta = [{"image_file": path.name, "source_relative_path": path.relative_to(moved).as_posix()}]
     with pytest.raises(PreprocessingCheckError) as refused:  # none of the run's images where it recorded them
         run_patching(images=[tifffile.imread(path)], config=config, image_metadata=meta)
-    refusal = run_folder_refusal(refused)
-    assert (refusal.code, refusal.paths) == ("RUN_FOLDER_MOVED", (str(run.experiment),))
+    passed_on(refused, "RUN_FOLDER_MOVED", (str(run.experiment),))
     config.normalization.experiment_root, config.normalization.masks_root = str(moved), str(moved_masks)
     result = run_patching(images=[tifffile.imread(path)], config=config, image_metadata=meta)
     assert len(result.patch_arrays) == 4 and all(array.dtype == np.float32 for array in result.patch_arrays)
@@ -166,8 +164,7 @@ def test_a_copied_experiment_is_checked_where_it_is_read(tmp_path):
     _labels_moved(copy_masks / "Cells" / "ctrl" / "rep1" / "a.tif")
     with pytest.raises(PreprocessingCheckError) as refused:
         run_patching_condition_repeat_tree(copy, mask_root_path=copy_masks, config=config)
-    refusal = run_folder_refusal(refused)
-    assert (refusal.code, refusal.paths) == ("RUN_FOLDER_STALE", ("Cells/ctrl/rep1/a.tif",))
+    passed_on(refused, "RUN_FOLDER_STALE", ("Cells/ctrl/rep1/a.tif",))
 
 
 def test_an_opened_run_is_not_reused_once_a_mask_or_another_image_changed(tmp_path):
@@ -182,8 +179,7 @@ def test_an_opened_run_is_not_reused_once_a_mask_or_another_image_changed(tmp_pa
     _labels_moved(run.masks / "Cells" / "drug" / "rep1" / "b.tif")
     with pytest.raises(PreprocessingCheckError) as refused:
         cached_statistics(table)
-    refusal = run_folder_refusal(refused)
-    assert (refusal.code, refusal.paths) == ("RUN_FOLDER_STALE", ("Cells/drug/rep1/b.tif",))
+    passed_on(refused, "RUN_FOLDER_STALE", ("Cells/drug/rep1/b.tif",))
 
     other = _clean_run(tmp_path / "other", axes="YX", shape=(16, 20))
     other_table = other.output / "plane_histograms.csv"
@@ -192,8 +188,7 @@ def test_an_opened_run_is_not_reused_once_a_mask_or_another_image_changed(tmp_pa
     tifffile.imwrite(image, np.ones((16, 20), np.uint16), ome=True, metadata={"axes": "YX"})
     with pytest.raises(PreprocessingCheckError) as refused:
         cached_statistics(other_table)
-    refusal = run_folder_refusal(refused)
-    assert (refusal.code, refusal.paths) == ("RUN_FOLDER_STALE", ("drug/rep1/b.ome.tif",))
+    passed_on(refused, "RUN_FOLDER_STALE", ("drug/rep1/b.ome.tif",))
 
 
 def test_within_one_call_the_run_is_opened_once(tmp_path, monkeypatch):

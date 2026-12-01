@@ -4,7 +4,7 @@ Since CP-2a a file run patches the run's images (``RunInputs.fovs()``) and disco
 itself (design v0.4 §6). With preprocessing v0.4.0rc1 an image added to the experiment after
 the run was therefore not patched and nothing said so (the documented known limitation).
 Since rc2 ``RunInputs.open`` refuses an experiment holding images or masks the run did not
-record (``UnrecordedFilesError``), and CellPatcher surfaces that as ``unrecorded_files``.
+record (``UnrecordedFilesError``, ``RUN_FOLDER_UNRECORDED``), and CellPatcher passes it on unchanged (Spec ADR 0007).
 """
 
 import json
@@ -16,7 +16,7 @@ import tifffile
 from cellpatcher import CellPatcherConfig, validate_image_and_mask_folders
 from cellpatcher.orchestration import run_patching_condition_repeat_tree, run_patching_pipeline
 from cellpatcher.statistics import PreprocessingCheckError
-from tests.helpers import run_folder_refusal
+from tests.helpers import passed_on
 
 
 def _clean_run(tmp_path, **kwargs):
@@ -45,22 +45,17 @@ def test_an_image_added_after_the_run_is_refused_not_skipped(tmp_path):
     _add_image(run, "ctrl/rep1/new.tif")
     with pytest.raises(PreprocessingCheckError) as refused:
         run_patching_condition_repeat_tree(run.experiment, config=_config(run))
-    refusal = run_folder_refusal(refused)  # Spec ADR 0007: added since the run, by kind
-    assert refusal.code == "RUN_FOLDER_UNRECORDED"
+    refusal = passed_on(refused, "RUN_FOLDER_UNRECORDED", ["ctrl/rep1/new.tif"])  # Spec ADR 0007, by kind
     assert (tuple(refusal.files.images), tuple(refusal.files.masks)) == (("ctrl/rep1/new.tif",), ())
-    (issue,) = refused.value.issues
-    assert issue.code == "unrecorded_files"
-    assert list(issue.paths) == ["ctrl/rep1/new.tif"]
-    assert "never leaves one out" in issue.action
 
 
 def test_an_image_added_after_the_run_is_refused_in_a_folder_run(tmp_path):
     # Also in a folder run, whose folder is one leaf of the experiment: the whole experiment is checked.
     run = _clean_run(tmp_path)
     _add_image(run, "drug/rep1/new.tif")
-    with pytest.raises(PreprocessingCheckError, match=r"drug/rep1/new.tif") as refused:
+    with pytest.raises(PreprocessingCheckError) as refused:
         run_patching_pipeline(run.experiment, config=_config(run))
-    assert [issue.code for issue in refused.value.issues] == ["unrecorded_files"]
+    passed_on(refused, "RUN_FOLDER_UNRECORDED", ["drug/rep1/new.tif"])
 
 
 def test_a_mask_added_after_the_run_is_refused(tmp_path):
@@ -71,12 +66,8 @@ def test_a_mask_added_after_the_run_is_refused(tmp_path):
     added.write_bytes((run.masks / "Cells" / "ctrl" / "rep1" / "a.tif").read_bytes())
     with pytest.raises(PreprocessingCheckError) as refused:
         run_patching_condition_repeat_tree(run.experiment, config=_config(run, "cell"), mask_root_path=run.masks)
-    refusal = run_folder_refusal(refused)  # a mask, not an image (Spec ADR 0007: added since the run)
-    assert refusal.code == "RUN_FOLDER_UNRECORDED"
+    refusal = passed_on(refused, "RUN_FOLDER_UNRECORDED", ["Nuclei/ctrl/rep1/a.tif"])  # a mask, not an image
     assert (tuple(refusal.files.images), tuple(refusal.files.masks)) == ((), ("Nuclei/ctrl/rep1/a.tif",))
-    (issue,) = refused.value.issues
-    assert issue.code == "unrecorded_files"
-    assert list(issue.paths) == ["Nuclei/ctrl/rep1/a.tif"]
 
 
 def test_validate_image_and_mask_folders_refuses_an_added_image(tmp_path):

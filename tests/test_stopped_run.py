@@ -20,7 +20,7 @@ from cellpatcher.config import CellPatcherConfig, GridConfig
 from cellpatcher.orchestration import run_patching_condition_repeat_tree
 from cellpatcher.run_open import open_run
 from cellpatcher.statistics import PreprocessingCheckError
-from tests.helpers import run_folder_refusal
+from tests.helpers import passed_on
 
 VALID = Path(__file__).parent / "spec_fixtures" / "fixtures" / "valid"
 SRC = Path(__file__).resolve().parents[1] / "src" / "cellpatcher"
@@ -140,10 +140,8 @@ def test_an_unreadable_report_gives_preprocessings_refusal_unchanged(tmp_path, r
 def test_a_folder_without_a_run_or_report_says_to_run_preprocessing_first_not_again(tmp_path):
     with pytest.raises(PreprocessingCheckError) as raised:
         open_run(tmp_path)
-    assert [issue.code for issue in raised.value.issues] == ["preprocessing_run_refused"]
-    refusal = run_folder_refusal(raised)
-    assert (refusal.code, refusal.paths) == ("RUN_FOLDER_NOT_A_RUN", (str(tmp_path),))
-    assert "again" not in raised.value.issues[0].action.lower()
+    passed_on(raised, "RUN_FOLDER_NOT_A_RUN", (str(tmp_path),))
+    assert "again" not in raised.value.issues[0].message.lower()  # preprocessing's: "run preprocessing first"
 
 
 @pytest.mark.parametrize("step, status, provisional", [("run", "written", False), ("check", "stopped", False),
@@ -155,14 +153,13 @@ def test_a_report_of_no_stopped_run_gives_the_plain_missing_run_refusal(tmp_path
     (tmp_path / "discovery_report.json").write_text(json.dumps(report), encoding="utf-8")
     with pytest.raises(PreprocessingCheckError) as raised:
         open_run(tmp_path)
-    assert [issue.code for issue in raised.value.issues] == ["preprocessing_run_refused"]
-    refusal = run_folder_refusal(raised)
-    assert (refusal.code, refusal.paths) == ("RUN_FOLDER_NOT_A_RUN", (str(tmp_path),))
-    assert "again" not in raised.value.issues[0].action.lower()
+    passed_on(raised, "RUN_FOLDER_NOT_A_RUN", (str(tmp_path),))
+    assert "again" not in raised.value.issues[0].message.lower()  # preprocessing's: "run preprocessing first"
 
 
 def test_a_stale_run_still_advises_running_preprocessing_again(tmp_path):
-    # A run whose image changed since it was written is one a re-run fixes: that advice stays.
+    # A run whose image changed since it was written is one a re-run fixes: that advice stays, now in
+    # preprocessing's own message (Spec ADR 0007), which CellPatcher passes on unchanged.
     from morphobricks_preprocessing.testing_described import make_described_run
 
     (fixture,) = VALID.glob("v13_*.toml")
@@ -171,8 +168,8 @@ def test_a_stale_run_still_advises_running_preprocessing_again(tmp_path):
     tifffile.imwrite(image, tifffile.imread(image)[:, :4, :4], photometric="minisblack", metadata={"axes": "CYX"})
     with pytest.raises(PreprocessingCheckError) as raised:
         open_run(run.output)
-    assert [issue.code for issue in raised.value.issues] == ["preprocessing_run_refused"]
-    assert "Run preprocessing again" in raised.value.issues[0].action
+    passed_on(raised, "RUN_FOLDER_STALE", (image.relative_to(run.experiment).as_posix(),))
+    assert "Run preprocessing again" in raised.value.issues[0].message
 
 
 def test_cellpatcher_constructs_no_run_folder_code_and_reads_no_run_report():

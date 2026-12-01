@@ -17,7 +17,7 @@ from cellpatcher.orchestration import load_config, run_patching_condition_repeat
 from cellpatcher.pipeline import RUN_CONFIG_FILENAME, run_patching
 from cellpatcher.run_open import recorded_image_type
 from cellpatcher.statistics import PreprocessingCheckError
-from tests.helpers import as_file_run, run_described, run_folder_refusal
+from tests.helpers import as_file_run, passed_on, run_described
 
 pytestmark = [
     pytest.mark.skipif(
@@ -318,5 +318,4 @@ def test_recorded_image_type_is_read_through_run_inputs(tmp_path):
     lone.write_bytes(rgb_csv.read_bytes())
     with pytest.raises(PreprocessingCheckError) as refused:
         recorded_image_type(lone)
-    refusal = run_folder_refusal(refused)
-    assert (refusal.code, refusal.paths) == ("RUN_FOLDER_NOT_A_RUN", (str(lone.parent),))
+    passed_on(refused, "RUN_FOLDER_NOT_A_RUN", (str(lone.parent),))

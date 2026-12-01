@@ -137,7 +137,7 @@ def summarize_run(
     ------
     PreprocessingCheckError
         When ``RunInputs`` refuses the run: a run before v0.4, a changed, missing or
-        unrecorded image or mask (``unrecorded_files``), and so on.
+        unrecorded image or mask (``RUN_FOLDER_UNRECORDED``, passed on unchanged), and so on.
     ValueError
         For a run without images.
     """

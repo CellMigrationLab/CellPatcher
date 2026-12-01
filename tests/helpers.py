@@ -21,17 +21,31 @@ def run_folder_refusal(raised):
     return error
 
 
+def passed_on(raised, code, paths, reason=...):
+    """Check CellPatcher passed preprocessing's ``RUN_FOLDER_*`` refusal on unchanged; return it.
+
+    Spec ADR 0007 (propagation, owner decision of 1 December 2026): the refusal is CellPatcher's only
+    issue, with the error's code, ``str()`` and paths, and no action of CellPatcher's. *code*, *paths*
+    (and *reason*, unless left out) are what preprocessing's ``RunFolderError`` names.
+    """
+    refusal = run_folder_refusal(raised)
+    assert (refusal.code, refusal.paths) == (code, tuple(paths))
+    assert reason is ... or refusal.reason == reason
+    (issue,) = getattr(raised, "value", raised).issues
+    assert (issue.code, issue.message, tuple(issue.paths), issue.action) == (code, str(refusal), tuple(paths), "")
+    return refusal
+
+
 @contextmanager
-def refused_by_run_folder(code, paths, reason=None):
-    """Expect a ``PreprocessingCheckError`` raised from the ``RUN_FOLDER_*`` *code* naming *paths* (and *reason*)."""
+def refused_by_run_folder(code, paths, reason=...):
+    """Expect a ``PreprocessingCheckError`` passing on ``RUN_FOLDER_*`` *code* naming *paths* (:func:`passed_on`)."""
     import pytest
 
     from cellpatcher.statistics import PreprocessingCheckError
 
     with pytest.raises(PreprocessingCheckError) as raised:
         yield raised
-    refusal = run_folder_refusal(raised)
-    assert (refusal.code, refusal.paths, refusal.reason) == (code, tuple(paths), reason)
+    passed_on(raised, code, paths, reason)
 
 
 def write_tiff(path, data, axes):

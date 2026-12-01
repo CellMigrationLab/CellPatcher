@@ -62,6 +62,19 @@ scope words every brick shares. No release before the whole ADR 0011 wave is in 
   without it is refused before any image is read).
 - `save_default_config` and `save_config_for_mode` no longer write the former config JSON
   (`run_config_version` 2 with a `mode`): they write ADR 0011 settings files.
+- **Preprocessing's `RUN_FOLDER_*` refusals are passed on unchanged** (Spec ADR 0007 propagation rule and
+  migration row J2; owner decision of 1 December 2026). When `RunInputs.open` refuses a run folder with a
+  `RunFolderError`, the `PreprocessingCheckError` holds one issue whose `code` is the `RUN_FOLDER_*` code
+  (`RUN_FOLDER_NOT_A_RUN`, `RUN_FOLDER_VERSION`, `RUN_FOLDER_STALE`, `RUN_FOLDER_MOVED`,
+  `RUN_FOLDER_UNRECORDED`, `RUN_FOLDER_BUSY`, `RUN_FOLDER_LAYOUT`), whose `message` is the error's `str()`
+  and whose `paths` are the error's, with an empty `action`. Before, these were `preprocessing_run_refused`
+  (or `unrecorded_files` for files added since the run), with "The preprocessing run in ... cannot be
+  used: " before preprocessing's text, the run folder (not the files) as the paths of
+  `preprocessing_run_refused`, and CellPatcher's own suggested action. `unrecorded_files` is no longer
+  raised. `preprocessing_run_refused` remains for a refusal without a `RUN_FOLDER_*` code (for example a
+  manifest that cannot be parsed) and for a run whose `run_manifest.json` changed while CellPatcher read it.
+  `RUN_FOLDER_STOPPED`, `RUN_FOLDER_REPORT_UNREADABLE`, `A_DESCRIPTION_REQUIRED` and `zarr_extra_missing`
+  are unchanged. The notebook shows the code and preprocessing's message, with no "What to do".
 
 #### Migration
 - For the behaviour of v0.9.1 and earlier, name the scope: `NormalizationConfig(scope="fov")`, or
@@ -75,21 +88,21 @@ scope words every brick shares. No release before the whole ADR 0011 wave is in 
   Config JSON files written before stay readable by `load_settings`, forever.
 - Readers of `patches.csv` that compare `normalization_scope` with a scope word should accept `image` as
   `fov` (rows written before v0.10.0 hold `image`).
+- Code that checks a refusal's issue code: replace `"unrecorded_files"` with `"RUN_FOLDER_UNRECORDED"`, and
+  `"preprocessing_run_refused"` with the `RUN_FOLDER_*` code of the case (`RUN_FOLDER_NOT_A_RUN`,
+  `RUN_FOLDER_VERSION`, `RUN_FOLDER_STALE`, `RUN_FOLDER_MOVED`, `RUN_FOLDER_LAYOUT`, ...), or test
+  `issue.code in morphobricks_preprocessing.RUN_FOLDER_CODES`. The refusal itself is the exception's
+  `__cause__`, a `RunFolderError` with `code`, `paths` and `reason`. Do not match the message text: it is
+  preprocessing's (Spec ADR 0007), not CellPatcher's.
 
 ### Fixed
-- Preprocessing's run-folder refusals (Spec ADR 0007, CellMigrationLab/morphobricks-preprocessing#604) are followed.
-  `RunInputs.open` now refuses a run folder with a `RunFolderError` carrying a `RUN_FOLDER_*` code
-  (`RUN_FOLDER_NOT_A_RUN`, `RUN_FOLDER_VERSION`, `RUN_FOLDER_STALE`, `RUN_FOLDER_MOVED`,
-  `RUN_FOLDER_UNRECORDED`, ...), its paths and its reason, and the ADR's texts. CellPatcher's issues
-  are unchanged (`preprocessing_run_refused`, `unrecorded_files`; their message ends with
-  preprocessing's text), except that a `discovery_report.json` of another report version, which
-  preprocessing now refuses as `RUN_FOLDER_VERSION` instead of `RUN_FOLDER_REPORT_UNREADABLE`
-  (ADR 0007 revision R3), is passed on unchanged like the unreadable report: its code, message and
-  the report's path, with no advice of CellPatcher's. Before, it was reported as
-  `preprocessing_run_refused` with the advice to run preprocessing first. The tests now check the
-  `RUN_FOLDER_*` code and the paths (and reason) preprocessing names, not its wording; an experiment
-  whose images (or masks) are all missing where the run recorded them is `RUN_FOLDER_MOVED`, no longer
-  "N images changed or missing". The notebook's common problems and `docs/normalization.md` name the codes.
+- Preprocessing's run-folder refusals (Spec ADR 0007, CellMigrationLab/morphobricks-preprocessing#604) are
+  followed: `RunInputs.open` refuses a run folder with a `RunFolderError` carrying a `RUN_FOLDER_*` code, its
+  paths, its reason and the ADR's text, which CellPatcher now passes on unchanged (see Breaking). A
+  `discovery_report.json` of another report version is `RUN_FOLDER_VERSION` (ADR 0007 revision R3), no longer
+  `RUN_FOLDER_REPORT_UNREADABLE`; an experiment whose images (or masks) are all missing where the run
+  recorded them is `RUN_FOLDER_MOVED`. The tests check the code, paths and reason, not the wording, and pin
+  no preprocessing version. The notebook's common problems and the docs name the codes.
 - Exported patches are no longer delivered when their run config cannot be read (issue #141,
   consolidation item A1). `iter_exported_patches` and `ExportedPatchTorchDataset` now check the
   rows' `config_file` with `read_patch_table`'s check before any patch is delivered, and refuse

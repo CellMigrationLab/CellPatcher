@@ -756,9 +756,8 @@ def test_csv_scopes_refuse_a_table_without_its_manifest(experiment):
     alone.mkdir()
     (alone / csv_path.name).write_bytes(csv_path.read_bytes())
     for scope in ("fov", "biological_repeat"):
-        with refused_by_run_folder("RUN_FOLDER_NOT_A_RUN", [str(alone)]) as caught:
+        with refused_by_run_folder("RUN_FOLDER_NOT_A_RUN", [str(alone)]):
             _tree(root, _config(alone / csv_path.name, scope=scope))
-        assert [issue.code for issue in caught.value.issues] == ["preprocessing_run_refused"]
 
 
 def _two_object_binary_mask():
