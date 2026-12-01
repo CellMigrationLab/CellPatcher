@@ -16,7 +16,7 @@ from cellpatcher.config import CellPatcherConfig, GridConfig
 from cellpatcher.orchestration import run_patching_condition_repeat_tree
 from cellpatcher.run_open import load_plane_statistics
 from cellpatcher.statistics import PreprocessingCheckError
-from tests.helpers import run_described
+from tests.helpers import run_described, run_folder_refusal
 from tests.test_statistics import STACK_IMAGES, _codes, _preprocess, _write_tiff
 
 
@@ -70,9 +70,11 @@ def test_load_refuses_a_table_without_its_manifest(stack_experiment, tmp_path):
     alone.mkdir()
     shutil.copy(output / mbn.OUTPUT_FILENAME, alone / mbn.OUTPUT_FILENAME)
 
-    with pytest.raises(PreprocessingCheckError, match="holds no run_manifest.json") as error_info:
+    with pytest.raises(PreprocessingCheckError) as error_info:
         load_plane_statistics(alone / mbn.OUTPUT_FILENAME)
     assert _codes(error_info) == ["preprocessing_run_refused"]
+    refusal = run_folder_refusal(error_info)
+    assert (refusal.code, refusal.paths) == ("RUN_FOLDER_NOT_A_RUN", (str(alone),))
 
 
 def test_load_refuses_a_manifest_other_than_the_run_s(stack_experiment, tmp_path):
@@ -111,15 +113,17 @@ def test_load_detects_a_table_changed_after_the_manifest(stack_experiment):
     channel_ids, records = mbn.read_plane_histogram_table(csv_path)
     mbn.write_plane_histograms(records[:-1], csv_path, channel_ids=channel_ids)
 
-    with pytest.raises(PreprocessingCheckError, match="histogram table plane_histograms.csv is not the one") as error_info:
+    with pytest.raises(PreprocessingCheckError) as error_info:
         load_plane_statistics(csv_path)
     assert _codes(error_info) == ["preprocessing_run_refused"]
+    refusal = run_folder_refusal(error_info)  # Spec ADR 0007: a recorded file of the run changed
+    assert (refusal.code, refusal.paths) == ("RUN_FOLDER_STALE", (mbn.OUTPUT_FILENAME,))
 
 
 def test_load_refuses_a_run_before_v040(stack_experiment):
-    # A version 1 manifest is a run before the axis check (design v0.4 §6). Preprocessing v0.5.2 reads
-    # manifest version 5 only and refuses an older one (ManifestFormatError), never converts it: a
-    # named refusal, not a traceback (CP-4 regression).
+    # A version 1 manifest is a run before the axis check (design v0.4 §6). Preprocessing reads one
+    # manifest version and refuses an older one, never converts it: a named refusal, not a traceback
+    # (CP-4 regression). Since Spec ADR 0007 that refusal is RUN_FOLDER_VERSION, naming the version found.
     import morphobricks_normalization as mbn
     import morphobricks_preprocessing as mbp
 
@@ -130,9 +134,13 @@ def test_load_refuses_a_run_before_v040(stack_experiment):
     del data["experiment_description"]  # a run before v0.4.0 had none
     manifest_path.write_text(json.dumps(data), encoding="utf-8")
 
-    with pytest.raises(PreprocessingCheckError, match="reads version '5' only") as error_info:
+    with pytest.raises(PreprocessingCheckError) as error_info:
         load_plane_statistics(output / mbn.OUTPUT_FILENAME)
     assert _codes(error_info) == ["preprocessing_run_refused"]
+    refusal = run_folder_refusal(error_info)
+    assert (refusal.code, refusal.paths, refusal.reason) == (
+        "RUN_FOLDER_VERSION", (str(manifest_path),), "run manifest version 1"
+    )
 
 
 def test_load_refuses_a_run_whose_image_changed_since(stack_experiment):

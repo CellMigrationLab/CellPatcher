@@ -77,6 +77,19 @@ scope words every brick shares. No release before the whole ADR 0011 wave is in 
   `fov` (rows written before v0.10.0 hold `image`).
 
 ### Fixed
+- Preprocessing's run-folder refusals (Spec ADR 0007, CellMigrationLab/morphobricks-preprocessing#604) are followed.
+  `RunInputs.open` now refuses a run folder with a `RunFolderError` carrying a `RUN_FOLDER_*` code
+  (`RUN_FOLDER_NOT_A_RUN`, `RUN_FOLDER_VERSION`, `RUN_FOLDER_STALE`, `RUN_FOLDER_MOVED`,
+  `RUN_FOLDER_UNRECORDED`, ...), its paths and its reason, and the ADR's texts. CellPatcher's issues
+  are unchanged (`preprocessing_run_refused`, `unrecorded_files`; their message ends with
+  preprocessing's text), except that a `discovery_report.json` of another report version, which
+  preprocessing now refuses as `RUN_FOLDER_VERSION` instead of `RUN_FOLDER_REPORT_UNREADABLE`
+  (ADR 0007 revision R3), is passed on unchanged like the unreadable report: its code, message and
+  the report's path, with no advice of CellPatcher's. Before, it was reported as
+  `preprocessing_run_refused` with the advice to run preprocessing first. The tests now check the
+  `RUN_FOLDER_*` code and the paths (and reason) preprocessing names, not its wording; an experiment
+  whose images (or masks) are all missing where the run recorded them is `RUN_FOLDER_MOVED`, no longer
+  "N images changed or missing". The notebook's common problems and `docs/normalization.md` name the codes.
 - Exported patches are no longer delivered when their run config cannot be read (issue #141,
   consolidation item A1). `iter_exported_patches` and `ExportedPatchTorchDataset` now check the
   rows' `config_file` with `read_patch_table`'s check before any patch is delivered, and refuse

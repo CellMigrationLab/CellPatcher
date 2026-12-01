@@ -16,6 +16,7 @@ import tifffile
 from cellpatcher import CellPatcherConfig, validate_image_and_mask_folders
 from cellpatcher.orchestration import run_patching_condition_repeat_tree, run_patching_pipeline
 from cellpatcher.statistics import PreprocessingCheckError
+from tests.helpers import run_folder_refusal
 
 
 def _clean_run(tmp_path, **kwargs):
@@ -42,9 +43,11 @@ def test_an_image_added_after_the_run_is_refused_not_skipped(tmp_path):
     # With rc1 the tree run patched the four recorded images and left new.tif out without a word.
     run = _clean_run(tmp_path)
     _add_image(run, "ctrl/rep1/new.tif")
-    with pytest.raises(PreprocessingCheckError, match=r"1 image \(ctrl/rep1/new.tif\) that the preprocessing run "
-                                                      r"did not record") as refused:
+    with pytest.raises(PreprocessingCheckError) as refused:
         run_patching_condition_repeat_tree(run.experiment, config=_config(run))
+    refusal = run_folder_refusal(refused)  # Spec ADR 0007: added since the run, by kind
+    assert refusal.code == "RUN_FOLDER_UNRECORDED"
+    assert (tuple(refusal.files.images), tuple(refusal.files.masks)) == (("ctrl/rep1/new.tif",), ())
     (issue,) = refused.value.issues
     assert issue.code == "unrecorded_files"
     assert list(issue.paths) == ["ctrl/rep1/new.tif"]
@@ -66,8 +69,11 @@ def test_a_mask_added_after_the_run_is_refused(tmp_path):
     added = run.masks / "Nuclei" / "ctrl" / "rep1" / "a.tif"
     added.parent.mkdir(parents=True)
     added.write_bytes((run.masks / "Cells" / "ctrl" / "rep1" / "a.tif").read_bytes())
-    with pytest.raises(PreprocessingCheckError, match="1 mask") as refused:
+    with pytest.raises(PreprocessingCheckError) as refused:
         run_patching_condition_repeat_tree(run.experiment, config=_config(run, "cell"), mask_root_path=run.masks)
+    refusal = run_folder_refusal(refused)  # a mask, not an image (Spec ADR 0007: added since the run)
+    assert refusal.code == "RUN_FOLDER_UNRECORDED"
+    assert (tuple(refusal.files.images), tuple(refusal.files.masks)) == ((), ("Nuclei/ctrl/rep1/a.tif",))
     (issue,) = refused.value.issues
     assert issue.code == "unrecorded_files"
     assert list(issue.paths) == ["Nuclei/ctrl/rep1/a.tif"]

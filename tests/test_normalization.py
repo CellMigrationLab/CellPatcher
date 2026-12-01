@@ -18,7 +18,7 @@ from cellpatcher.config import CellPatcherConfig, GridConfig, NormalizationConfi
 from cellpatcher.orchestration import load_config, run_patching_condition_repeat_tree, run_patching_pipeline
 from cellpatcher.pipeline import RUN_CONFIG_FILENAME, run_patching
 from cellpatcher.statistics import PreprocessingCheckError
-from tests.helpers import named, run_described, write_tiff as _write_tiff
+from tests.helpers import named, refused_by_run_folder, run_described, write_tiff as _write_tiff
 
 pytestmark = [
     pytest.mark.skipif(
@@ -415,7 +415,7 @@ def test_images_added_after_the_run_are_refused(experiment):
     # RunInputs.open refuses it (tests/test_unrecorded_files.py).
     root, stacks, csv_path = experiment
     _write_tiff(root / "control" / "bio1" / "new.tif", stacks["control/bio1/a.tif"], "TCYX")
-    with pytest.raises(PreprocessingCheckError, match=r"control/bio1/new.tif\) that the preprocessing run did not"):
+    with refused_by_run_folder("RUN_FOLDER_UNRECORDED", ["control/bio1/new.tif"]):
         _tree(root, _config(csv_path))
 
 
@@ -426,7 +426,7 @@ def test_a_changed_image_is_detected_by_its_fingerprint_and_by_its_pixels(experi
     path = root / "treated" / "bio1" / "c.tif"
     stat = path.stat()
     _write_tiff(path, changed, "TCYX")
-    with pytest.raises(PreprocessingCheckError, match="changed or missing since the run: treated/bio1/c.tif"):
+    with refused_by_run_folder("RUN_FOLDER_STALE", ["treated/bio1/c.tif"], "fingerprint"):  # its size or time
         _tree(root, _config(csv_path))
 
     # Same size and time as the run recorded, but other pixel values: check_planes.
@@ -756,7 +756,7 @@ def test_csv_scopes_refuse_a_table_without_its_manifest(experiment):
     alone.mkdir()
     (alone / csv_path.name).write_bytes(csv_path.read_bytes())
     for scope in ("fov", "biological_repeat"):
-        with pytest.raises(PreprocessingCheckError, match="holds no run_manifest.json") as caught:
+        with refused_by_run_folder("RUN_FOLDER_NOT_A_RUN", [str(alone)]) as caught:
             _tree(root, _config(alone / csv_path.name, scope=scope))
         assert [issue.code for issue in caught.value.issues] == ["preprocessing_run_refused"]
 

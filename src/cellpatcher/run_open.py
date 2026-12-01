@@ -192,8 +192,8 @@ def open_run(
         if _manifest_sha256(folder) != before:
             raise RunInputsError("its run_manifest.json changed while it was opened.")
     except (RunInputsError, ManifestFormatError) as exc:
-        # ManifestFormatError: a manifest of another version (preprocessing v0.5.1 reads version 4 only,
-        # older runs are refused, never converted) or not a manifest at all.
+        # RunInputsError includes preprocessing's RunFolderError (Spec ADR 0007: a manifest of another
+        # version is RUN_FOLDER_VERSION, refused, never converted); ManifestFormatError: not a manifest at all.
         raise PreprocessingCheckError(_refusal_issues(exc, folder)) from exc
     except CsvFormatError as exc:
         raise PreprocessingCheckError([
@@ -218,21 +218,32 @@ def _refusal_issues(exc: Exception, folder: Path) -> list[ValidationIssue]:
     Where preprocessing stopped on purpose without writing a run (Spec ``v29``:
     ``R_HETEROGENEOUS_LAYOUT_NOT_ENABLED``), ``RunInputs.open`` raises ``RunStoppedError``
     (``RUN_FOLDER_STOPPED``, preprocessing contract §9.1) with the stopped run's error issues; a
-    report it cannot read is ``RunReportUnreadableError`` (``RUN_FOLDER_REPORT_UNREADABLE``).
-    Both are passed on unchanged (Spec ADR 0005, construction and propagation): the first issue
-    has the error's ``code`` and ``str()`` as its code and message, with no prefix, suffix or
-    advice of CellPatcher's (an empty action), followed for a stopped run by its ``issues``,
-    unchanged and in order. CellPatcher's own advice to run preprocessing again would loop there
-    (issue #126), so it adds none, and it never reads the run report itself.
+    report it cannot read is ``RunReportUnreadableError`` (``RUN_FOLDER_REPORT_UNREADABLE``), and,
+    since Spec ADR 0007 (revision R3), a report of another version is a ``RunFolderError`` with
+    code ``RUN_FOLDER_VERSION`` naming the report. All three are passed on unchanged (Spec ADR 0005,
+    construction and propagation): the first issue has the error's ``code`` and ``str()`` as its code
+    and message, with no prefix, suffix or advice of CellPatcher's (an empty action), followed for a
+    stopped run by its ``issues``, unchanged and in order. CellPatcher's own advice to run
+    preprocessing again would loop there (issue #126), so it adds none, and it never reads the run
+    report itself.
     """
-    from morphobricks_preprocessing import MANIFEST_FILENAME, RunReportUnreadableError, RunStoppedError
+    from morphobricks_preprocessing import (
+        MANIFEST_FILENAME,
+        RunFolderError,
+        RunReportUnreadableError,
+        RunStoppedError,
+    )
+    from morphobricks_preprocessing.run_folder_errors import VERSION
     from morphobricks_preprocessing.validation import error
 
     if isinstance(exc, RunStoppedError):
         return [error(exc.code, str(exc), [str(folder)]), *exc.issues]
     if isinstance(exc, RunReportUnreadableError):
         return [error(exc.code, str(exc), [str(exc.path)])]
-    if not (folder / MANIFEST_FILENAME).exists():  # no run written there, and no stopped run's report
+    if not (folder / MANIFEST_FILENAME).exists():
+        if isinstance(exc, RunFolderError) and exc.code == VERSION:  # no manifest: the run report's version
+            return [error(exc.code, str(exc), list(exc.paths))]
+        # no run written there, and no stopped run's report
         return [error(
             "preprocessing_run_refused",
             f"The preprocessing run in {folder} cannot be used: {exc}",
