@@ -89,6 +89,18 @@ package's dependencies (default: today's `--no-deps`). When dependencies are ins
 build isolation (or install the dependencies' build backends first). The scripts would read the
 setting instead of being edited.
 
+## 4a. Package data in the installer (`bump_constructor.py`)
+
+**Today.** `bump_constructor.py` lists every `*.py` file under `src/` in `construct.yaml` and
+removes every other `src/` entry, and the app installs its package from those copies. A package
+data file (CellPatcher's settings `defaults.toml` and `_brick_settings.PIN`, MorphoBricks-Spec
+ADR 0011) is therefore missing from the installed app, though `setup.py` declares it. CellPatcher
+added a second loop that lists every other file under `src/`, leaving out caches, `*.egg-info`
+and hidden files.
+
+**Proposal.** The same in the template, or list exactly the files `setup.py`'s `package_data`
+names.
+
 ## 4b. The weekly sync schedule as a setting (`sync_template.yml`)
 
 **Today.** `sync_template.yml` runs weekly and on demand. CellPatcher runs template syncs by hand

@@ -101,6 +101,56 @@ Open the notebook in Colab:
 - More usage patterns: [API examples](docs/api_examples.md)
 - Full options and fields: [Configuration reference](docs/configuration_reference.md)
 
+## Settings: load, modify, run
+
+CellPatcher follows the MorphoBricks settings contract (Spec ADR 0011): the same three verbs as
+every brick, with `cellpatcher.settings`. Every setting, its default, unit and help are declared
+in the package's `defaults.toml`; the sections are `common` (shared by every mode, with the
+sub-tables `filters`, `export`, `extraction`, `matching` and `normalization`) and one per patch
+mode (`cell`, `grid`, `random`, `whole_fov`). The mode selects the section; it is not a key.
+
+```python
+from cellpatcher import run_patching_pipeline
+from cellpatcher import settings as cp_settings
+
+# Load: the defaults of grid mode, or a settings file merged onto them.
+settings = cp_settings.load_settings("my_settings.toml", mode="grid")  # or load_settings(mode="grid")
+
+# Modify: only what changes, checked at once (an unknown key is refused, naming it).
+settings = cp_settings.update_settings(settings, {
+    "grid": {"tile_size": 64},
+    "common": {
+        "preprocessing_run": "./experiment_MorphoBricks_Preprocessing",
+        "output_dir": "./patches",
+        "export": {"enabled": True},
+        "normalization": {"enabled": True, "scope": "fov"},
+    },
+})
+cp_settings.save_settings(settings, "./patches/settings_used.toml")  # what this run used
+
+# Run.
+result = run_patching_pipeline("./experiment", config=cp_settings.config_from_settings(settings, "grid"))
+```
+
+A settings file keeps only what it changes:
+
+```toml
+settings_version = 1
+
+[common.normalization]
+enabled = true
+scope = "fov"
+
+[grid]
+tile_size = 64
+```
+
+Since v0.10.0 the normalization scope words are those of every brick, `biological_repeat`
+(default), `fov`, `plane` and `patch`; `image` is read as `fov`. Config JSON files written
+before, and every `run_config.json`, stay readable with `load_settings`. `save_default_config`,
+`save_config_for_mode`, `load_config` and `apply_overrides` are deprecated (removed in v0.11.0).
+See [Configuration reference](docs/configuration_reference.md#settings-files-spec-adr-0011-v0100).
+
 ## Installation / local development
 
 **Local / JupyterLab:**

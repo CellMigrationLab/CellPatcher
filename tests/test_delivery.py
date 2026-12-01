@@ -277,7 +277,8 @@ def test_a_row_is_read_at_the_scope_its_run_recorded():
     assert parameters_from_row(image_row, {"method": "minmax", "scope": "image"}).group == "a.tif"
     with pytest.raises(ValueError, match="normalization_scope"):
         parameters_from_row(image_row, {"method": "minmax", "scope": "biological_repeat"})
-    assert parameters_from_row(image_row, {"method": "minmax"}).scope == "image"  # the configuration's default
+    # A record without a scope was written when the default was "image", read as "fov" (normalization v0.9.0).
+    assert parameters_from_row(image_row, {"method": "minmax"}).scope == "fov"
 
 
 

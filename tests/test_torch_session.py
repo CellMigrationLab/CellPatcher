@@ -48,8 +48,8 @@ def test_the_batch_is_the_exported_patches(clean, tmp_path):
 
 
 def test_raw_files_are_normalized_on_load(clean, tmp_path):
-    _export(clean, tmp_path / "normalized", enabled=True, scope="image")
-    _export(clean, tmp_path / "raw", enabled=True, scope="image", export_values="raw")
+    _export(clean, tmp_path / "normalized", enabled=True, scope="fov")
+    _export(clean, tmp_path / "raw", enabled=True, scope="fov", export_values="raw")
     normalized = load_exported_batch(tmp_path / "normalized")
     raw = load_exported_batch(tmp_path / "raw")
     assert normalized.patch_ids == raw.patch_ids

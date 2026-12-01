@@ -134,7 +134,7 @@ def test_an_unexpected_error_shows_its_traceback():
 # CP-3b: the normalization parameters per group and the before/after views come back.
 
 
-def _normalized(notebook, scope="image"):
+def _normalized(notebook, scope="fov"):
     notebook.form.normalization.enabled.value = True
     notebook.form.normalization.scope.value = scope
     notebook.form.cell.size.value = "fixed"

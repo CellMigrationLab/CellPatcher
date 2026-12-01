@@ -24,7 +24,7 @@ This document is the complete runtime configuration reference for `CellPatcherCo
 - **Masks folder in `grid`/`whole_fov` mode.** These modes read no masks; `mask_folder_path` (or `mask_root_path`) given with them only says where the run's masks folder is now, and its masks are checked there (owner decision of 2026-11-02; before CP-2b the folder run refused it).
 - **Masks.** Those the run paired (masks-folder TIFFs and the label images of OME-Zarr images; a label image's type is its name), read with `RunInputs.read_mask` (the brick checks their labels). `matching.mask_type` chooses the type; `None` takes the run's only type. `cell` mode always reads masks; `random` mode when a masks folder or `matching.mask_type` is given. Every image needs a mask of the type. Each mask is read in its own layout too (its T and Z roles, then Y and X; `YX` for a stated shared 2-D mask), shared by every plane of its image along an axis it lacks or has length 1. When the images' layouts differ, `run_config.json`'s `preprocessing.layout` also maps each image's path to its own `image` and `mask` layout (`images`), which delivers its exported patches. A mask whose header puts X before Y is refused by the preprocessing run (since v0.4.0rc2); a run written by rc1 that recorded such a mask without axes is refused by `RunInputs.open` (`preprocessing_run_refused`), and CellPatcher keeps its own refusal of such a record as a safety net. A folder mask and a label image of the same type for one image are refused by the preprocessing run (`duplicate_mask`), so no clean run has them.
 - **Normalization.** The CSV scopes read the run's own table (`normalization.plane_histograms` may be left unset, or must name it: `not_the_run_output`), design and image type.
-- **`run_config.json`** (version 2, CP-2b; see "Deterministic reconstruction" below) records `run_config_version: 2` and a `preprocessing` section: the run (`run`), the SHA-256 of its `run_manifest.json` when the call opened it (`manifest_sha256`), and the `layout` (`image`, `mask`) the patches were read in. It does not record `common.image_axes`, `mask_axes` or the labels (the run's, not settings), so it loads back with `load_config` as a config a file run accepts.
+- **`run_config.json`** (version 2, CP-2b; see "Deterministic reconstruction" below) records `run_config_version: 2` and a `preprocessing` section: the run (`run`), the SHA-256 of its `run_manifest.json` when the call opened it (`manifest_sha256`), and the `layout` (`image`, `mask`) the patches were read in. It does not record `common.image_axes`, `mask_axes` or the labels (the run's, not settings), so it loads back (with `cellpatcher.settings.load_settings`, or the deprecated `load_config`) as a config a file run accepts.
 - **Migration.** For file runs, `common.image_axes`/`mask_axes` other than `"YX"`, `common.condition`/`biological_repeat`/`technical_repeat` other than `"single"` and `normalization.experiment_root`/`masks_root` are refused with a message saying what replaces them. The axes and labels still describe in-memory arrays given to `run_patching`. `common.mask_source` and `mask_label_name` were removed in CP-2b: `CommonConfig(mask_source=...)` is a `TypeError`, and so is a config file holding either key, at any value (compatibility sweep, CP-9).
 - **Within one call** (`run_patching`, a folder or tree run) the run is opened once; nothing is kept beyond the call, so the next call checks every image and mask again (`cellpatcher.run_session`).
 
@@ -229,7 +229,7 @@ Normalization with the statistics of the preprocessing brick, following the [nor
 | `manifest` | `str \| None` | `None` | The run's `run_manifest.json`, which must be the one in the table's folder (`not_the_run_output` otherwise); `None` uses it. Since v0.2.0 the run is read through the preprocessing brick's `RunInputs` (design v0.4 §6), which needs a v0.4 manifest and refuses a table, design, image or mask changed since the run (`preprocessing_run_refused`). |
 | `method` | `str` | `"percentile"` | `"minmax"`, `"percentile"`, `"zscore"` or `"robust_zscore"` (MAD × 1.4826). |
 | `percentile` | `(float, float)` | `(1.0, 99.8)` | Low and high percentile for `"percentile"`, `0 ≤ low < high ≤ 100`. |
-| `scope` | `str` | `"image"` | Pixels the parameters come from: `"biological_repeat"` (one repeat group: the same biological repeat in every condition, technical repeats merged, as the run's published experiment description pairs them: `Fov.repeat_group` through `RunInputs`, never the derived `experiment_design.csv`; an image without one is refused, `missing_repeat_group`), `"image"` (all Z and T planes of the source image) or `"patch"` (the patch's own pixels). Per channel, except for `image_type="rgb"`. `"condition"` and `"technical_repeat"` were removed (October 2026) and are refused. |
+| `scope` | `str` | `"biological_repeat"` | Pixels the parameters come from, in the scope words every MorphoBricks brick shares (normalization v0.9.0; the default was `"image"` before v0.10.0): `"biological_repeat"` (one repeat group: the same biological repeat in every condition, technical repeats merged, as the run's published experiment description pairs them: `Fov.repeat_group` through `RunInputs`, never the derived `experiment_design.csv`; an image without one is refused, `missing_repeat_group`), `"fov"` (all Z and T planes of the source image; the old word `"image"` is read as `"fov"` with a `DeprecationWarning` and never written), `"plane"` (one Z and T plane of the source image) or `"patch"` (the patch's own pixels). Per channel, except for `image_type="rgb"`. `"condition"` and `"technical_repeat"` were removed (October 2026) and are refused. |
 | `per_time_point` | `bool` | `False` | Normalize each time point separately (`t` joins the group). |
 | `experiment_root`, `masks_root` | `str \| None` | `None` | For `run_patching` at a CSV scope: where the run's experiment and masks folder are now, when moved since the run (owner decision of 2026-11-02); `None`: where the run recorded them. Folder and tree runs refuse them: their image folder/root and `mask_folder_path`/`mask_root_path` say it. Since v0.2.0 (CP-2b). |
 | `pooling` | `str` | `"pixels"` | For `scope="biological_repeat"`: `"pixels"` (each pixel counts once) or `"conditions"` (each condition of a repeat group weighs the same). |
@@ -264,7 +264,7 @@ for patch, array in iter_run_patch_arrays(patches, config):  # experiment_root=,
 
 - The pipeline becomes generate → filter → extract → **normalize** → apply mask → resize → export. Filters see raw values; `extraction.mask_fill_value` is in normalized units (`NaN` allowed); resizing works on the float32 values. Padding added by `pad_mode="constant"` is normalized like the raw value `constant_values`.
 - Each patch becomes `(pixels - offset) / scale` per channel, float32, without clipping.
-- The repeat and image scopes pool the CSV rows of the patch's group (the normalization brick's `scope_groups`: the repeat group across all conditions, or the image; per channel, and per `t` with `per_time_point`), including planes that were not patched.
+- The repeat, fov and plane scopes pool the CSV rows of the patch's group (the normalization brick's `scope_groups`: the repeat group across all conditions, the image, or one of its planes; per channel, and per `t` with `per_time_point`), including planes that were not patched.
 - Before anything is normalized, every patched plane must have its CSV row with the same labels, dtype, size, exact finite extrema and finite pixel count, and each image's size, modification time and axes must match the run's manifest. Every image without rows is listed in one message.
 - Normalization needs one plane per patch: `common.t_policy` `"keep"` along a T axis longer than 1 stops the run; Z>1 is refused outright (issue #83).
 - A group with no finite pixels or zero spread stops the run with the list of groups. At the patch scope, a patch whose own pixels have zero spread or no finite pixels is discarded (decision D8): it is not exported or delivered, and one `NormalizationWarning` lists every discarded patch.
@@ -278,18 +278,56 @@ for patch, array in iter_run_patch_arrays(patches, config):  # experiment_root=,
 
 ---
 
-## Mode-to-section reference
+## Settings files (Spec ADR 0011, v0.10.0)
 
-The table below shows which config sections are written by `save_config_for_mode(mode, path)`. The common sections (`common`, `filters`, `export`, `extraction`) are always included.
+Settings are loaded, modified and saved with `cellpatcher.settings`, the five functions every
+MorphoBricks brick shares (`default_settings(mode=None)`, `load_settings(path_or_mapping=None,
+mode=None)`, `update_settings(settings, changes)`, `save_settings(settings, path)`,
+`request_parameters(settings, mode)`), built on the Spec's vendored `_brick_settings` module. Every
+setting, its default, unit and help are declared once, in the package's `defaults.toml`
+(`tests/test_settings.py` holds it equal to the dataclasses on this page).
 
-| Mode | Common sections | Mode-specific sections |
-|------|----------------|------------------------|
-| `"cell"` | `common`, `filters`, `export`, `extraction` | `cell`, `matching` |
-| `"random"` | `common`, `filters`, `export`, `extraction` | `random`, `matching` |
-| `"grid"` | `common`, `filters`, `export`, `extraction` | `grid` |
-| `"whole_fov"` | `common`, `filters`, `export`, `extraction` | `whole_fov` |
+A settings file is TOML (JSON by its `.json` suffix): `settings_version = 1`, then sections of
+`key = value` lines; it may keep only what it changes. The sections:
 
-`save_default_config(path)` writes all sections regardless of mode.
+| Section | Holds |
+|---|---|
+| `common` | What every mode shares: `CommonConfig`'s fields, and the sub-tables `filters`, `export`, `extraction`, `matching` and `normalization` (each a mapping of its dataclass's fields, merged key by key; `export.enabled` and `normalization.enabled` stay apart) |
+| `cell`, `grid`, `random`, `whole_fov` | One section per patch mode |
+
+The mode is the **selector** (`request_parameters(settings, mode)` gives `common` overlaid with the
+mode's section; `config_from_settings(settings, mode)` builds the `CellPatcherConfig`), never a
+key. A setting that is `None` by default (`output_dir`, `normalization.plane_histograms`,
+`extraction.output_size`, `cell.max_area`, ...) is off: it is absent until a file sets it, and
+setting it to `None` turns it off again. An explicit `None` that is not a default
+(`random.seed = None`, unseeded) cannot be written to TOML: save such settings as `.json`.
+
+```toml
+settings_version = 1
+
+[common]
+output_dir = "./patches"
+
+[common.export]
+enabled = true
+
+[common.normalization]
+enabled = true
+scope = "fov"
+
+[grid]
+tile_size = 64
+```
+
+**Old files stay readable.** `load_settings` reads a JSON config written before v0.10.0 by
+`save_default_config`/`save_config_for_mode`, and a `run_config.json`, as settings (their
+`mode`, `run_config_version` and run records are not settings and are left out). The old
+scope word `image` is read as `fov`. `save_default_config`, `save_config_for_mode`, `load_config`
+and `apply_overrides` are deprecated (removed in v0.11.0): the first two now write settings files
+(`save_settings(default_settings(mode), path)`); `load_config` reads both kinds, a settings file
+taking its mode from its one mode section (else `"cell"`); `apply_overrides` merges its dotted
+keys with `update_settings`, so every value is checked at once. `run_config.json` is a run record,
+not a settings file, and its format (version 2) is unchanged.
 
 ---
 
@@ -457,7 +495,7 @@ Each exported `patches.csv` row, together with the `run_config.json` file it ref
 
 - The row's own coordinates (`y0/y1/x0/x1`, `z0/z1`, `t`, `c`) and `output_height`/`output_width` fully describe the patch geometry and final exported array shape; `image_height`/`image_width`, the `pad_*` columns, `resized` and `output_axes` say, without the source image or the config, where the rectangle lies in its image, which pixels of the array are padding, whether the array was resampled and what its axes are.
 - `run_config.json` is the complete, serialized `CellPatcherConfig` for the run — strategy parameters (including `random.seed`), extraction/resize settings, the mask type, and the axes of in-memory arrays — everything needed to reproduce the same coordinates deterministically from the same inputs.
-- Since v0.2.0 (CP-2b) it is **version 2**: `run_config_version: 2`, and when a preprocessing run was read (a folder or tree run, or a CSV normalization scope) a `preprocessing` section with the run (`run`), the SHA-256 of its `run_manifest.json` when the call opened it (`manifest_sha256`), which names the run's images, masks, roles and table exactly (a manifest that changes during the call is refused, and no `run_config.json` is written), and for a folder or tree run the `layout` (`image`, `mask`) of the arrays it built from the run's recorded roles (T, Z, C, then Y, X). A folder or tree run does not record `common.image_axes`, `mask_axes` or the labels (each patch's labels are in `patches.csv`). `load_config`, `read_patch_table` and the exported-patch readers (`iter_exported_patches`, `load_exported_patch`, `ExportedPatchTorchDataset`) read version 2 only (since the compatibility sweep) and refuse any other naming the version, and a file without one; `save_default_config` and `save_config_for_mode` write `run_config_version: 2`.
+- Since v0.2.0 (CP-2b) it is **version 2**: `run_config_version: 2`, and when a preprocessing run was read (a folder or tree run, or a CSV normalization scope) a `preprocessing` section with the run (`run`), the SHA-256 of its `run_manifest.json` when the call opened it (`manifest_sha256`), which names the run's images, masks, roles and table exactly (a manifest that changes during the call is refused, and no `run_config.json` is written), and for a folder or tree run the `layout` (`image`, `mask`) of the arrays it built from the run's recorded roles (T, Z, C, then Y, X). A folder or tree run does not record `common.image_axes`, `mask_axes` or the labels (each patch's labels are in `patches.csv`). `load_config`, `read_patch_table` and the exported-patch readers (`iter_exported_patches`, `load_exported_patch`, `ExportedPatchTorchDataset`) read version 2 only (since the compatibility sweep) and refuse any other naming the version, and a file without one. Since v0.10.0 `save_default_config` and `save_config_for_mode` write settings files (`settings_version = 1`, see "Settings files"), no longer `run_config_version: 2`.
 
 ## Typed refusals
 

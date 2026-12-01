@@ -1,118 +1,104 @@
 from __future__ import annotations
 
-import copy
-import os
-from collections.abc import Callable
-from dataclasses import asdict, dataclass, replace
-from pathlib import Path
 import json
+import os
+import warnings
+from collections.abc import Callable, Mapping
+from dataclasses import asdict, dataclass, fields, is_dataclass, replace
+from pathlib import Path
 from typing import Any
 
+from cellpatcher import _brick_settings
 from cellpatcher.config import CellPatcherConfig
+from cellpatcher.fractions import check_choice
+from cellpatcher.setting_checks import MODES
+from cellpatcher.settings import (
+    COMMON,
+    MODE_SECTIONS,
+    SUB_TABLES,
+    config_from_settings,
+    default_settings,
+    load_settings,
+    save_settings,
+    settings_from_config,
+    update_settings,
+)
 from cellpatcher.file_runs import FileRun, leaves, masks_used, open_file_run, patch_fovs, run_config_for
 from cellpatcher.io import SINGLE_TECHNICAL_REPEAT_LABEL, ConditionRepeatFolder
 from cellpatcher.export import IMAGE_TABLE_FILENAME, save_image_table_csv, save_metadata_csv
 from cellpatcher.positions import POSITION_TABLE_FILENAME, save_position_table_csv
 from cellpatcher.pipeline import RUN_CONFIG_FILENAME, PatchingResult
-from cellpatcher.run_config_file import RUN_CONFIG_VERSION, config_from_dict, run_config_data
+from cellpatcher.run_config_file import config_from_dict, run_config_data
 from cellpatcher.run_session import statistics_session
 
-# Sections always written regardless of mode
-_COMMON_SECTIONS = ("common", "filters", "export", "extraction", "normalization")
-
-# Mode-specific sections (beyond the common ones above)
-_MODE_SECTIONS: dict[str, tuple[str, ...]] = {
-    "cell": ("cell", "matching"),
-    "random": ("random", "matching"),
-    "grid": ("grid",),
-    "whole_fov": ("whole_fov",),
-}
+_REMOVED_IN = "v0.11.0"
+"""The release that removes the deprecated JSON config functions (deprecated in v0.10.0, Spec ADR 0011)."""
 
 
-def _config_to_mode_dict(config: CellPatcherConfig) -> dict:
-    """Serialize only the sections relevant to *config.mode*."""
-    full = asdict(config)
-    result: dict = {"run_config_version": RUN_CONFIG_VERSION, "mode": full["mode"]}
-    for section in _COMMON_SECTIONS:
-        result[section] = full[section]
-    for section in _MODE_SECTIONS.get(config.mode, ()):
-        result[section] = full[section]
-    return result
+def _deprecated(old: str, new: str) -> None:
+    """Warn that ``old`` is deprecated and removed in :data:`_REMOVED_IN`, naming ``new``."""
+    warnings.warn(
+        f"{old} is deprecated and will be removed in CellPatcher {_REMOVED_IN}; use {new} "
+        "(cellpatcher.settings, MorphoBricks-Spec ADR 0011). Config files written before stay readable "
+        "by cellpatcher.settings.load_settings().",
+        DeprecationWarning,
+        stacklevel=3,
+    )
 
 
 def apply_overrides(config: CellPatcherConfig, overrides: dict[str, Any]) -> CellPatcherConfig:
     """Return a copy of *config* with dotted-path *overrides* applied.
 
-    Each key in *overrides* must be either a top-level ``CellPatcherConfig``
-    field (e.g. ``"mode"``) or a two-part dotted path ``"<section>.<field>"``
-    (e.g. ``"grid.tile_size"``).
+    .. deprecated:: 0.10.0
+        Removed in v0.11.0. Use :func:`cellpatcher.settings.update_settings` on
+        :func:`cellpatcher.settings.settings_from_config`, then
+        :func:`cellpatcher.settings.config_from_settings`, or set attributes on a copy.
 
-    **When to use this vs. direct attribute editing**
-
-    For a one-off run, setting attributes directly on a config object is
-    simpler and gives you IDE autocomplete::
-
-        cfg = CellPatcherConfig(mode="grid")
-        cfg.grid.tile_size = 64               # clear, IDE-autocompleted
-        cfg.common.output_dir = "./patches"
-        run_patching_pipeline("./images", config=cfg)
-
-    Use ``apply_overrides`` when you want to keep a *shared base config
-    immutable* and derive multiple independent copies — for example during a
-    parameter sweep::
-
-        base = CellPatcherConfig(mode="grid")
-        for tile_size in [64, 128, 256]:
-            cfg = apply_overrides(base, {"grid.tile_size": tile_size})
-            run_patching_pipeline("./images", config=cfg)
-
-    Parameters
-    ----------
-    config:
-        Base config to derive from (not mutated).
-    overrides:
-        Mapping of dotted-path keys to new values.  Example::
-
-            overrides={"mode": "grid", "grid.tile_size": 64, "common.output_dir": "./out"}
-
-    Returns
-    -------
-    CellPatcherConfig
-        A new config instance with all overrides applied.
+    Each key in *overrides* is ``"mode"``, a top-level section of ``CellPatcherConfig``
+    (``"grid"``, with a mapping or a section dataclass) or ``"<section>.<field>"``
+    (``"grid.tile_size"``). The changes are merged with :func:`cellpatcher.settings.update_settings`,
+    so every value is checked at once.
 
     Raises
     ------
     ValueError
-        If a key refers to an unknown section or field.
+        If a key refers to an unknown section or field, or a value the config refuses.
     """
-    # Deep-copy so the caller's original config is never mutated, even
-    # though sub-configs are ordinary mutable dataclasses.
-    cfg = copy.deepcopy(config)
+    _deprecated("apply_overrides()", "update_settings(settings_from_config(config), changes)")
+    return _apply_overrides(config, overrides)
+
+
+def _apply_overrides(config: CellPatcherConfig, overrides: Mapping[str, Any]) -> CellPatcherConfig:
+    """Return a copy of *config* with dotted-path *overrides*, merged by ``settings.update_settings``."""
+    known = [section.name for section in fields(CellPatcherConfig)]
+    mode, changes = config.mode, {}
     for key, value in overrides.items():
-        # A bare key ("mode") sets a top-level field directly; a dotted key
-        # ("grid.tile_size") reaches into the named sub-config section.
-        parts = key.split(".", 1)
-        if len(parts) == 1:
-            if not hasattr(cfg, key):
-                raise ValueError(
-                    f"Unknown top-level config field: '{key}'. "
-                    f"Valid fields: {[f.name for f in cfg.__dataclass_fields__.values()]}."  # type: ignore[attr-defined]
-                )
-            setattr(cfg, key, value)
-        else:
-            section, field = parts
-            if not hasattr(cfg, section):
-                raise ValueError(
-                    f"Unknown config section: '{section}'. "
-                    f"Valid sections: {[f.name for f in cfg.__dataclass_fields__.values()]}."  # type: ignore[attr-defined]
-                )
-            sub = getattr(cfg, section)
-            if field not in getattr(sub, "__dataclass_fields__", {}):
-                raise ValueError(
-                    f"Unknown field '{field}' in config section '{section}'."
-                )
-            setattr(sub, field, value)
-    return cfg
+        section, _, name = key.partition(".")
+        if not name and key == "mode":
+            mode = value
+            continue
+        if section not in known:
+            what = "config section" if name else "top-level config field"
+            raise ValueError(f"Unknown {what}: '{section}'. Valid {'sections' if name else 'fields'}: {known}.")
+        if name:
+            if name not in getattr(getattr(config, section), "__dataclass_fields__", {}):
+                raise ValueError(f"Unknown field '{name}' in config section '{section}'.")
+            value = {name: value}
+        elif is_dataclass(value):
+            value = asdict(value)
+        _settings_place(changes, section).update(value)
+    check_choice(mode, MODES, "mode")
+    settings = update_settings(settings_from_config(config), changes)
+    return config_from_settings(settings, mode)
+
+
+def _settings_place(changes: dict, section: str) -> dict:
+    """Return the mapping of *changes* a config section's fields go to (``common``, a sub-table or a mode)."""
+    if section == COMMON:
+        return changes.setdefault(COMMON, {})
+    if section in SUB_TABLES:
+        return changes.setdefault(COMMON, {}).setdefault(section, {})
+    return changes.setdefault(section, {})
 
 
 def default_config() -> CellPatcherConfig:
@@ -141,104 +127,65 @@ def default_config() -> CellPatcherConfig:
     return CellPatcherConfig()
 
 
-def save_default_config(path) -> Path:
-    """Serialize a default ``CellPatcherConfig`` to a JSON file.
+def save_default_config(path: str | os.PathLike) -> Path:
+    """Write the default settings of every mode to *path* (TOML, or JSON for a ``.json`` path).
 
-    The resulting file can be opened in a text editor, tweaked, and then
-    loaded back with :func:`load_config`.
-
-    Parameters
-    ----------
-    path:
-        Destination file path (e.g. ``"./cellpatcher_config.json"``).
+    .. deprecated:: 0.10.0
+        Removed in v0.11.0. Use ``save_settings(default_settings(), path)`` of
+        :mod:`cellpatcher.settings`, which this calls. The file is a settings file (ADR 0011), no
+        longer the former config JSON; :func:`load_config` and
+        :func:`cellpatcher.settings.load_settings` read both.
 
     Returns
     -------
     Path
-        Resolved path to the written file.
+        The path written.
     """
-    config = default_config()
+    _deprecated("save_default_config()", "save_settings(default_settings(), path)")
     out = Path(path)
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps({"run_config_version": RUN_CONFIG_VERSION, **asdict(config)}, indent=2))
-    return out
+    return save_settings(default_settings(), out)
 
 
-def save_config_for_mode(mode: str, path) -> Path:
-    """Serialize a mode-specific default config to a JSON file.
+def save_config_for_mode(mode: str, path: str | os.PathLike) -> Path:
+    """Write the default settings of *mode* (``common`` and its section) to *path*.
 
-    Unlike :func:`save_default_config`, only the sections relevant to *mode*
-    are written, producing a clean template that users can open, edit, and
-    load back with :func:`load_config`.
+    .. deprecated:: 0.10.0
+        Removed in v0.11.0. Use ``save_settings(default_settings(mode), path)`` of
+        :mod:`cellpatcher.settings`, which this calls. :func:`load_config` reads the file back
+        as a config of *mode* (its one mode section).
 
-    The common sections (``common``, ``filters``, ``export``, ``extraction``)
-    are always included.  Mode-specific sections:
-
-    * ``cell``   → ``cell``, ``matching``
-    * ``random`` → ``random``, ``matching``
-    * ``grid``   → ``grid``
-    * ``whole_fov`` → ``whole_fov``
-
-    Parameters
-    ----------
-    mode:
-        One of ``'cell'``, ``'random'``, ``'grid'``, ``'whole_fov'``.
-    path:
-        Destination file path (e.g. ``"./grid_config.json"``).
-
-    Returns
-    -------
-    Path
-        Resolved path to the written file.
+    Raises
+    ------
+    ValueError
+        For a mode other than ``'cell'``, ``'random'``, ``'grid'`` or ``'whole_fov'``.
     """
-    valid_modes = {"cell", "random", "whole_fov", "grid"}
-    if mode not in valid_modes:
-        raise ValueError(f"mode must be one of {sorted(valid_modes)}.")
-    config = CellPatcherConfig(mode=mode)
+    _deprecated("save_config_for_mode()", "save_settings(default_settings(mode), path)")
+    if mode not in MODES:
+        raise ValueError(f"mode must be one of {sorted(MODES)}.")
     out = Path(path)
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(_config_to_mode_dict(config), indent=2))
-    return out
+    return save_settings(default_settings(mode), out)
 
 
 def load_config(path: str | os.PathLike) -> CellPatcherConfig:
-    """Load a :class:`~cellpatcher.CellPatcherConfig` from a JSON file.
+    """Load a :class:`~cellpatcher.CellPatcherConfig` from a settings file, an old config JSON or a ``run_config.json``.
 
-    The file is typically created by :func:`save_default_config` or
-    :func:`save_config_for_mode`.  All nested sub-configs are reconstructed as
-    proper dataclass instances, so the returned object is fully usable with
-    :func:`run_patching` and :func:`run_patching_pipeline`.
+    .. deprecated:: 0.10.0
+        Removed in v0.11.0. Use ``config_from_settings(load_settings(path), mode)`` of
+        :mod:`cellpatcher.settings`; ``load_settings`` reads every file this reads, forever.
 
-    After loading you can edit any attribute before passing the config to a
-    run function — there is no need to re-serialise::
-
-        from cellpatcher import load_config, run_patching_pipeline
-
-        cfg = load_config("./grid_config.json")
-        cfg.grid.tile_size = 64          # tweak in-place, IDE autocomplete works
-        cfg.common.output_dir = "./out"
-
-        result = run_patching_pipeline("./images", config=cfg)
-
-    For immutable base configs that are reused across multiple runs, use
-    :func:`apply_overrides` to produce independent copies::
-
-        base = load_config("./grid_config.json")
-        for tile_size in [64, 128, 256]:
-            cfg = apply_overrides(base, {"grid.tile_size": tile_size})
-            run_patching_pipeline("./images", config=cfg)
-
-    Parameters
-    ----------
-    path:
-        Path to the JSON config file.
-
-    Returns
-    -------
-    CellPatcherConfig
-        A fully reconstructed config instance.
+    A file with ``run_config_version`` (a config JSON written before v0.10.0, or a run's
+    ``run_config.json``) is read as before, with its ``mode``. A settings file (ADR 0011) has no
+    mode: the config's mode is the one mode section the file holds (as
+    :func:`save_config_for_mode` writes it), else ``"cell"``.
     """
-    return config_from_dict(json.loads(Path(path).read_text()), str(path))
+    _deprecated("load_config()", "config_from_settings(load_settings(path), mode)")
+    data = _brick_settings._read(path)
+    if "run_config_version" in data:
+        return config_from_dict(data, str(path))
+    modes = [section for section in data if section in MODE_SECTIONS]
+    return config_from_settings(load_settings(data), modes[0] if len(modes) == 1 else "cell")
 
 
 def run_patching_pipeline(
@@ -288,22 +235,20 @@ def run_patching_pipeline(
             config=cfg,
         )
 
-    **Batch / sweep usage — apply_overrides**
+    **Settings files — load, modify, run** (:mod:`cellpatcher.settings`, Spec ADR 0011)::
 
-    When you want to keep a shared base config immutable and run multiple
-    variants, use :func:`apply_overrides` to derive independent copies before
-    calling this function::
+        from cellpatcher import run_patching_pipeline
+        from cellpatcher import settings as cp_settings
 
-        from cellpatcher import CellPatcherConfig, apply_overrides, run_patching_pipeline
-
-        base = CellPatcherConfig(mode="grid")
+        base = cp_settings.load_settings("cellpatcher.toml", mode="grid")
         for tile_size in [64, 128, 256]:
-            cfg = apply_overrides(base, {"grid.tile_size": tile_size,
-                                         "common.output_dir": f"./patches_{tile_size}"})
-            run_patching_pipeline("./images", config=cfg)
+            settings = cp_settings.update_settings(
+                base, {"grid": {"tile_size": tile_size}, "common": {"output_dir": f"./patches_{tile_size}"}}
+            )
+            run_patching_pipeline("./images", config=cp_settings.config_from_settings(settings, "grid"))
 
-    Alternatively the *overrides* keyword provides an inline shorthand that
-    behaves identically::
+    The *overrides* keyword is an inline shorthand for a copy of *config* with dotted-path
+    changes::
 
         run_patching_pipeline(
             "./images",
@@ -334,9 +279,9 @@ def run_patching_pipeline(
           as for the tree run).
     overrides:
         Optional dotted-path overrides applied on top of *config* before
-        running.  Keys follow the same ``"<section>.<field>"`` convention as
-        :func:`apply_overrides`.  The original *config* object is not
-        mutated.  Example::
+        running: ``"mode"`` or ``"<section>.<field>"``, merged with
+        :func:`cellpatcher.settings.update_settings` (every value checked).
+        The original *config* object is not mutated.  Example::
 
             overrides={"grid.tile_size": 64, "common.output_dir": "./out"}
 
@@ -383,7 +328,7 @@ def _checked_config(config: CellPatcherConfig | None, overrides: dict[str, Any] 
         config = CellPatcherConfig()
     if not isinstance(config, CellPatcherConfig):
         raise TypeError("config must be a CellPatcherConfig instance.")
-    return apply_overrides(config, overrides) if overrides else config
+    return _apply_overrides(config, overrides) if overrides else config
 
 
 @dataclass

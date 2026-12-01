@@ -55,7 +55,7 @@ def test_an_empty_folder_is_asked_for():
 def _normalized_config():
     config = _cell_config()
     config.normalization.enabled = True
-    config.normalization.scope = "image"
+    config.normalization.scope = "fov"
     return config
 
 
@@ -172,7 +172,7 @@ def test_the_preview_shows_patches_before_and_after_normalization(clean):
 def test_the_parameters_per_group_are_those_the_patches_get(clean, tmp_path):
     summary = summarize_run(clean.output)
     table = group_parameters_of_run(_normalized_config(), summary)
-    assert (table.method, table.scope) == ("percentile", "image")
+    assert (table.method, table.scope) == ("percentile", "fov")
     assert [(row["group"], row["channel"]) for row in table.rows] == [
         (f"{c}/rep1/{n}.ome.tif", channel) for c in ("ctrl", "drug") for n in ("a", "b") for channel in ("ch1", "ch2")
     ]

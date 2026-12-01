@@ -3,6 +3,7 @@ import json
 import pytest
 
 from cellpatcher.config import CellConfig, CellPatcherConfig, GridConfig, MatchConfig, RandomConfig
+from cellpatcher import settings as cp_settings
 from cellpatcher.orchestration import apply_overrides, save_config_for_mode, load_config, save_default_config
 from cellpatcher.pipeline import run_patching
 from cellpatcher.types import PatchRegion
@@ -338,47 +339,16 @@ def test_apply_overrides_rejects_unknown_field_in_section():
 # save_config_for_mode
 # ---------------------------------------------------------------------------
 
-def test_save_config_for_mode_grid_contains_only_expected_sections(tmp_path):
-    out = save_config_for_mode("grid", tmp_path / "grid_cfg.json")
-    assert out.exists()
+# Deprecated since v0.10.0 (Spec ADR 0011): it writes a settings file of common and the mode's section.
+
+
+@pytest.mark.parametrize("mode", ["cell", "random", "grid", "whole_fov"])
+def test_save_config_for_mode_writes_common_and_the_modes_section(tmp_path, mode):
+    out = save_config_for_mode(mode, tmp_path / f"{mode}_cfg.json")
     data = json.loads(out.read_text())
-    assert data["mode"] == "grid"
-    # common sections always present
-    for section in ("common", "filters", "export", "extraction"):
-        assert section in data, f"Expected section '{section}' in grid config"
-    # grid-specific section present
-    assert "grid" in data
-    # other mode sections must NOT be present
-    for absent in ("cell", "random", "matching"):
-        assert absent not in data, f"Section '{absent}' should not appear in grid config"
-
-
-def test_save_config_for_mode_cell_contains_cell_and_matching(tmp_path):
-    out = save_config_for_mode("cell", tmp_path / "cell_cfg.json")
-    data = json.loads(out.read_text())
-    assert data["mode"] == "cell"
-    assert "cell" in data
-    assert "matching" in data
-    assert "random" not in data
-    assert "grid" not in data
-
-
-def test_save_config_for_mode_random_contains_random_and_matching(tmp_path):
-    out = save_config_for_mode("random", tmp_path / "random_cfg.json")
-    data = json.loads(out.read_text())
-    assert data["mode"] == "random"
-    assert "random" in data
-    assert "matching" in data
-    assert "cell" not in data
-    assert "grid" not in data
-
-
-def test_save_config_for_mode_whole_fov_has_no_mode_specific_sections(tmp_path):
-    out = save_config_for_mode("whole_fov", tmp_path / "wfov_cfg.json")
-    data = json.loads(out.read_text())
-    assert data["mode"] == "whole_fov"
-    for absent in ("cell", "random", "grid", "matching"):
-        assert absent not in data
+    assert list(data) == ["settings_version", "common", mode]  # the mode selects the section, never a key
+    for sub_table in ("filters", "export", "extraction", "matching", "normalization"):
+        assert sub_table in data["common"]
 
 
 def test_save_config_for_mode_rejects_invalid_mode(tmp_path):
@@ -419,16 +389,19 @@ def test_the_mask_source_settings_are_removed(tmp_path):
             load_config(path)
 
 
-def test_saved_configs_carry_the_version_and_a_file_without_one_is_refused(tmp_path):
-    # CP-8 (compatibility sweep, A15): version 2 only; save_default_config/save_config_for_mode write it.
+def test_saved_configs_are_settings_files_and_an_old_file_without_a_version_is_refused(tmp_path):
+    # CP-8 (compatibility sweep, A15): a config JSON is read at version 2 only. Since v0.10.0 the
+    # deprecated writers write settings files (settings_version 1), which load_config reads too.
     for path in (save_default_config(tmp_path / "default.json"), save_config_for_mode("grid", tmp_path / "g.json")):
         data = json.loads(path.read_text())
-        assert data["run_config_version"] == 2
+        assert data["settings_version"] == 1 and "run_config_version" not in data
         load_config(path)
-        del data["run_config_version"]
-        path.write_text(json.dumps(data))
-        with pytest.raises(ValueError, match=r"has no run_config_version.*version 2 only.*save_default_config"):
-            load_config(path)
+    path = tmp_path / "old.json"
+    path.write_text(json.dumps({"mode": "grid", "grid": {"tile_size": 64}}))
+    with pytest.raises(ValueError, match=r"has no run_config_version.*version 2 only"):
+        load_config(path)
+    with pytest.raises(ValueError, match=r"has no run_config_version.*version 2 only"):
+        cp_settings.load_settings(path)
     path.write_text(json.dumps({"run_config_version": 1, "mode": "grid"}))
     with pytest.raises(ValueError, match="run_config_version 1; this CellPatcher reads version 2 only"):
         load_config(path)

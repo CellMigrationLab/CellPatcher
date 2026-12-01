@@ -58,7 +58,7 @@ config.export.enabled = True
 config.normalization = NormalizationConfig(
     enabled=True,                        # the CSV scopes read the run's own plane_histograms.csv
     method="percentile",                 # 1st-99.8th percentile range (default)
-    scope="image",                       # default
+    scope="fov",                         # the default is "biological_repeat" since v0.10.0
 )
 
 results = run_patching_condition_repeat_tree("./experiment", config=config, combine_metadata=True)
@@ -101,9 +101,17 @@ channels never share parameters (except the three channels of an RGB image).
 
 | `scope` | Parameters from | Typical use |
 |---|---|---|
-| `"image"` (default) | All Z and T planes of the patch's source image | Correct per-image differences (exposure, illumination) |
-| `"biological_repeat"` | One biological repeat in every condition, all its wells or dishes together | Correct day-to-day differences while keeping the differences between conditions |
+| `"biological_repeat"` (default) | One biological repeat in every condition, all its wells or dishes together | Correct day-to-day differences while keeping the differences between conditions |
+| `"fov"` | All Z and T planes of the patch's source image (one field of view) | Correct per-image differences (exposure, illumination) |
+| `"plane"` | The patch's own Z and T plane of its source image | Correct differences between planes of one image (for example photobleaching over time) |
 | `"patch"` | The patch's own pixels | Cell-level normalization; no preprocessing table needed |
+
+These are the scope words every MorphoBricks brick shares (normalization v0.9.0, Spec ADR 0011).
+**Since v0.10.0 the default is `"biological_repeat"`** (it was `"image"`): a config, settings
+file or notebook that relied on the default now pools each repeat group across conditions. Write
+`scope="fov"` for the former behaviour. The old word `"image"` is read as `"fov"` everywhere (a
+setting, a settings or config file, a `run_config.json`, a `patches.csv` row), with a
+`DeprecationWarning`, and is never written.
 
 - **`biological_repeat` keeps the differences between conditions and removes the differences
   between repeats.** The repeats are paired across conditions by the run's published experiment
@@ -115,7 +123,7 @@ channels never share parameters (except the three channels of an RGB image).
 - The former `"condition"` and `"technical_repeat"` scopes were removed (October 2026): they
   put conditions, or wells, on the same scale and so removed real differences. Patches
   exported with them still load.
-- **Background:** the repeat and image scopes use whole planes, so in sparse images
+- **Background:** the repeat, fov and plane scopes use whole planes, so in sparse images
   the parameters describe the background more than the cells. For parameters from the cells
   only, use `scope="patch"` with `patch_region="mask"`.
 - **Time series:** `per_time_point=True` gives every time point its own parameters (for
@@ -204,7 +212,7 @@ planes and what to do:
 | *... another position_id than their rows* | A `position_id` given in `image_metadata` is not the one the preprocessing recorded (the image name). Leave it to the image name, or give the recorded one. |
 | *... another role than the axis mapping confirmed in the preprocessing brick* | In-memory runs: `common.image_axes` differs from the axes confirmed in the preprocessing notebook. (Folder and tree runs take the run's roles and declare no axes.) |
 | *Normalization needs one plane per patch* | Set `t_policy` to `"all"`, `"first"` or `"select"`. A Z axis longer than 1 is refused (Z>1 is never patched, issue #83): project or select it first with `convert --project` in morphobricks-preprocessing. |
-| *... cannot be computed for N group(s)* | A group has no finite pixels or no intensity spread: choose a larger scope or another method. Or `A_SCOPE_INCOMPLETE`: a channel only some planes of the group have (Spec fixture `v17`), never fitted over part of the group nor filled in: choose groups whose planes all have it (the image scope), leave the channel out, or opt in with `normalization.partial_channels="planes_with_channel"` (the channel pooled over the planes that have it, recorded in `run_config.json`). Folder and tree runs check every group of the planes they patch for it from `plane_histograms.csv` when the run is opened, so this one stops them before any image is read or any file written (issue #107); no finite pixels and zero spread are found by the patching. |
+| *... cannot be computed for N group(s)* | A group has no finite pixels or no intensity spread: choose a larger scope or another method. Or `A_SCOPE_INCOMPLETE`: a channel only some planes of the group have (Spec fixture `v17`), never fitted over part of the group nor filled in: choose groups whose planes all have it (the fov scope), leave the channel out, or opt in with `normalization.partial_channels="planes_with_channel"` (the channel pooled over the planes that have it, recorded in `run_config.json`). Folder and tree runs check every group of the planes they patch for it from `plane_histograms.csv` when the run is opened, so this one stops them before any image is read or any file written (issue #107); no finite pixels and zero spread are found by the patching. |
 | *Keeping the normalized patches in memory needs about ...* | Use `iter_patch_arrays`, export to files, or raise `normalization.memory_limit`. |
 | *Reading the OME-Zarr image ... needs the zarr package* | `pip install "cellpatcher[zarr]"`. |
 

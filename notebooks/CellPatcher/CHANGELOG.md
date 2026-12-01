@@ -4,7 +4,77 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
-## Unreleased
+## [Unreleased] - Settings contract (Spec ADR 0011) and normalization v0.9.0
+
+CellPatcher follows the MorphoBricks settings contract accepted on 29 November 2026 (Spec ADR 0011,
+migration table row 2): one way to load, modify, save and pass settings in every brick, and the
+scope words every brick shares. No release before the whole ADR 0011 wave is in (owner decision).
+
+### Added
+- `cellpatcher.settings`: `default_settings(mode=None)`, `load_settings(path_or_mapping=None,
+  mode=None)`, `update_settings(settings, changes)`, `save_settings(settings, path)` and
+  `request_parameters(settings, mode)`, the names every brick shares, plus `config_from_settings(settings,
+  mode)` and `settings_from_config(config)`. A settings file is TOML (JSON by its `.json` suffix),
+  `settings_version = 1`; it may keep only what it changes, and an unknown section, key or nested key
+  is refused, naming it. Every value is checked by the config dataclasses when settings are loaded,
+  updated or saved.
+- `src/cellpatcher/defaults.toml` (package data): every setting with its default, unit and help, the
+  one source of the defaults, held equal to the config dataclasses by `tests/test_settings.py`.
+  Sections: `common` (`CommonConfig`'s fields and the sub-tables `filters`, `export`, `extraction`,
+  `matching`, `normalization`) and one per mode, `cell`, `grid`, `random`, `whole_fov`. The mode is the
+  selector of `request_parameters`, never a key.
+- `src/cellpatcher/_brick_settings.py` and `_brick_settings.PIN`: the Spec's settings module, vendored
+  byte for byte from MorphoBricks-Spec `ce7c0c7` with `tools/vendor_settings.py` and pinned by its git
+  blob ID (`tests/test_brick_settings_pin.py`). Standard library only: no new dependency.
+- Normalization scope `plane` (one Z and T plane of an image, from `plane_histograms.csv`), from
+  normalization v0.9.0.
+- The installer ships the package data (`defaults.toml`, `_brick_settings.PIN`): CellPatcher's
+  `bump_constructor.py` lists the files under `src/` besides the Python modules (a change to a template
+  file, guarded by `test_the_installer_ships_the_package_data` and proposed upstream).
+
+### Changed
+- Dependencies: `morphobricks-normalization` moves from `v0.8.0` to `v0.9.0` (shared scope words,
+  settings module). `morphobricks-preprocessing` stays at `v0.9.1`, which still pins normalization
+  `v0.8.0`: **pip refuses to install the two together until preprocessing re-pins** normalization
+  `v0.9.0` in the same ADR 0011 wave; `tests/test_dependency_pins.py` (owner decision D-h) fails until
+  then.
+- Normalization scope `image` is renamed `fov` (all Z and T planes of one image). `image` is read as
+  `fov` forever, with a `DeprecationWarning`, wherever a scope is read (a setting, a settings or
+  config file, `run_config.json`, a `patches.csv` row); it is never written: `patches.csv`'s
+  `normalization_scope` and `run_config.json` record `fov`.
+- The notebook's normalization scope list follows the shared words, with the default first.
+- `run_config.json` is a run record, not a settings file: its format (version 2) is unchanged, and
+  `normalization_settings` is still the normalization brick's `to_dict()` (deprecated there in v0.9.0).
+
+### Deprecated
+- `save_default_config`, `save_config_for_mode`, `load_config` and `apply_overrides` warn and will be
+  **removed in v0.11.0**. Use `save_settings(default_settings(mode), path)`,
+  `config_from_settings(load_settings(path), mode)` and
+  `update_settings(settings_from_config(config), changes)`. `save_default_config` and
+  `save_config_for_mode` now write settings files; `load_config` reads both kinds; `apply_overrides`
+  (and the `overrides=` keyword of the run functions) merges with `update_settings`, so a bad value is
+  refused at once instead of when the run starts.
+
+### Breaking
+- **The default normalization scope is now `biological_repeat`** (it was `image`), aligned with
+  normalization v0.9.0. A config that enables normalization without naming a scope now pools each
+  repeat group across conditions, and needs the preprocessing run's `plane_histograms.csv` (a run
+  without it is refused before any image is read).
+- `save_default_config` and `save_config_for_mode` no longer write the former config JSON
+  (`run_config_version` 2 with a `mode`): they write ADR 0011 settings files.
+
+#### Migration
+- For the behaviour of v0.9.1 and earlier, name the scope: `NormalizationConfig(scope="fov")`, or
+  `scope = "fov"` under `[common.normalization]` in a settings file. Configs that already name a scope
+  are unaffected, except that `"image"` is now read as `"fov"` (replace it to silence the warning).
+- Replace `save_default_config(path)` with `save_settings(default_settings(), path)`,
+  `save_config_for_mode(mode, path)` with `save_settings(default_settings(mode), path)`,
+  `load_config(path)` with `config_from_settings(load_settings(path), mode)` and
+  `apply_overrides(config, {"grid.tile_size": 64})` with
+  `config_from_settings(update_settings(settings_from_config(config), {"grid": {"tile_size": 64}}), config.mode)`.
+  Config JSON files written before stay readable by `load_settings`, forever.
+- Readers of `patches.csv` that compare `normalization_scope` with a scope word should accept `image` as
+  `fov` (rows written before v0.10.0 hold `image`).
 
 ### Fixed
 - Exported patches are no longer delivered when their run config cannot be read (issue #141,

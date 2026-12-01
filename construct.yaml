@@ -25,9 +25,12 @@ extra_files:
 - requirements_gpu.txt: CellPatcher/requirements_gpu.txt
 - setup.py: CellPatcher/setup.py
 - src/cellpatcher/__init__.py: CellPatcher/src/cellpatcher/__init__.py
+- src/cellpatcher/_brick_settings.PIN: CellPatcher/src/cellpatcher/_brick_settings.PIN
+- src/cellpatcher/_brick_settings.py: CellPatcher/src/cellpatcher/_brick_settings.py
 - src/cellpatcher/axes.py: CellPatcher/src/cellpatcher/axes.py
 - src/cellpatcher/cell_scan.py: CellPatcher/src/cellpatcher/cell_scan.py
 - src/cellpatcher/config.py: CellPatcher/src/cellpatcher/config.py
+- src/cellpatcher/defaults.toml: CellPatcher/src/cellpatcher/defaults.toml
 - src/cellpatcher/delivery.py: CellPatcher/src/cellpatcher/delivery.py
 - src/cellpatcher/errors.py: CellPatcher/src/cellpatcher/errors.py
 - src/cellpatcher/export.py: CellPatcher/src/cellpatcher/export.py
@@ -64,6 +67,7 @@ extra_files:
 - src/cellpatcher/run_session.py: CellPatcher/src/cellpatcher/run_session.py
 - src/cellpatcher/scope_check.py: CellPatcher/src/cellpatcher/scope_check.py
 - src/cellpatcher/setting_checks.py: CellPatcher/src/cellpatcher/setting_checks.py
+- src/cellpatcher/settings.py: CellPatcher/src/cellpatcher/settings.py
 - src/cellpatcher/statistics.py: CellPatcher/src/cellpatcher/statistics.py
 - src/cellpatcher/strategies/__init__.py: CellPatcher/src/cellpatcher/strategies/__init__.py
 - src/cellpatcher/strategies/base.py: CellPatcher/src/cellpatcher/strategies/base.py

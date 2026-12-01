@@ -33,6 +33,16 @@ def test_the_installer_ships_every_module_of_the_package():
     assert listed - modules == set()
 
 
+def test_the_installer_ships_the_package_data():
+    # The settings defaults (Spec ADR 0011): CellPatcher's change to the template's bump_constructor.py
+    # lists package data too (docs/developer_notes.md, "LabConstrictor template").
+    construct = (ROOT / "construct.yaml").read_text(encoding="utf-8")
+    listed = set(re.findall(r"^- (src/cellpatcher/\S+): ", construct, re.M))
+    for name in ("defaults.toml", "_brick_settings.PIN"):
+        assert f"src/cellpatcher/{name}" in listed
+        assert re.search(rf'"cellpatcher": \[[^]]*"{re.escape(name)}"', (ROOT / "setup.py").read_text(encoding="utf-8"))
+
+
 def test_the_installer_ships_the_notebook_and_the_package_s_setup():
     text = (ROOT / "construct.yaml").read_text(encoding="utf-8")
     assert "- notebooks/CellPatcher/CellPatcher.ipynb:" in text
