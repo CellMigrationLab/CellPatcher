@@ -249,6 +249,8 @@ Normalization with the statistics of the preprocessing brick, following the [nor
 | In memory, eager | `common.extract_arrays=True` | float32 arrays in `PatchingResult.patch_arrays`, within `memory_limit` |
 | In memory, lazy | Run with `extract_arrays=False` (the patches still record their normalization), then, for `run_patching`'s arrays, `cellpatcher.iter_patch_arrays(patches, images, config, masks=...)` or `patch_array(...)` (`PatchTorchDataset(images, patches, config=config)` is built on them), and for a folder or tree run `cellpatcher.iter_run_patch_arrays(patches, config)`, which reads one plane at a time through the preprocessing run | float32, one patch at a time |
 
+The exported-patch readers (`iter_exported_patches`, `ExportedPatchTorchDataset`) check the rows' `config_file` before delivering any patch (issue #141), as `read_patch_table` does: the `run_config.json` must be named by every row or by none, be one file, exist, hold a JSON object and be version 2. Rows with `Normalization_` parameter columns and no `config_file` are refused too, since whether their files hold raw values cannot be told. Each is a `PatchTableError` (a `ValueError`) naming the problem; before, a named but missing config was read as "no normalization" and raw files were returned as stored. `load_exported_patch` refuses a row that names a config file when no `run_config` is given.
+
 ```python
 from cellpatcher import iter_run_patch_arrays, run_patching_condition_repeat_tree
 

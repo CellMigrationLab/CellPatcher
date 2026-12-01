@@ -280,3 +280,167 @@ def test_a_row_is_read_at_the_scope_its_run_recorded():
     assert parameters_from_row(image_row, {"method": "minmax"}).scope == "image"  # the configuration's default
 
 
+
+
+# ---------------------------------------------------------------------------
+# The rows' run_config.json is checked before delivery (issue #141)
+# ---------------------------------------------------------------------------
+
+
+def _raw_export(experiment, out):
+    root, masks, csv_path = experiment
+    config = _grid_config(csv_path)
+    eager = _eager(root, masks, config)
+    config.export.enabled, config.common.output_dir = True, str(out)
+    config.normalization.export_values = "raw"
+    _run(root, masks, config, combine_metadata=True)
+    return eager
+
+
+def _rewrite_rows(csv_file, change):
+    import csv
+
+    with csv_file.open(newline="", encoding="utf-8") as handle:
+        reader = csv.DictReader(handle)
+        header, rows = reader.fieldnames, list(reader)
+    for index, row in enumerate(rows):
+        change(index, row)
+    with csv_file.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=header)
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def _no_pixel_read(monkeypatch):
+    import cellpatcher.delivery as delivery
+
+    def no_read(*args, **kwargs):
+        raise AssertionError("a patch file was read before the config association was checked")
+
+    monkeypatch.setattr(delivery, "read_array", no_read)
+    if importlib.util.find_spec("torch") is not None:
+        import cellpatcher.torch_dataset as torch_dataset
+
+        monkeypatch.setattr(torch_dataset, "_load_exported_patch", no_read)
+
+
+def _refused_by_every_reader(csv_file, match):
+    from cellpatcher.export import PatchTableError
+
+    with pytest.raises(PatchTableError, match=match):
+        iter_exported_patches(csv_file)  # refused when called, before the first patch is asked for
+    if importlib.util.find_spec("torch") is not None:
+        from cellpatcher.torch_dataset import ExportedPatchTorchDataset, PatchTensorConfig
+
+        with pytest.raises(PatchTableError, match=match):
+            ExportedPatchTorchDataset(csv_file, axes="CYX", tensor_config=PatchTensorConfig(scale_policy="none"))
+
+
+def test_a_valid_raw_export_is_delivered_normalized(experiment, tmp_path):
+    out = tmp_path / "raw"
+    eager = _raw_export(experiment, out)
+    rows = iter_exported_patches(out / "patches.csv")
+    delivered = {(row["source_relative_path"], row["patch_id"]): array for row, array in rows}
+    _same(delivered, eager)
+    # The files hold raw values: delivering them as stored would differ from the normalized arrays.
+    stored = {
+        (row["source_relative_path"], row["patch_id"]): tifffile.imread(out / row["patch_file"])
+        for row, _ in iter_exported_patches(out / "patches.csv")
+    }
+    assert all(stored[key].dtype == np.uint8 and not np.allclose(stored[key], eager[key]) for key in eager)
+
+
+def test_a_removed_run_config_is_refused(experiment, tmp_path, monkeypatch):
+    out = tmp_path / "raw"
+    _raw_export(experiment, out)
+    (out / "run_config.json").unlink()
+    _no_pixel_read(monkeypatch)
+    _refused_by_every_reader(out / "patches.csv", "run_config.json does not exist.*not delivered")
+
+
+def test_rows_naming_several_config_files_are_refused(experiment, tmp_path, monkeypatch):
+    out = tmp_path / "raw"
+    _raw_export(experiment, out)
+    (out / "other.json").write_text((out / "run_config.json").read_text(encoding="utf-8"), encoding="utf-8")
+    _rewrite_rows(out / "patches.csv", lambda index, row: row.update(config_file="other.json") if index % 2 else None)
+    _no_pixel_read(monkeypatch)
+    _refused_by_every_reader(out / "patches.csv", "several config files")
+
+
+def test_rows_of_which_only_some_name_the_config_file_are_refused(experiment, tmp_path, monkeypatch):
+    out = tmp_path / "raw"
+    _raw_export(experiment, out)
+    _rewrite_rows(out / "patches.csv", lambda index, row: row.update(config_file="") if index % 2 else None)
+    _no_pixel_read(monkeypatch)
+    _refused_by_every_reader(out / "patches.csv", "only some rows name a config_file")
+
+
+@pytest.mark.parametrize(
+    ("content", "match"),
+    [
+        ("{", "cannot be read as JSON"),
+        ("[]", "holds a list, not the JSON object"),
+        ('{"run_config_version": 1}', "run_config_version 1"),
+        ("{}", "has no run_config_version"),
+    ],
+)
+def test_a_malformed_or_unsupported_run_config_is_refused(experiment, tmp_path, monkeypatch, content, match):
+    out = tmp_path / "raw"
+    _raw_export(experiment, out)
+    (out / "run_config.json").write_text(content, encoding="utf-8")
+    _no_pixel_read(monkeypatch)
+    _refused_by_every_reader(out / "patches.csv", match)
+
+
+def test_normalization_parameters_without_a_config_file_are_refused(experiment, tmp_path, monkeypatch):
+    out = tmp_path / "raw"
+    _raw_export(experiment, out)
+    _rewrite_rows(out / "patches.csv", lambda index, row: row.update(config_file=""))
+    _no_pixel_read(monkeypatch)
+    _refused_by_every_reader(out / "patches.csv", "normalization parameters but name no config_file")
+
+
+def test_a_table_without_config_or_parameters_is_delivered_as_stored(experiment, tmp_path):
+    # The one supported no-config case, as read_patch_table reads it: nothing says the files hold raw values.
+    out = tmp_path / "raw"
+    _raw_export(experiment, out)
+
+    def strip(index, row):
+        row["config_file"] = ""
+        for name in row:
+            if name.startswith("Normalization_"):
+                row[name] = ""
+
+    _rewrite_rows(out / "patches.csv", strip)
+    for row, array in iter_exported_patches(out / "patches.csv"):
+        np.testing.assert_array_equal(array, tifffile.imread(out / row["patch_file"]))
+
+
+def test_one_row_naming_a_config_file_is_refused_without_its_run_config(experiment, tmp_path, monkeypatch):
+    import csv
+
+    from cellpatcher import load_exported_patch
+
+    out = tmp_path / "raw"
+    _raw_export(experiment, out)
+    with (out / "patches.csv").open(newline="", encoding="utf-8") as handle:
+        row = next(csv.DictReader(handle))
+    _no_pixel_read(monkeypatch)
+    with pytest.raises(ValueError, match="names the config file 'run_config.json', but no run config was given"):
+        load_exported_patch(row, root_dir=out)
+
+
+def test_the_torch_dataset_refuses_a_removed_config_and_delivers_a_valid_one(experiment, tmp_path):
+    pytest.importorskip("torch")
+    from cellpatcher.export import PatchTableError
+    from cellpatcher.torch_dataset import ExportedPatchTorchDataset, PatchTensorConfig
+
+    out = tmp_path / "raw"
+    eager = _raw_export(experiment, out)
+    tensors = PatchTensorConfig(channel_policy="keep", dtype_policy="keep", scale_policy="none", return_metadata=True)
+    files = ExportedPatchTorchDataset(out / "patches.csv", axes="CYX", tensor_config=tensors)
+    delivered = {(item["patch"]["source_relative_path"], item["patch_id"]): item["image"].numpy() for item in files}
+    _same(delivered, eager)
+    (out / "run_config.json").unlink()
+    with pytest.raises(PatchTableError, match="does not exist"):
+        ExportedPatchTorchDataset(out / "patches.csv", axes="CYX", tensor_config=tensors)

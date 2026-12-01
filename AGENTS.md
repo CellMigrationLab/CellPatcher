@@ -433,7 +433,12 @@ Two ways to point CellPatcher at input data:
   `Normalization_Offset_<ID>`/`Normalization_Scale_<ID>` columns, by the
   row's `normalization_channels` order (tables written before normalization
   v0.5.0 are refused)
-  (`cellpatcher.iter_exported_patches`, `ExportedPatchTorchDataset`).
+  (`cellpatcher.iter_exported_patches`, `ExportedPatchTorchDataset`). Both
+  check the rows' `run_config.json` with `read_patch_table`'s check before
+  delivering any patch (issue #141): a named but missing config, several
+  names, some rows without one, a malformed or unsupported config, and
+  parameter columns with no config are refused (`PatchTableError`), never
+  delivered as stored.
 - In memory: eager arrays (`common.extract_arrays=True`, within
   `normalization.memory_limit`) or one patch at a time
   (`cellpatcher.iter_patch_arrays`, `PatchTorchDataset`); every delivery mode
