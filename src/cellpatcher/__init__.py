@@ -52,6 +52,7 @@ from cellpatcher.io import (
     read_array_shape,
     write_array,
 )
+from cellpatcher.entry import run_folder
 from cellpatcher.filters import compute_threshold, filter_regions, foreground_fraction
 from cellpatcher.mask_windows import WindowedMask, windowed_foreground_counts
 from cellpatcher.object_extent import CropExtent, fit_max_object_extent, max_object_extent
@@ -185,6 +186,8 @@ __all__ = [
     "ObjectBoxes",
     "object_boxes",
     "object_sides",
+    # The entry on a validated run folder (Spec ADR 0007).
+    "run_folder",
     # Run-level crop extent and patch sets (Spec ADR 0012 FP3, FP4), moved from MorphoFeature.
     "CropExtent",
     "max_object_extent",

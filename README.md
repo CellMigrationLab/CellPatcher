@@ -14,6 +14,18 @@ other bricks, is in the [CHANGELOG](notebooks/CellPatcher/CHANGELOG.md) (v0.2.0r
 - **Normal user / manual workflow:** open `notebooks/CellPatcher/CellPatcher.ipynb` and give it the preprocessing run's output folder.
 - **Choosing a patching strategy:** open `notebooks/CellPatcher_Strategy_Examples/CellPatcher_Strategy_Examples.ipynb`: each strategy on one image of your preprocessing run, nothing written.
 - **Training or feature extraction in PyTorch:** open `notebooks/CellPatcher_Pytorch/CellPatcher_Pytorch.ipynb`: the patches of an export as a batch of tensors.
+- **From the command line, on a validated run folder** (Spec ADR 0007): write a settings file for the
+  folder, fill in its `<CHOOSE: ...>` values, then run; the output is `<run folder>__cellpatcher` next
+  to the run folder, and running again with the same inputs reuses it:
+
+  ```bash
+  cellpatcher settings -o grid.toml --mode grid --run-folder RUN_FOLDER
+  cellpatcher run RUN_FOLDER --settings grid.toml      # or: cellpatcher check ...
+  ```
+
+  In Python: `cellpatcher.run_folder(RUN_FOLDER, settings="grid.toml")`.
+- **Patch sets and the run-level crop extent** for other bricks (Spec ADR 0012): `cellpatcher.PatchSet`,
+  `cut_patch_set`, `cut_run_patch_sets`, `max_object_extent` and `fit_max_object_extent`.
 - **API copy-paste examples:** read `docs/api_examples.md`.
 - **Multidimensional C/Z/T data:** read `docs/preprocessing.md`.
 - **Normalizing intensities** with the MorphoBricks preprocessing statistics: read `docs/normalization.md`.

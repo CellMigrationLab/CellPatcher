@@ -11,6 +11,63 @@ CellPatcher pins preprocessing and normalization at the commits of their wave br
 (CellMigrationLab/morphobricks-preprocessing#612, CellMigrationLab/morphobricks-normalization#125);
 the release commit re-pins them to their `v0.10.0` tags.
 
+### Plane histograms schema 6 (Spec ADR 0008)
+- Dependencies: `morphobricks-normalization` and `morphobricks-preprocessing` (core and `zarr` extra) are
+  pinned at the commits of their v0.10.0 wave branches, and `pyarrow>=18` is declared (PQ8, no upper
+  bound). The run's histogram table is `plane_histograms.parquet` (schema 6), read through `RunInputs`; a
+  run written with schema 5 is refused by preprocessing (`RUN_FOLDER_VERSION`, with the fix: run
+  preprocessing again; nothing is converted).
+- **Breaking:** provenance records the table's **content digest** (`content_sha256`, PQ6), its identity
+  across `pyarrow` versions, not the file's SHA-256 (preprocessing's run manifest version 6 has no
+  `csv_sha256`). `PlaneStatistics.csv_sha256` is renamed `content_sha256`; `run_config.json`'s
+  `normalization_inputs` records `plane_histograms_content_sha256` in place of `plane_histograms_sha256`,
+  and its `schema_version` and `manifest_version` are `"6"`.
+- **Breaking:** `run_config.json`'s `normalization_settings` is the brick's settings with every key,
+  `NormalizationSettings.to_settings()["common"]` (normalization v0.10.0 removed `to_dict`), as
+  preprocessing's `ScalingFit.record()` holds them; before, `to_dict()` (only the keys that apply, and
+  `library_version`). Records written before stay readable.
+- A table normalization refuses is caught as `PlaneHistogramsError` (no longer its `CsvFormatError`
+  alias); messages, docs and the notebook name `plane_histograms.parquet`.
+
+### Run-level fits and patch sets (Spec ADR 0012)
+- **Added:** the run-level crop extent, moved from MorphoFeature (FP3): `max_object_extent(planes,
+  object_set, *, refusal=None)` over planes the caller reads, `fit_max_object_extent(inputs, object_sets,
+  *, fovs=None, binary_mask_policy=None)` over a run folder (masks read with `RunInputs.read_objects`),
+  and `CropExtent` with `record()` (MorphoFeature's keys: `extent`, `plane`, `label_id`, `n_objects`,
+  `n_planes`, `skipped`). An object set without an interior object is preprocessing's `FIT_NO_OBJECT`.
+- **Added:** patch sets, moved from MorphoFeature (FP4): `PatchSet`, `PatchDescriptor`, `PatchPlane`,
+  `PlaneRefusal`, `EmptyRegion`, `PatchSetError`, `cut_patch_set`, `cut_sets`, `object_mask_refusal`,
+  `fit_patch_side` (a `cell` set's `side: fitted`), and `cut_run_patch_sets(inputs, sets, *, fovs=None)`,
+  which cuts named sets on every plane of a run folder (`PlaneCut` per plane). Every descriptor, plane
+  refusal and empty region equals MorphoFeature's before the move (ADR 0012 T5;
+  `tests/fixtures/adr0012`), and every crop-extent record too (T4).
+- **Breaking:** the repeat groups have one source, preprocessing's `RunInputs.repeat_groups()` (FP1):
+  `cellpatcher.normalization.repeat_groups` is removed. Its refusals keep their codes
+  (`missing_repeat_group`, `repeat_group_conflict`) and come as preprocessing's text, unchanged, with an
+  empty action (the fix is in the message).
+- **Breaking:** the border rule has one implementation, preprocessing's `border_labels` (FP9):
+  `cellpatcher.border_labels` is removed (import it from `morphobricks_preprocessing`). `object_boxes`
+  checks a mask with preprocessing's `checked_labels`, and `object_sides`, the cell scan and the cell
+  strategy call `border_labels` instead of testing the edge themselves; the same objects are left out.
+- The group fit stays CellPatcher's route (normalization's `scope_groups` and `fit` per group), and
+  `group_parameters` equals preprocessing's `fit_scaling` bit for bit for every method, scope and
+  `per_time_point` (T2, `tests/test_scaling_fit_parity.py`). It is not yet replaced by `fit_scaling`,
+  which has no `plane` scope and refuses a channel only some FOVs have (CellPatcher's
+  `partial_channels="planes_with_channel"`).
+
+### The entry on a validated run folder (Spec ADR 0007)
+- **Added:** `cellpatcher.run_folder(run_folder, output=None, *, settings, experiment_root=None,
+  masks_root=None, check=False) -> EntryResult`, and the `cellpatcher` command: `cellpatcher run
+  RUN_FOLDER --settings FILE [--output DIR] [--set SECTION.KEY=VALUE]`, `cellpatcher check ...` and
+  `cellpatcher settings -o FILE --mode MODE [--run-folder RUN_FOLDER]`. The run folder is the only path;
+  the settings are ADR 0011's (one mode section names the mode); nothing the person did not pass reaches
+  the run except the Spec default `cell.keep_border_objects = false`; the output is
+  `<run folder>__cellpatcher` next to the run folder, with `settings_used.toml` and the record
+  `morphobricks_entry.json` written last; a rerun with the same inputs reuses it, other inputs are
+  refused, never overwritten. Refusals are preprocessing's, unchanged (`RUN_FOLDER_*`, `A_*`,
+  `ENTRY_*`). The files are those of `run_patching_condition_repeat_tree` on the same folder, byte for
+  byte. `cellpatcher.notebook_entry.entry_card(mode)` is the notebook card "Run on a validated folder".
+
 **Settings contract (Spec ADR 0011) and normalization v0.9.0.**
 
 CellPatcher follows the MorphoBricks settings contract accepted on 29 November 2026 (Spec ADR 0011,

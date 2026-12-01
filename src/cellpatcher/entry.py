@@ -1,0 +1,339 @@
+"""CellPatcher's entry on a validated run folder (Spec ADR 0007, revision R2; layer: orchestration).
+
+``cellpatcher.run_folder(run_folder, output=None, *, settings=..., check=False)`` patches a
+preprocessing run folder with the settings a person passed, and nothing else: the run folder is the
+only path (RE2), every refusal of ``RunInputs.open`` (``RUN_FOLDER_*``, ``A_DESCRIPTION_REQUIRED``,
+``A_DRAFT_REFUSED``) and of the resolver is passed on unchanged, and the output is
+``<parent>/<run folder name>__cellpatcher`` (RE9) with its record ``morphobricks_entry.json``
+written last (RE8). The pieces are preprocessing's, the one implementation of every brick's entry
+(ADR 0007 J2-0): the declaration reader, the settings resolution, the record, the code identity and
+the reuse-or-refuse rule.
+
+- **The declaration** is CellPatcher's ``defaults.toml`` (ADR 0011) plus ``entry_settings.json``
+  (type, allowed values, when required, facts the run records). The **mode** is the settings file's
+  one mode section (``cell``, ``grid``, ``random`` or ``whole_fov``), as ``cellpatcher settings -o
+  FILE --mode MODE`` writes it: the mode is ADR 0011's selector, never a key, so the declaration of
+  a run is ``common`` and that mode's section. ``cell.keep_border_objects`` (a Spec default,
+  ``false``; ADR 0012 FP9) is the border setting; ``cell.exclude_border`` is its inverse and is
+  refused as a setting of the entry.
+- **No hidden default** (RE5): ``defaults.toml``'s defaults are never applied to a setting of the
+  declaration; only what the settings file gives, an earlier output's settings, a Spec default or a
+  value fixed by the folder reaches the run (``ENTRY_SETTING_MISSING`` lists the rest). Inside a
+  table setting (``common.filters``, ``export``, ``extraction``, ``matching``, ``normalization``),
+  what the file leaves out keeps CellPatcher's default, as ``config_from_settings`` gives it.
+- **Same outputs** (E3): the run is the brick's existing route, ``run_patching_condition_repeat_tree``
+  with ``combine_metadata=True`` on the run's experiment and masks folders, into the output folder.
+- **Publication.** The output folder is created exclusively (it fails when it exists) and the run
+  writes into it directly, the record last: ``run_config.json`` records the folder it was written
+  to, so a staging folder renamed afterwards would record another path than the output's. A run
+  that fails removes the folder it created; a folder without a record is never reused
+  (``ENTRY_OUTPUT_INCOMPLETE``).
+"""
+
+from __future__ import annotations
+
+import functools
+import os
+import shutil
+from collections.abc import Mapping
+from importlib import resources
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from morphobricks_preprocessing import EntryDeclaration, EntryResult, EntrySettings
+    from morphobricks_preprocessing.run_inputs import RunInputs
+
+BRICK_ID = "cellpatcher"
+DISTRIBUTION = "cellpatcher"
+DECLARATION_FILE = "entry_settings.json"
+SETTINGS_FILE = "settings_used.toml"
+"""The effective settings, written in the output and listed in its record (ADR 0007 R2)."""
+MODES = ("cell", "grid", "random", "whole_fov")
+PATH_KEYS = ("plane_histograms", "manifest", "experiment_root", "masks_root")
+"""``common.normalization`` keys the run folder gives: refused as settings of the entry."""
+
+
+@functools.cache
+def _files() -> tuple[str, bytes]:
+    """Return the package's ``defaults.toml`` path text and ``entry_settings.json`` bytes."""
+    package = resources.files(__package__)
+    return str(package / "defaults.toml"), (package / DECLARATION_FILE).read_bytes()
+
+
+def declaration(mode: str | None = None) -> EntryDeclaration:
+    """Return CellPatcher's entry declaration: every section, or ``common`` and ``mode``'s.
+
+    Raises
+    ------
+    ValueError
+        For a mode other than ``cell``, ``grid``, ``random`` or ``whole_fov``.
+    """
+    import json
+
+    from morphobricks_preprocessing import read_declaration
+
+    from cellpatcher import _brick_settings
+
+    defaults_path, data = _files()
+    if mode is None:
+        return read_declaration(BRICK_ID, defaults_path, data)
+    if mode not in MODES:
+        raise ValueError(f"mode {mode!r} is not one of {list(MODES)}")
+    sections = ("common", mode)
+    defaults = {s: e for s, e in _brick_settings.read_defaults(defaults_path).items() if s in sections}
+    declared = {k: v for k, v in json.loads(data).items() if k.split(".", 1)[0] in sections}
+    return read_declaration(BRICK_ID, _as_defaults_file(defaults), declared)
+
+
+def _as_defaults_file(table: Mapping) -> dict:
+    """Return parsed ``defaults.toml`` entries as the mapping ``read_defaults`` reads."""
+    found: dict = {"settings_version": 1}
+    for section, entries in table.items():
+        for name, entry in entries.items():
+            item = {"unit": entry.unit, "help": entry.help}
+            if entry.has_default:
+                item["default"] = entry.default
+            found.setdefault(section, {})[name] = item
+    return found
+
+
+def settings_mode(settings: object) -> str:
+    """Return the patch mode of a settings file or mapping: its one mode section.
+
+    Raises
+    ------
+    EntryError
+        ``ENTRY_SETTING_MISSING`` when it has no mode section, ``ENTRY_SETTING_INVALID`` when it
+        has several, or when it cannot be read.
+    """
+    from morphobricks_preprocessing.entry_errors import (
+        InvalidSetting,
+        MissingSetting,
+        entry_setting_invalid,
+        entry_setting_missing,
+    )
+
+    from cellpatcher import _brick_settings
+
+    try:
+        data = settings if isinstance(settings, Mapping) else _brick_settings._read(settings)
+    except (_brick_settings.SettingsError, OSError) as exc:
+        raise entry_setting_invalid([InvalidSetting("settings", str(exc), "Correct the settings file.")]) from exc
+    found = [mode for mode in MODES if mode in data]
+    if not found:
+        help_ = "the patch mode: write the settings file with `cellpatcher settings -o FILE --mode MODE`"
+        raise entry_setting_missing(BRICK_ID, [MissingSetting("mode", MODES, help_)])
+    if len(found) > 1:
+        fix = "Keep one mode section (the mode to run)."
+        raise entry_setting_invalid([InvalidSetting("mode", f"the settings hold {len(found)} modes {found}", fix)])
+    return found[0]
+
+
+def _checked_tables(values: Mapping[str, object]) -> None:
+    """Refuse the table settings the run folder or the entry gives (``ENTRY_SETTING_INVALID``)."""
+    from morphobricks_preprocessing.entry_errors import InvalidSetting, entry_setting_invalid, recorded_fact
+
+    problems = []
+    normalization = values.get("common.normalization") or {}
+    for key in PATH_KEYS:
+        if key in normalization:
+            problems.append(recorded_fact(f"common.normalization.{key}", "the run folder (and experiment_root)"))
+    if (values.get("common.export") or {}).get("enabled") is False:
+        problems.append(
+            InvalidSetting("common.export.enabled", "the entry writes its output files", "Leave it out or true.")
+        )
+    if problems:
+        raise entry_setting_invalid(problems)
+
+
+def entry_config(entry: EntrySettings, mode: str, inputs: RunInputs, output: Path) -> object:
+    """Return the :class:`~cellpatcher.CellPatcherConfig` of an entry run (its settings, then the folder's facts)."""
+    from cellpatcher.settings import config_from_settings
+
+    sections = entry.as_settings()
+    cell = sections.get("cell")
+    if cell is not None:
+        cell["exclude_border"] = not cell.pop("keep_border_objects")
+    common = sections.setdefault("common", {})
+    common["preprocessing_run"], common["output_dir"] = str(inputs.output_folder), str(output)
+    common["export"] = {**common.get("export", {}), "enabled": True}
+    normalization = dict(common.get("normalization", {}))
+    if normalization.get("enabled") and normalization.get("scope", "biological_repeat") != "patch":
+        from morphobricks_normalization import OUTPUT_FILENAME
+
+        normalization["plane_histograms"] = str(inputs.output_folder / OUTPUT_FILENAME)
+        normalization["experiment_root"] = str(inputs.experiment_root)
+        normalization["masks_root"] = None if inputs.masks_root is None else str(inputs.masks_root)
+    if normalization:
+        common["normalization"] = normalization
+    return config_from_settings({"settings_version": 1, **sections}, mode)
+
+
+def _request_parts(inputs: RunInputs, config: object) -> tuple[dict, dict]:
+    """Return the record's ``resolver`` and ``source`` parts: the request the run asks, as resolved."""
+    from morphobricks_preprocessing.entry_record import resolver_part, source_part
+
+    from cellpatcher.file_runs import _cell_mask_id, _mask_type, _region_mask_id, masks_used
+    from cellpatcher.run_request import _request, check_resolver_version
+
+    # The request open_file_run resolves for this config (its channel IDs, object set and region).
+    use_masks = masks_used(config, inputs.masks_root)
+    by_id = config.mode == "cell" and config.matching.mask_id is not None
+    reads_type = use_masks and not by_id
+    mask_type = _mask_type(config.matching.mask_type, inputs, f"mode={config.mode!r}") if reads_type else None
+    split = config.extraction.split_channels
+    ids = () if isinstance(split, bool) else tuple(split)
+    mask_id = _cell_mask_id(config, inputs, mask_type) if use_masks else None
+    region_id = _region_mask_id(config, inputs, mask_type) if use_masks else None
+    policy = config.cell.binary_mask_policy
+    resolved = inputs.resolve_request(_request(ids, mask_id, policy, region_id))
+    check_resolver_version(resolved.provenance.resolver_version)
+    if resolved.refused:  # passed on as the file run passes it on (codes and messages unchanged)
+        from cellpatcher.run_request import _refusal_issue
+        from cellpatcher.statistics import PreprocessingCheckError
+
+        raise PreprocessingCheckError([_refusal_issue(r, ids, region_id) for r in resolved.refusals])
+    images = [fov.relative_path for fov in inputs.fovs()]
+    masks = [mask.mask_id for selection in resolved.selections for mask in selection.masks]
+    return resolver_part(resolved.provenance), source_part(inputs, images, masks)
+
+
+def run_folder(
+    run_folder: str | os.PathLike,
+    output: str | os.PathLike | None = None,
+    *,
+    settings: str | os.PathLike | Mapping | None = None,
+    experiment_root: str | os.PathLike | None = None,
+    masks_root: str | os.PathLike | None = None,
+    check: bool = False,
+) -> EntryResult:
+    """Patch a validated preprocessing run folder with the settings given (Spec ADR 0007).
+
+    Parameters
+    ----------
+    run_folder
+        The preprocessing run's output folder: the only path needed.
+    output
+        The output folder; default ``<parent>/<run folder name>__cellpatcher``.
+    settings
+        An ADR 0011 settings file (TOML, or JSON by its suffix), an earlier entry output (its
+        ``morphobricks_entry.json`` settings are taken, source ``record``) or a settings mapping. It
+        holds ``common`` and one mode section, the mode to run.
+    experiment_root, masks_root
+        Where the experiment and masks folders are now, only when they moved since the run.
+    check
+        True: every check and refusal, nothing computed or written.
+
+    Returns
+    -------
+    EntryResult
+        The output folder, whether it was reused, and its record.
+
+    Raises
+    ------
+    RunFolderError, DescriptionRequiredError, DraftRefusedError, RunStoppedError
+        ``RunInputs.open``'s refusals, unchanged, before anything else is read.
+    EntryError
+        ``ENTRY_SETTING_MISSING``, ``ENTRY_SETTING_INVALID``, ``ENTRY_OUTPUT_PLACE``,
+        ``ENTRY_OUTPUT_EXISTS``, ``ENTRY_OUTPUT_INCOMPLETE`` or ``ENTRY_IDENTITY_UNCERTAIN``.
+    PreprocessingCheckError
+        The resolver's refusals (``A_*``), with their codes and messages unchanged.
+    ResolverVersionError
+        ``RESOLVER_VERSION_UNSUPPORTED``.
+    """
+    from morphobricks_preprocessing import (
+        ENTRY_FILENAME,
+        brick_identity,
+        build_record,
+        check_entry_record,
+        check_output_place,
+        default_output,
+        resolve_settings,
+        reuse_or_refuse,
+    )
+    from morphobricks_preprocessing.entry_record import recorded_settings, run_folder_part
+    from morphobricks_preprocessing.run_inputs import RunInputs
+
+    from cellpatcher.run_request import SUPPORTED_RESOLVER_VERSIONS
+
+    inputs = RunInputs.open(run_folder, experiment_root, masks_root)  # step 2, refusals unchanged
+    given, recorded = settings, None
+    if settings is not None and not isinstance(settings, Mapping) and Path(settings).is_dir():
+        earlier = check_entry_record(Path(settings) / ENTRY_FILENAME)
+        given, recorded = None, recorded_settings(earlier)
+    mode = settings_mode(given if given is not None else _sections(recorded or {}))
+    entry = resolve_settings(declaration(mode), given, inputs=inputs, recorded=recorded)  # step 3
+    _checked_tables(entry.values)
+    target = check_output_place(
+        output if output is not None else default_output(inputs.output_folder, BRICK_ID),
+        inputs.output_folder,
+        inputs.experiment_root,
+        inputs.masks_root,
+    )
+    config = entry_config(entry, mode, inputs, target)
+    resolver, source = _request_parts(inputs, config)  # step 4
+    record = build_record(
+        brick=brick_identity(DISTRIBUTION, BRICK_ID),  # step 5: the code identity
+        run_folder=run_folder_part(inputs),
+        source=source,
+        resolver=resolver,
+        settings=entry,
+        outputs={},
+        locations={"experiment_root": str(inputs.experiment_root), "masks_root": _text(inputs.masks_root)},
+    )
+    found = reuse_or_refuse(target, record, supported_resolver_versions=SUPPORTED_RESOLVER_VERSIONS)  # step 6
+    if found is not None or check:
+        return found if found is not None else _checked_result(target, record)
+    return _compute(inputs, config, entry, target, record)
+
+
+def _sections(recorded: Mapping[str, object]) -> dict:
+    """Return recorded settings (``<section>.<key>`` -> value) as sections, to find their mode."""
+    found: dict = {}
+    for key in recorded:
+        section, name = key.split(".", 1)
+        found.setdefault(section, {})[name] = recorded[key]
+    return found
+
+
+def _text(path: Path | None) -> str | None:
+    return None if path is None else str(path)
+
+
+def _checked_result(target: Path, record: Mapping) -> EntryResult:
+    """Return what a check that passed reports: the output it would write, not reused."""
+    from morphobricks_preprocessing import EntryResult
+
+    return EntryResult(target, False, record)
+
+
+def _compute(inputs: RunInputs, config: object, entry: EntrySettings, target: Path, record: Mapping) -> EntryResult:
+    """Run the brick's route into the output folder, created exclusively, then write the record last."""
+    from morphobricks_preprocessing import EntryResult, build_record, write_entry_record
+    from morphobricks_preprocessing.entry_record import output_files
+
+    from cellpatcher import _brick_settings
+    from cellpatcher.orchestration import run_patching_condition_repeat_tree
+
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.mkdir()  # exclusive: a folder made since step 6 is never written into
+    try:
+        run_patching_condition_repeat_tree(
+            inputs.experiment_root, config=config, mask_root_path=inputs.masks_root, combine_metadata=True
+        )
+        _brick_settings.save_settings({"settings_version": 1, **entry.as_settings()}, target / SETTINGS_FILE)
+        final = build_record(
+            brick=record["brick"],
+            run_folder=record["run_folder"],
+            source=record["source"],
+            resolver=record["resolver"],
+            settings=entry,
+            outputs=output_files(target),
+            locations=record["locations"],
+        )
+        write_entry_record(target, final)
+    except BaseException:
+        shutil.rmtree(target, ignore_errors=True)  # only the folder this call created
+        raise
+    return EntryResult(target, False, final)

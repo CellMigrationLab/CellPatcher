@@ -5,8 +5,11 @@ setup(
     version="0.10.0",
     package_dir={"": "src"},
     packages=find_packages(where="src"),
-    # The settings defaults (Spec ADR 0011) and the pin of the vendored settings module.
-    package_data={"cellpatcher": ["defaults.toml", "_brick_settings.PIN"]},
+    # The settings defaults (Spec ADR 0011), the pin of the vendored settings module and the entry's
+    # declaration (Spec ADR 0007).
+    package_data={"cellpatcher": ["defaults.toml", "_brick_settings.PIN", "entry_settings.json"]},
+    # The entry on a validated run folder: cellpatcher run | check | settings (Spec ADR 0007).
+    entry_points={"console_scripts": ["cellpatcher = cellpatcher.cli:main"]},
     python_requires=">=3.11",
     install_requires=[
         "numpy",
@@ -45,6 +48,9 @@ setup(
         # one preprocessing pins (re-pinned to the tag v0.10.0 at release).
         "morphobricks-normalization @ git+https://github.com/CellMigrationLab/"
         "morphobricks-normalization.git@62eb84e15cbab827aacd023df1873bbd095f7c7d",
+        # plane_histograms.parquet (Spec ADR 0008 PQ8): the floor normalization requires, stated
+        # explicitly as every brick that reads the plane histograms does; no upper bound.
+        "pyarrow>=18",
     ],
     extras_require={
         "test": [
