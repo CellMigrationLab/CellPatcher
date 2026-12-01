@@ -13,7 +13,7 @@ from cellpatcher.config import CellPatcherConfig, GridConfig
 from cellpatcher.io import write_array
 from cellpatcher.pipeline import run_patching
 from cellpatcher.types import PatchRegion
-from tests.helpers import named, preprocess, write_tiff
+from tests.helpers import named, passed_on, preprocess, write_tiff
 from tests.helpers import preprocessed_folder as run_folder
 from tests.helpers import preprocessed_tree as run_tree
 
@@ -228,4 +228,4 @@ def test_a_file_run_refuses_a_link_out_added_after_the_run(tmp_path):
     (root / "control" / "2026_01_01" / "far.tif").symlink_to(tmp_path / "elsewhere" / "far.tif")
     with pytest.raises(PreprocessingCheckError, match=r"control/2026_01_01/far\.tif ->") as refused:
         run_patching_condition_repeat_tree(root, config=config)
-    assert [issue.code for issue in refused.value.issues] == ["preprocessing_run_refused"]
+    passed_on(refused, "RUN_FOLDER_LAYOUT", ())  # Spec ADR 0007: the folder rules refuse the layout

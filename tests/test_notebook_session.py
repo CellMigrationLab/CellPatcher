@@ -21,6 +21,7 @@ from cellpatcher.notebook_session import (
     summarize_run,
 )
 from cellpatcher.statistics import PreprocessingCheckError
+from tests.helpers import passed_on
 
 
 @pytest.fixture
@@ -123,7 +124,7 @@ def test_an_image_added_after_the_run_is_refused_when_the_run_is_checked(clean):
                      metadata={"axes": "CYX"})
     with pytest.raises(PreprocessingCheckError) as refused:
         summarize_run(clean.output)
-    assert [issue.code for issue in refused.value.issues] == ["unrecorded_files"]
+    passed_on(refused, "RUN_FOLDER_UNRECORDED", ["ctrl/rep1/new.tif"])
 
 
 def test_the_object_scan_measures_every_mask_of_the_run(clean):
@@ -218,4 +219,4 @@ def test_the_parameters_per_group_refuse_a_changed_run(clean):
                      metadata={"axes": "CYX"})
     with pytest.raises(PreprocessingCheckError) as refused:
         group_parameters_of_run(_normalized_config(), summary)
-    assert [issue.code for issue in refused.value.issues] == ["unrecorded_files"]
+    passed_on(refused, "RUN_FOLDER_UNRECORDED", ["ctrl/rep1/new.tif"])

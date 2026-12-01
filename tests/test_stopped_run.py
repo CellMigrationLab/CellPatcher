@@ -20,6 +20,7 @@ from cellpatcher.config import CellPatcherConfig, GridConfig
 from cellpatcher.orchestration import run_patching_condition_repeat_tree
 from cellpatcher.run_open import open_run
 from cellpatcher.statistics import PreprocessingCheckError
+from tests.helpers import passed_on
 
 VALID = Path(__file__).parent / "spec_fixtures" / "fixtures" / "valid"
 SRC = Path(__file__).resolve().parents[1] / "src" / "cellpatcher"
@@ -109,25 +110,29 @@ def test_the_issues_come_from_run_stopped_error_not_from_reading_the_report(tmp_
 
 
 @pytest.mark.parametrize(
-    "report",
+    "report, code",
     [
-        "not json",
-        json.dumps({"report_version": "2", "status": "stopped", "issues": [{"code": "X", "severity": "error"}]}),
-        json.dumps({"report_version": "1", "step": "run", "status": "stopped", "provisional": False, "issues": []}),
+        ("not json", "RUN_FOLDER_REPORT_UNREADABLE"),
+        # Spec ADR 0007 revision R3: a report of another version is RUN_FOLDER_VERSION, not unreadable.
+        (json.dumps({"report_version": "2", "status": "stopped", "issues": [{"code": "X", "severity": "error"}]}),
+         "RUN_FOLDER_VERSION"),
+        (json.dumps({"report_version": "1", "step": "run", "status": "stopped", "provisional": False, "issues": []}),
+         "RUN_FOLDER_REPORT_UNREADABLE"),
     ],
 )
-def test_an_unreadable_report_gives_preprocessings_refusal_unchanged(tmp_path, report):
+def test_an_unreadable_report_gives_preprocessings_refusal_unchanged(tmp_path, report, code):
     # Nothing is guessed from a report preprocessing cannot read: its code and message, naming the report.
-    from morphobricks_preprocessing import RunInputs, RunReportUnreadableError
+    from morphobricks_preprocessing import RunInputs, RunInputsError
 
     path = tmp_path / "discovery_report.json"
     path.write_text(report, encoding="utf-8")
-    with pytest.raises(RunReportUnreadableError) as unreadable:
+    with pytest.raises(RunInputsError) as unreadable:
         RunInputs.open(tmp_path)
+    assert unreadable.value.code == code
     with pytest.raises(PreprocessingCheckError) as raised:
         open_run(tmp_path)
     (issue,) = raised.value.issues
-    assert issue.code == RunReportUnreadableError.code == "RUN_FOLDER_REPORT_UNREADABLE"
+    assert issue.code == code
     assert issue.message == str(unreadable.value)
     assert issue.paths == (str(path),) and issue.action == ""
 
@@ -135,9 +140,8 @@ def test_an_unreadable_report_gives_preprocessings_refusal_unchanged(tmp_path, r
 def test_a_folder_without_a_run_or_report_says_to_run_preprocessing_first_not_again(tmp_path):
     with pytest.raises(PreprocessingCheckError) as raised:
         open_run(tmp_path)
-    assert [issue.code for issue in raised.value.issues] == ["preprocessing_run_refused"]
-    assert "holds no run_manifest.json" in str(raised.value)
-    assert "again" not in raised.value.issues[0].action.lower()
+    passed_on(raised, "RUN_FOLDER_NOT_A_RUN", (str(tmp_path),))
+    assert "again" not in raised.value.issues[0].message.lower()  # preprocessing's: "run preprocessing first"
 
 
 @pytest.mark.parametrize("step, status, provisional", [("run", "written", False), ("check", "stopped", False),
@@ -149,13 +153,13 @@ def test_a_report_of_no_stopped_run_gives_the_plain_missing_run_refusal(tmp_path
     (tmp_path / "discovery_report.json").write_text(json.dumps(report), encoding="utf-8")
     with pytest.raises(PreprocessingCheckError) as raised:
         open_run(tmp_path)
-    assert [issue.code for issue in raised.value.issues] == ["preprocessing_run_refused"]
-    assert "holds no run_manifest.json" in str(raised.value)
-    assert "again" not in raised.value.issues[0].action.lower()
+    passed_on(raised, "RUN_FOLDER_NOT_A_RUN", (str(tmp_path),))
+    assert "again" not in raised.value.issues[0].message.lower()  # preprocessing's: "run preprocessing first"
 
 
 def test_a_stale_run_still_advises_running_preprocessing_again(tmp_path):
-    # A run whose image changed since it was written is one a re-run fixes: that advice stays.
+    # A run whose image changed since it was written is one a re-run fixes: that advice stays, now in
+    # preprocessing's own message (Spec ADR 0007), which CellPatcher passes on unchanged.
     from morphobricks_preprocessing.testing_described import make_described_run
 
     (fixture,) = VALID.glob("v13_*.toml")
@@ -164,8 +168,8 @@ def test_a_stale_run_still_advises_running_preprocessing_again(tmp_path):
     tifffile.imwrite(image, tifffile.imread(image)[:, :4, :4], photometric="minisblack", metadata={"axes": "CYX"})
     with pytest.raises(PreprocessingCheckError) as raised:
         open_run(run.output)
-    assert [issue.code for issue in raised.value.issues] == ["preprocessing_run_refused"]
-    assert "Run preprocessing again" in raised.value.issues[0].action
+    passed_on(raised, "RUN_FOLDER_STALE", (image.relative_to(run.experiment).as_posix(),))
+    assert "Run preprocessing again" in raised.value.issues[0].message
 
 
 def test_cellpatcher_constructs_no_run_folder_code_and_reads_no_run_report():

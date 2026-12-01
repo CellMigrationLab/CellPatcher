@@ -252,10 +252,34 @@ def _undescribed_run(tmp_path):
 
 
 def _assert_description_required(raised, output):
-    assert [issue.code for issue in raised.value.issues] == ["A_DESCRIPTION_REQUIRED"]
-    assert "no published experiment description (morphobricks.toml)" in str(raised.value)
-    assert "publish its description in the preprocessing notebook" in str(raised.value)  # the fix is named
-    assert str(output) in str(raised.value)
+    # Spec ADR 0007 (owner decision of 1 December 2026): preprocessing's refusal, passed on unchanged.
+    from morphobricks_preprocessing import DescriptionRequiredError
+
+    refusal = raised.value.__cause__
+    assert isinstance(refusal, DescriptionRequiredError)
+    (issue,) = raised.value.issues
+    assert (issue.code, issue.message, issue.paths, issue.action) == (
+        "A_DESCRIPTION_REQUIRED", str(refusal), (str(output),), ""
+    )
+
+
+def test_a_draft_refusal_is_passed_on_unchanged(tmp_path, monkeypatch):
+    # A_DRAFT_REFUSED (an unconfirmed repeat in the published file) is in ADR 0007's refusal table with
+    # preprocessing's message unchanged: CellPatcher adds no prefix and no action (owner decision of 1 Dec 2026).
+    from morphobricks_preprocessing import DraftRefusedError, RunInputs
+
+    from cellpatcher.run_open import open_run
+
+    message = "A_DRAFT_REFUSED: as preprocessing words it."
+
+    def draft(*_args, **_kwargs):
+        raise DraftRefusedError(message)
+
+    monkeypatch.setattr(RunInputs, "open", draft)
+    with pytest.raises(PreprocessingCheckError) as raised:
+        open_run(tmp_path)
+    (issue,) = raised.value.issues
+    assert (issue.code, issue.message, issue.paths, issue.action) == ("A_DRAFT_REFUSED", message, (str(tmp_path),), "")
 
 
 def test_a_tree_run_on_an_undescribed_run_is_refused_before_anything_is_written(tmp_path):

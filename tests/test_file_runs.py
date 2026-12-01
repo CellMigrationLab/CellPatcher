@@ -21,6 +21,7 @@ from cellpatcher.orchestration import (
     run_patching_pipeline,
 )
 from cellpatcher.statistics import PreprocessingCheckError
+from tests.helpers import passed_on
 
 
 def _clean_run(tmp_path, **kwargs):
@@ -76,8 +77,10 @@ def test_a_moved_experiment_is_opened_where_it_is_now(tmp_path):
     assert after.keys() == before.keys() and len(after) == 8
     assert all(np.array_equal(after[key], before[key]) for key in before)
     # Without the masks folder's new place the run's masks are missing: refused, never guessed.
-    with pytest.raises(PreprocessingCheckError, match="4 masks changed or missing since the run"):
+    # Spec ADR 0007: none of the recorded masks where the run read them is RUN_FOLDER_MOVED, naming that root.
+    with pytest.raises(PreprocessingCheckError) as refused:
         run_patching_condition_repeat_tree(moved, config=_cell_config(run))
+    passed_on(refused, "RUN_FOLDER_MOVED", (str(run.masks),))
 
 
 def test_a_file_runs_patches_are_delivered_lazily_through_the_run_where_it_is_now(tmp_path):
@@ -132,8 +135,9 @@ def test_run_patching_at_a_csv_scope_opens_a_moved_experiment_where_normalizatio
         enabled=True, scope="fov", plane_histograms=str(run.output / "plane_histograms.csv")
     )
     meta = [{"image_file": path.name, "source_relative_path": path.relative_to(moved).as_posix()}]
-    with pytest.raises(PreprocessingCheckError, match="4 images changed or missing since the run"):
+    with pytest.raises(PreprocessingCheckError) as refused:  # none of the run's images where it recorded them
         run_patching(images=[tifffile.imread(path)], config=config, image_metadata=meta)
+    passed_on(refused, "RUN_FOLDER_MOVED", (str(run.experiment),))
     config.normalization.experiment_root, config.normalization.masks_root = str(moved), str(moved_masks)
     result = run_patching(images=[tifffile.imread(path)], config=config, image_metadata=meta)
     assert len(result.patch_arrays) == 4 and all(array.dtype == np.float32 for array in result.patch_arrays)
@@ -158,8 +162,9 @@ def test_a_copied_experiment_is_checked_where_it_is_read(tmp_path):
     config.normalization.plane_histograms = str(run.output / "plane_histograms.csv")
     assert run_patching_condition_repeat_tree(copy, mask_root_path=copy_masks, config=config)
     _labels_moved(copy_masks / "Cells" / "ctrl" / "rep1" / "a.tif")
-    with pytest.raises(PreprocessingCheckError, match=r"1 mask changed or missing since the run: Cells/ctrl/rep1/a.tif"):
+    with pytest.raises(PreprocessingCheckError) as refused:
         run_patching_condition_repeat_tree(copy, mask_root_path=copy_masks, config=config)
+    passed_on(refused, "RUN_FOLDER_STALE", ("Cells/ctrl/rep1/a.tif",))
 
 
 def test_an_opened_run_is_not_reused_once_a_mask_or_another_image_changed(tmp_path):
@@ -172,16 +177,18 @@ def test_an_opened_run_is_not_reused_once_a_mask_or_another_image_changed(tmp_pa
     table = run.output / "plane_histograms.csv"
     assert cached_statistics(table).inputs is not None
     _labels_moved(run.masks / "Cells" / "drug" / "rep1" / "b.tif")
-    with pytest.raises(PreprocessingCheckError, match="1 mask changed or missing since the run"):
+    with pytest.raises(PreprocessingCheckError) as refused:
         cached_statistics(table)
+    passed_on(refused, "RUN_FOLDER_STALE", ("Cells/drug/rep1/b.tif",))
 
     other = _clean_run(tmp_path / "other", axes="YX", shape=(16, 20))
     other_table = other.output / "plane_histograms.csv"
     assert cached_statistics(other_table).inputs is not None
     image = other.experiment / "drug" / "rep1" / "b.ome.tif"
     tifffile.imwrite(image, np.ones((16, 20), np.uint16), ome=True, metadata={"axes": "YX"})
-    with pytest.raises(PreprocessingCheckError, match="1 image changed or missing since the run"):
+    with pytest.raises(PreprocessingCheckError) as refused:
         cached_statistics(other_table)
+    passed_on(refused, "RUN_FOLDER_STALE", ("drug/rep1/b.ome.tif",))
 
 
 def test_within_one_call_the_run_is_opened_once(tmp_path, monkeypatch):

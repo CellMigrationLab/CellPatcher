@@ -8,7 +8,7 @@ from cellpatcher.io import (
     read_array,
     write_array,
 )
-from tests.helpers import file_run_config, preprocess, write_tiff
+from tests.helpers import file_run_config, passed_on, preprocess, write_tiff
 
 
 def test_list_supported_files_sorted_and_filtered(tmp_path):
@@ -159,8 +159,10 @@ def test_grid_and_whole_fov_folder_runs_take_a_moved_masks_folder(tmp_path, mode
     config = file_run_config(CellPatcherConfig(mode=mode), img_dir, masks=mask_dir)
     config.grid.tile_size = 4
     shutil.move(mask_dir, tmp_path / "moved")
-    with pytest.raises(PreprocessingCheckError, match="1 mask changed or missing since the run"):
+    with pytest.raises(PreprocessingCheckError) as refused:
         run_patching_pipeline(img_dir, config=config)  # checked where the run recorded it: gone
+    # Spec ADR 0007: no recorded mask where the run read them is RUN_FOLDER_MOVED, naming that masks root.
+    passed_on(refused, "RUN_FOLDER_MOVED", (str(mask_dir),))
     result = run_patching_pipeline(img_dir, config=config, mask_folder_path=tmp_path / "moved")
     assert result.patches and all(patch.mask_file is None for patch in result.patches)
 
@@ -313,8 +315,9 @@ def test_validate_reads_a_moved_experiment_where_it_is_now_and_refuses_a_changed
     out = validate_image_and_mask_folders(moved / "images", moved / "masks", preprocessing_run=run)
     assert out == {(moved / "images").resolve() / "a.tif": (moved / "masks").resolve() / "a_cells.tif"}
     write_array(moved / "masks" / "a_cells.tif", np.full((4, 4), 2, np.uint16), axes="YX")
-    with pytest.raises(PreprocessingCheckError, match=r"cannot be used: 1 mask changed or missing since the run: a_cells.tif"):
+    with pytest.raises(PreprocessingCheckError) as refused:
         validate_image_and_mask_folders(moved / "images", moved / "masks", preprocessing_run=run)
+    passed_on(refused, "RUN_FOLDER_STALE", ("a_cells.tif",))
 
 
 def test_validate_needs_a_mask_type_choice_and_a_mask_for_every_image(tmp_path):

@@ -1,6 +1,51 @@
+from contextlib import contextmanager
+
 import numpy as np
 
 from cellpatcher.io import write_array
+
+
+def run_folder_refusal(raised):
+    """Return the ``RunFolderError`` behind a ``PreprocessingCheckError`` (``pytest.raises`` info or error).
+
+    ``RunInputs.open`` refuses a run folder with preprocessing's ``RunFolderError`` (Spec ADR 0007:
+    one ``RUN_FOLDER_*`` code with its ``paths`` and ``reason``); CellPatcher raises its refusal
+    from it. Tests check that code, not preprocessing's wording.
+    """
+    from morphobricks_preprocessing import RunFolderError
+
+    error = getattr(raised, "value", raised)
+    while error is not None and not isinstance(error, RunFolderError):
+        error = error.__cause__ or error.__context__
+    assert error is not None, f"no RunFolderError behind {getattr(raised, 'value', raised)!r}"
+    return error
+
+
+def passed_on(raised, code, paths, reason=...):
+    """Check CellPatcher passed preprocessing's ``RUN_FOLDER_*`` refusal on unchanged; return it.
+
+    Spec ADR 0007 (propagation, owner decision of 1 December 2026): the refusal is CellPatcher's only
+    issue, with the error's code, ``str()`` and paths, and no action of CellPatcher's. *code*, *paths*
+    (and *reason*, unless left out) are what preprocessing's ``RunFolderError`` names.
+    """
+    refusal = run_folder_refusal(raised)
+    assert (refusal.code, refusal.paths) == (code, tuple(paths))
+    assert reason is ... or refusal.reason == reason
+    (issue,) = getattr(raised, "value", raised).issues
+    assert (issue.code, issue.message, tuple(issue.paths), issue.action) == (code, str(refusal), tuple(paths), "")
+    return refusal
+
+
+@contextmanager
+def refused_by_run_folder(code, paths, reason=...):
+    """Expect a ``PreprocessingCheckError`` passing on ``RUN_FOLDER_*`` *code* naming *paths* (:func:`passed_on`)."""
+    import pytest
+
+    from cellpatcher.statistics import PreprocessingCheckError
+
+    with pytest.raises(PreprocessingCheckError) as raised:
+        yield raised
+    passed_on(raised, code, paths, reason)
 
 
 def write_tiff(path, data, axes):

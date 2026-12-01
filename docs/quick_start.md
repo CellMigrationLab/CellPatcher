@@ -35,7 +35,7 @@ results = run_patching_condition_repeat_tree("./experiment", config=config, comb
 
 `./experiment` is where the experiment is now (a moved or copied experiment is checked there;
 copy it with its file times). Images or masks the run did not record (added after it) are
-refused (`unrecorded_files`): run preprocessing again. The examples below use in-memory arrays
+refused (`RUN_FOLDER_UNRECORDED`): run preprocessing again. The examples below use in-memory arrays
 with `run_patching`, where you declare the axes (Y before X).
 
 ## Data-shape guide (what happens to my data?)

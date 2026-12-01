@@ -96,15 +96,17 @@ def test_changing_the_object_settings_drops_the_scan(clean):
     assert notebook.scan is None
 
 
-def test_an_added_image_is_shown_as_unrecorded_with_its_action(clean):
+def test_an_added_image_is_shown_as_unrecorded_with_preprocessings_fix(clean):
     tifffile.imwrite(clean.experiment / "ctrl" / "rep1" / "new.tif", np.ones((2, 32, 40), np.uint16),
                      metadata={"axes": "CYX"})
     notebook = CellPatcherNotebook()
     notebook.run_folder.value = str(clean.output)
     assert notebook.check_run() is None
-    assert "[unrecorded_files]" in notebook.run_message.value
+    # Spec ADR 0007: preprocessing's refusal, unchanged; its message says what to do, CellPatcher adds nothing.
+    assert "[RUN_FOLDER_UNRECORDED]" in notebook.run_message.value
     assert "ctrl/rep1/new.tif" in notebook.run_message.value
-    assert "What to do:" in notebook.run_message.value
+    assert "Run preprocessing again to record them" in notebook.run_message.value
+    assert "What to do:" not in notebook.run_message.value
 
 
 def test_steps_before_the_run_is_checked_say_so():

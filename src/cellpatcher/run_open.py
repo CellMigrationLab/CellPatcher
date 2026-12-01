@@ -166,14 +166,13 @@ def open_run(
     Raises
     ------
     PreprocessingCheckError
-        ``unrecorded_files`` (images or masks the run did not record),
-        ``zarr_extra_missing`` or ``preprocessing_run_refused``, with the brick's
-        reason, when ``RunInputs`` refuses the run, or
-        ``unreadable_plane_histograms`` when its table cannot be read. A folder where
-        preprocessing stopped without writing a run (``RunStoppedError``) gives
-        ``RUN_FOLDER_STOPPED`` with preprocessing's message, then the stopped run's own
-        error issues, all unchanged; a report preprocessing cannot read there gives
-        ``RUN_FOLDER_REPORT_UNREADABLE`` (:func:`_refusal_issues`, issue #126).
+        When ``RunInputs`` refuses the run with a ``RUN_FOLDER_*`` code (Spec ADR 0007: not a run,
+        stopped, an unreadable report, another version, stale, moved, unrecorded files, busy, a
+        refused layout), that code and preprocessing's message, unchanged (:func:`_refusal_issues`);
+        a stopped run's own error issues follow. ``A_DESCRIPTION_REQUIRED`` and ``A_DRAFT_REFUSED``
+        are passed on unchanged the same way. Otherwise ``zarr_extra_missing`` or
+        ``preprocessing_run_refused`` (another refusal, or the run's manifest changed while this
+        call read it), or ``unreadable_plane_histograms`` when its table cannot be read.
     """
     from morphobricks_normalization.csv_io import CsvFormatError
     from morphobricks_preprocessing.manifest import ManifestFormatError
@@ -192,8 +191,8 @@ def open_run(
         if _manifest_sha256(folder) != before:
             raise RunInputsError("its run_manifest.json changed while it was opened.")
     except (RunInputsError, ManifestFormatError) as exc:
-        # ManifestFormatError: a manifest of another version (preprocessing v0.5.1 reads version 4 only,
-        # older runs are refused, never converted) or not a manifest at all.
+        # RunInputsError includes preprocessing's RunFolderError (Spec ADR 0007: a manifest of another
+        # version is RUN_FOLDER_VERSION, refused, never converted); ManifestFormatError: not a manifest at all.
         raise PreprocessingCheckError(_refusal_issues(exc, folder)) from exc
     except CsvFormatError as exc:
         raise PreprocessingCheckError([
@@ -208,31 +207,40 @@ def open_run(
     return inputs
 
 
-DESCRIPTION_REQUIRED = "A_DESCRIPTION_REQUIRED"
-"""The code of a run without a published experiment description (Spec ADR 0002 AR10, AR11 (1))."""
-
-
 def _refusal_issues(exc: Exception, folder: Path) -> list[ValidationIssue]:
     """Return the issues for ``RunInputs.open`` refusing the run in *folder*.
 
-    Where preprocessing stopped on purpose without writing a run (Spec ``v29``:
-    ``R_HETEROGENEOUS_LAYOUT_NOT_ENABLED``), ``RunInputs.open`` raises ``RunStoppedError``
-    (``RUN_FOLDER_STOPPED``, preprocessing contract §9.1) with the stopped run's error issues; a
-    report it cannot read is ``RunReportUnreadableError`` (``RUN_FOLDER_REPORT_UNREADABLE``).
-    Both are passed on unchanged (Spec ADR 0005, construction and propagation): the first issue
-    has the error's ``code`` and ``str()`` as its code and message, with no prefix, suffix or
-    advice of CellPatcher's (an empty action), followed for a stopped run by its ``issues``,
-    unchanged and in order. CellPatcher's own advice to run preprocessing again would loop there
-    (issue #126), so it adds none, and it never reads the run report itself.
+    Every ``RUN_FOLDER_*`` refusal (Spec ADR 0007, "The run-folder family": a ``RunFolderError``,
+    or the ``RunStoppedError`` and ``RunReportUnreadableError`` shipped before it) is passed on
+    unchanged (Spec ADR 0005, construction and propagation; owner decision of 1 December 2026):
+    one issue with the error's ``code`` and ``str()`` as its code and message and the error's paths,
+    with no prefix, suffix or advice of CellPatcher's (an empty action). For a stopped run (Spec
+    ``v29``: ``R_HETEROGENEOUS_LAYOUT_NOT_ENABLED``) the stopped run's error ``issues`` follow,
+    unchanged and in order; CellPatcher's own advice to run preprocessing again would loop there
+    (issue #126), and it never reads the run report itself. ``A_DESCRIPTION_REQUIRED`` (a run
+    without a published description, Spec ADR 0002 AR10) and ``A_DRAFT_REFUSED`` (an unconfirmed
+    repeat), which ADR 0007's refusal table also lists with preprocessing's message unchanged, are
+    passed on the same way, naming the run folder. Any other refusal is :func:`_refusal_issue`'s.
     """
-    from morphobricks_preprocessing import MANIFEST_FILENAME, RunReportUnreadableError, RunStoppedError
+    from morphobricks_preprocessing import (
+        MANIFEST_FILENAME,
+        DescriptionRequiredError,
+        DraftRefusedError,
+        RunFolderError,
+        RunReportUnreadableError,
+        RunStoppedError,
+    )
     from morphobricks_preprocessing.validation import error
 
     if isinstance(exc, RunStoppedError):
         return [error(exc.code, str(exc), [str(folder)]), *exc.issues]
     if isinstance(exc, RunReportUnreadableError):
         return [error(exc.code, str(exc), [str(exc.path)])]
-    if not (folder / MANIFEST_FILENAME).exists():  # no run written there, and no stopped run's report
+    if isinstance(exc, RunFolderError):
+        return [error(exc.code, str(exc), list(exc.paths))]
+    if isinstance(exc, (DescriptionRequiredError, DraftRefusedError)):
+        return [error(exc.code, str(exc), [str(folder)])]
+    if not (folder / MANIFEST_FILENAME).exists():  # the manifest went away while this call read the run
         return [error(
             "preprocessing_run_refused",
             f"The preprocessing run in {folder} cannot be used: {exc}",
@@ -240,49 +248,20 @@ def _refusal_issues(exc: Exception, folder: Path) -> list[ValidationIssue]:
             "Give CellPatcher the output folder of a preprocessing run that was written (it holds "
             "run_manifest.json), or run preprocessing on the experiment first.",
         )]
-    return [_refusal_issue(exc, folder)]  # a written run: stale, older or changed since
+    return [_refusal_issue(exc, folder)]
 
 
 def _refusal_issue(exc: Exception, folder: Path) -> ValidationIssue:
-    """Return the issue for ``RunInputs.open`` refusing the run in *folder*, by its reason.
+    """Return the issue for any other refusal of the run in *folder*, by its reason.
 
-    Since preprocessing v0.5.1 ``RunInputs.open`` refuses a run without a published description
-    (``DescriptionRequiredError``: ``A_DESCRIPTION_REQUIRED``, with CellPatcher's fix). Since
-    preprocessing v0.4.0rc2 the brick refuses a run whose experiment holds images or
-    masks it did not record (``UnrecordedFilesError``: none is ever left out), and a run
-    with OME-Zarr images when the zarr package is missing. Their messages say what to do;
-    every other refusal gets the generic advice.
+    A run with OME-Zarr images when the zarr package is missing is an install problem, not a folder
+    state (Spec ADR 0007): its message says what to install. Every other refusal (one of
+    preprocessing's without a code passed on unchanged, or CellPatcher's own when the run's manifest
+    changed while this call read it) gets the generic advice.
     """
-    from morphobricks_preprocessing.run_inputs import (
-        DescriptionRequiredError,
-        UnrecordedFilesError,
-        ZarrUnavailableError,
-    )
+    from morphobricks_preprocessing.run_inputs import ZarrUnavailableError
     from morphobricks_preprocessing.validation import error
 
-    if isinstance(exc, DescriptionRequiredError):
-        # Every run needs one (Spec ADR 0002 AR10, owner policy of 2026-11-10): its conditions, biological
-        # repeats (repeat_group), technical repeats, channels and image type are read from it through
-        # RunInputs, never from folder names or the derived experiment_design.csv. Nothing falls back.
-        return error(
-            DESCRIPTION_REQUIRED,
-            f"The preprocessing run in {folder} has no published experiment description (morphobricks.toml), "
-            "and CellPatcher reads a run's conditions, biological repeats, technical repeats and their IDs "
-            f"only from its description ({exc}).",
-            [str(folder)],
-            "Describe the experiment and publish its description in the preprocessing notebook "
-            "(morphobricks-preprocessing describe lists what is still open), run preprocessing again and "
-            "give CellPatcher that run.",
-        )
-    if isinstance(exc, UnrecordedFilesError):
-        files = [*exc.files.images, *exc.files.masks]
-        return error(
-            "unrecorded_files",
-            f"The preprocessing run in {folder} cannot be used: {exc}",
-            files,
-            "CellPatcher patches only the images the run recorded, and never leaves one out without a word: run "
-            "preprocessing again on the experiment as it is, or exclude those images in preprocessing.",
-        )
     if isinstance(exc.__cause__, ZarrUnavailableError):
         return error(
             "zarr_extra_missing",
