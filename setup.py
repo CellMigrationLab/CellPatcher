@@ -34,7 +34,7 @@ setup(
         # Pinned to the commit of its wave branch while the wave is built (re-pinned to the tag v0.10.0
         # at release).
         "morphobricks-preprocessing @ git+https://github.com/CellMigrationLab/"
-        "morphobricks-preprocessing@df8f325a467bb1597b81d1b79224696c089e193e",
+        "morphobricks-preprocessing@93403fd737dbb2f41ff915b5591848601684aa66",
         # CellPatcher imports the normalization brick directly (plane histograms,
         # the plane table, pooling, normalization parameters, SINGLE, the scope words), so it
         # declares it (owner decision D-h; tests/test_dependency_pins.py). v0.7.0 added
@@ -87,7 +87,7 @@ setup(
         # is a core dependency.
         "zarr": [
             "morphobricks-preprocessing[zarr] @ git+https://github.com/CellMigrationLab/"
-            "morphobricks-preprocessing@df8f325a467bb1597b81d1b79224696c089e193e",
+            "morphobricks-preprocessing@93403fd737dbb2f41ff915b5591848601684aa66",
         ],
     },
 )
