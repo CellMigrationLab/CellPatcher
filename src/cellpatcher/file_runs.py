@@ -28,7 +28,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
 
-from cellpatcher.ids import object_set_from_mask_type, validate_object_set
+from cellpatcher.ids import validate_object_set
 from cellpatcher.io import SINGLE_CONDITION_LABEL, ConditionRepeatFolder
 from cellpatcher.normalization import (
     CSV_SCOPES,
@@ -261,7 +261,8 @@ def open_file_run(
     mask_layouts = {}
     if mask_type is not None:
         mask_layouts = {fov.relative_path: mask_layout(_record(inputs, fov, mask_type)) for fov in fovs}
-        _check_object_set(config, mask_type)
+    if use_masks:
+        _check_object_set(config, resolved.object_mask)
     remember_layouts(config.common.preprocessing_run, layouts, mask_layouts)
     statistics = _csv_statistics(config, inputs, layouts)
     return FileRun(
@@ -345,10 +346,24 @@ def _record(inputs: RunInputs, fov: Fov, mask_type: str) -> Mapping:
     return record
 
 
-def _check_object_set(config: CellPatcherConfig, mask_type: str) -> None:
-    """Refuse an object set the mask type gives that cannot be one, before any read (issue #42)."""
+def _check_object_set(config: CellPatcherConfig, object_mask: ObjectMask | None) -> None:
+    """Refuse a cell-mode object set that cannot be one, before any read (issues #42, #145)."""
     if config.mode == "cell" and config.common.object_set is None:
-        validate_object_set(object_set_from_mask_type(mask_type), name=f"The object set from mask type {mask_type!r}")
+        validate_object_set(_described_object_set(object_mask), name="The object set from the description's mask ID")
+
+
+def _described_object_set(object_mask: ObjectMask | None) -> str:
+    """Return the object set of a described run's cell-mode patches: the canonical mask ID the resolver bound.
+
+    Never the mask's source type (which is a folder label, not an identity) and never a default
+    name (issue #145): a run that bound no mask ID is refused.
+    """
+    if object_mask is None:
+        raise ValueError(
+            "The run bound no mask ID for the cell-mode object set, so its patches would have no object-set "
+            "identity: set matching.mask_id to the description's mask ID, or common.object_set."
+        )
+    return object_mask.mask_id
 
 
 def _csv_statistics(
@@ -488,8 +503,8 @@ def fov_metadata(run: FileRun, fov: Fov, config: CellPatcherConfig) -> dict:
     ``repeat_group``/``condition_id``/``technical_repeat_id`` of its description (every run has one,
     ``RunInputs.open`` refuses one without, ``A_DESCRIPTION_REQUIRED``; only for ``positions.csv``,
     they stamp no patch); the mask
-    file and, in ``cell`` mode without ``common.object_set``, the object set come from the
-    recorded mask and its type.
+    file comes from the recorded mask and, in ``cell`` mode without ``common.object_set``, the
+    object set is the canonical mask ID the resolver bound (issue #145), never the mask's type.
     """
     meta = {
         "image_file": PurePosixPath(fov.relative_path).name,
@@ -510,8 +525,8 @@ def fov_metadata(run: FileRun, fov: Fov, config: CellPatcherConfig) -> dict:
         meta["image_type"] = fov.image_type  # "channels" or "rgb": how a TIFF patch is written (issue #129)
     if run.mask_type is not None:
         meta["mask_file"] = mask_file_name(_record(run.inputs, fov, run.mask_type))
-        if config.mode == "cell" and config.common.object_set is None:
-            meta["object_set"] = object_set_from_mask_type(run.mask_type)
+    if config.mode == "cell" and config.common.object_set is None:
+        meta["object_set"] = _described_object_set(run.object_mask)  # the canonical mask ID (issue #145)
     return meta
 
 

@@ -57,8 +57,8 @@ class CommonConfig:
     t_policy: str = "keep"
     t_index: int | None = None
     # The object set of cell-mode patches (the `object_set` column and a level of patch_id,
-    # cellpatcher.ids). None: folder and tree runs name it after the mask type the run recorded
-    # (a folder name, or an OME-NGFF label name), in-memory run_patching "mask". Set it to name
+    # cellpatcher.ids). None: folder and tree runs name it with the description's mask ID the
+    # resolver bound (issue #145), in-memory run_patching "mask". Set it to name
     # it explicitly; image_metadata["object_set"] overrides it per image.
     object_set: str | None = None
 

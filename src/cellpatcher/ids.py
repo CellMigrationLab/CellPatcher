@@ -91,21 +91,11 @@ def validate_object_set(value, *, name: str = "common.object_set") -> None:
         )
 
 
-def object_set_from_mask_type(mask_type) -> str | None:
-    """The object-set name of a mask type from the preprocessing pairing, or None for an empty one.
-
-    The type is the mask's folder or the part of its name after
-    ``<image name>_`` (``img_cells.tif`` -> ``"cells"``), with any other
-    character than letters, digits, ``.``, ``_`` and ``-`` replaced by ``_``.
-    """
-    return re.sub(r"[^A-Za-z0-9._-]", "_", str(mask_type)).strip("_") or None
-
-
 def resolve_object_set(meta, common) -> str:
     """The ``object_set`` of a cell-mode image.
 
     Precedence: ``image_metadata["object_set"]`` (folder and tree runs put
-    the mask's own name there, see ``orchestration``), then
+    the description's mask ID there, see ``file_runs.fov_metadata``), then
     ``common.object_set``, then :data:`DEFAULT_OBJECT_SET` (``"mask"``).
     """
     if meta.get("object_set") is not None:
