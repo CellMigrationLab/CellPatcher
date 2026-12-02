@@ -81,8 +81,7 @@ def _write_settings(arguments: argparse.Namespace) -> None:
 
     inputs = RunInputs.open(arguments.run_folder)  # the folder's checks first: nothing written when refused
     given: dict[str, object] = {"common.export": settings["common"]["export"]}
-    if arguments.mode == "cell":  # the entry cuts a fixed side: "auto" is not one of its values
-        given["cell.patch_size"] = "<CHOOSE: the side of each patch, in pixels>"
+    # cell.patch_size is written as its default, "auto": the run's fitted crop extent (ADR 0012 FP3)
     text = settings_template(declaration(arguments.mode), inputs, given)
     with open(path, "x", encoding="utf-8", newline="\n") as handle:
         handle.write(text)

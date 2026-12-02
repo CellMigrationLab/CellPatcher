@@ -23,7 +23,9 @@ other bricks, is in the [CHANGELOG](notebooks/CellPatcher/CHANGELOG.md) (v0.2.0r
   cellpatcher run RUN_FOLDER --settings grid.toml      # or: cellpatcher check ...
   ```
 
-  In Python: `cellpatcher.run_folder(RUN_FOLDER, settings="grid.toml")`.
+  In Python: `cellpatcher.run_folder(RUN_FOLDER, settings="grid.toml")`. In `cell` mode, `patch_size =
+  "auto"` (written by `settings -o`) is the run's crop extent (Spec ADR 0012 FP3), one side for every
+  object, recorded next to `"auto"`; or give a side in pixels.
 - **Patch sets and the run-level crop extent** for other bricks (Spec ADR 0012): `cellpatcher.PatchSet`,
   `cut_patch_set`, `cut_run_patch_sets`, `max_object_extent` and `fit_max_object_extent`.
 - **API copy-paste examples:** read `docs/api_examples.md`.

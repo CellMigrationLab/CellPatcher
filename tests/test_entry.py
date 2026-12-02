@@ -178,6 +178,43 @@ def test_e3_the_entrys_files_are_the_existing_routes_byte_for_byte(tmp_path, mod
     assert result.record["outputs"][SETTINGS_FILE]
 
 
+def test_e3_an_auto_patch_size_cuts_at_the_runs_fitted_crop_extent(tmp_path):
+    from morphobricks_preprocessing.run_inputs import RunInputs
+
+    from cellpatcher.object_extent import fit_max_object_extent
+
+    run = _run(tmp_path)
+    fit = fit_max_object_extent(RunInputs.open(run.output), ["Cells"])["Cells"]
+    cell = {"patch_size": fit.extent, "center_on": "bbox_center", "min_area": 1}
+    settings = _with({**{k: v for k, v in GRID.items() if k != "grid"}, "cell": cell}, "common", matching=CELLS)
+    fixed = run_folder(run.output, tmp_path / "fixed", settings=settings)
+    auto = run_folder(run.output, tmp_path / "auto", settings=_with(settings, "cell", patch_size="auto"))
+    assert set(_files(auto.output)) == set(_files(fixed.output))
+    for name in set(_files(fixed.output)) - {"run_config.json", SETTINGS_FILE, "morphobricks_entry.json"}:
+        assert filecmp.cmp(auto.output / name, fixed.output / name, shallow=False), name
+    written = json.loads((auto.output / "run_config.json").read_text(encoding="utf-8"))
+    expected = json.loads((fixed.output / "run_config.json").read_text(encoding="utf-8"))
+    for data in (written, expected):
+        data["common"].pop("output_dir")
+    assert written.pop("patch_size_fit") == {"setting": "auto", "object_set": "Cells", **fit.record()}
+    assert written == expected and written["cell"]["patch_size"] == fit.extent  # it loads back as the run cut
+    settings_used = (auto.output / SETTINGS_FILE).read_text(encoding="utf-8")
+    assert 'patch_size = "auto"' in settings_used
+    recorded = auto.record["settings"]
+    assert recorded["cell.patch_size"] == {
+        "value": "auto",
+        "source": "given",
+        "equals_default": True,
+        "affects_values": True,
+    }
+    assert recorded["cell.patch_size_fitted"] == {
+        "value": fit.extent,
+        "source": "fitted",
+        "affects_values": True,
+        "fit": {"object_set": "Cells", **fit.record()},
+    }
+
+
 # E4 --------------------------------------------------------------------------------------------
 
 
@@ -198,9 +235,9 @@ def test_e4_settings_written_for_the_folder_then_filled_reproduce_the_run(tmp_pa
     path = tmp_path / "cell.toml"
     assert main(["settings", "-o", str(path), "--mode", "cell", "--run-folder", str(run.output)]) == 0
     text = path.read_text(encoding="utf-8")
-    assert "<CHOOSE: the side of each patch, in pixels>" in text and "Spec default: ADR 0007" in text
+    assert 'patch_size = "auto"' in text and "Spec default: ADR 0007" in text  # auto: the run's crop extent
+    assert "<CHOOSE:" in text
     assert main(["run", str(run.output), "--settings", str(path)]) == 1  # a placeholder left: missing
-    text = text.replace('"<CHOOSE: the side of each patch, in pixels>"', "9")
     path.write_text(text.replace("matching = {}", 'matching = {mask_id = "Cells"}'), encoding="utf-8")
     assert main(["run", str(run.output), "--settings", str(path)]) == 0
     first = run.output.parent / f"{run.output.name}__cellpatcher"
@@ -246,6 +283,22 @@ def test_e5_a_run_given_only_the_required_settings_records_the_others_spec_defau
     with pytest.raises(EntryError) as error:
         run_folder(run.output, settings=_with(settings, "cell", exclude_border=False), check=True)
     assert error.value.code == "ENTRY_SETTING_INVALID" and "keep_border_objects" in str(error.value)
+
+
+def test_e5_a_patch_size_is_an_integer_or_auto(tmp_path):
+    run = _run(tmp_path)
+    cell = {"patch_size": "big", "center_on": "bbox_center", "min_area": 1}
+    settings = _with({**{k: v for k, v in GRID.items() if k != "grid"}, "cell": cell}, "common", matching=CELLS)
+    with decoder_spy() as calls, pytest.raises(EntryError) as error:
+        run_folder(run.output, settings=settings, check=True)
+    assert error.value.code == "ENTRY_SETTING_INVALID" and "cell.patch_size" in str(error.value)
+    assert "auto" in str(error.value) and calls.total == 0
+    with pytest.raises(EntryError) as error:
+        run_folder(run.output, settings=_with(settings, "cell", patch_size=2.5), check=True)
+    assert error.value.code == "ENTRY_SETTING_INVALID" and "integer" in str(error.value)
+    result = run_folder(run.output, settings=_with(settings, "cell", patch_size="auto"), check=True)
+    assert result.record["settings"]["cell.patch_size_fitted"]["value"] >= 1 and not result.output.exists()
+    assert "cell.patch_size_fitted" not in declaration("cell").settings  # a fitted value, never a setting
 
 
 # E6 --------------------------------------------------------------------------------------------
@@ -295,3 +348,28 @@ def test_a_failed_run_leaves_no_output(tmp_path, monkeypatch):
     assert not list(run.output.parent.glob("*__cellpatcher"))
     shutil.rmtree(run.output.parent / "nothing", ignore_errors=True)
     assert entry_module.BRICK_ID == "cellpatcher"
+
+
+def test_e6_an_auto_patch_size_reuses_and_a_changed_fit_is_another_output(tmp_path, certain, monkeypatch):
+    import cellpatcher.object_extent as object_extent
+
+    run = _run(tmp_path)
+    cell = {"patch_size": "auto", "center_on": "bbox_center", "min_area": 1}
+    settings = _with({**{k: v for k, v in GRID.items() if k != "grid"}, "cell": cell}, "common", matching=CELLS)
+    first = run_folder(run.output, settings=settings)
+    again = run_folder(run.output, settings=settings)
+    assert again.reused and again.record == first.record
+    assert run_folder(run.output, settings=first.output).reused  # the earlier output's settings: "auto" again
+    fitted = first.record["settings"]["cell.patch_size_fitted"]["value"]
+    with pytest.raises(EntryError) as error:  # "auto" is not its fitted value given as an integer
+        run_folder(run.output, settings=_with(settings, "cell", patch_size=fitted))
+    assert error.value.code == "ENTRY_OUTPUT_EXISTS" and "settings.cell.patch_size" in str(error.value)
+    real = object_extent.fit_max_object_extent
+
+    def larger(*args, **kwargs):
+        return {name: dataclasses.replace(fit, extent=fit.extent + 1) for name, fit in real(*args, **kwargs).items()}
+
+    monkeypatch.setattr(object_extent, "fit_max_object_extent", larger)
+    with pytest.raises(EntryError) as error:
+        run_folder(run.output, settings=settings)
+    assert error.value.code == "ENTRY_OUTPUT_EXISTS" and "settings.cell.patch_size_fitted" in str(error.value)

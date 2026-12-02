@@ -67,6 +67,19 @@ the release commit re-pins them to their `v0.10.0` tags.
   refused, never overwritten. Refusals are preprocessing's, unchanged (`RUN_FOLDER_*`, `A_*`,
   `ENTRY_*`). The files are those of `run_patching_condition_repeat_tree` on the same folder, byte for
   byte. `cellpatcher.notebook_entry.entry_card(mode)` is the notebook card "Run on a validated folder".
+- **`cell.patch_size = "auto"` in the entry** (owner decision B1 Q8 of 2 December 2026): the run's crop
+  extent, ADR 0012 FP3 (`fit_max_object_extent` of the cell mode's object set over every FOV of the run
+  folder, objects touching the border left out), fitted before the reuse check; every object gets that
+  one side. The record keeps `cell.patch_size` = `"auto"` and, next to it, `cell.patch_size_fitted`
+  (`value` the fitted side, `source` `fitted`, in the identity, and `fit` the fit's record with its
+  `object_set`): a rerun with `"auto"` reuses, a changed fit is another output (`ENTRY_OUTPUT_EXISTS`
+  naming `settings.cell.patch_size_fitted`). `run_config.json` has `cell.patch_size` = the fitted side
+  (it loads back as the run that was cut) and `patch_size_fit` = `{"setting": "auto", ...the fit}`;
+  `settings_used.toml` keeps `"auto"`. An integer works as before; any other text is
+  `ENTRY_SETTING_INVALID`. `cellpatcher settings -o FILE --mode cell --run-folder RUN` writes
+  `patch_size = "auto"` (it wrote a `<CHOOSE: ...>` placeholder). `check` fits it too (it reads the
+  masks): the fitted side is in the identity. Outside the entry, `CellConfig(patch_size="auto")` still
+  sizes each patch to its own object.
 
 **Settings contract (Spec ADR 0011) and normalization v0.9.0.**
 

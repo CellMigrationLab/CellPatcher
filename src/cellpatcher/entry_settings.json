@@ -29,6 +29,7 @@
   "type": "integer"
  },
  "cell.patch_size": {
+  "help": "An integer side (px), or \"auto\": the run's crop extent (Spec ADR 0012 FP3), fitted by the entry and recorded next to it as cell.patch_size_fitted (owner decision B1 Q8 of 2 December 2026). Declared integer (one type per setting); the entry accepts the text \"auto\" (cellpatcher.entry.with_patch_size).",
   "type": "integer"
  },
  "common.biological_repeat": {
