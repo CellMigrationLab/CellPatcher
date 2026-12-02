@@ -89,6 +89,9 @@ def max_object_extent(
     object_set: str,
     *,
     refusal: Callable[[ArrayLike], str | None] | None = None,
+    keep_border_objects: bool = False,
+    min_area: int | None = None,
+    max_area: int | None = None,
 ) -> CropExtent:
     """Return an object set's largest interior bounding-box side over the planes given.
 
@@ -102,6 +105,12 @@ def max_object_extent(
         Optional check of one plane's object mask by the brick that will cut it: the layer-0
         reason the plane will be refused for, or None. A refused plane's objects are never cut,
         so they do not set the extent; the plane is left out and recorded in ``skipped``.
+    keep_border_objects
+        True: the objects touching the image border count too (a cell run that keeps them,
+        ``cell.keep_border_objects``). Default False: FP3's interior objects only.
+    min_area, max_area
+        Only the objects of at least ``min_area`` and at most ``max_area`` pixels count (a cell
+        run's area bounds); None: no bound. The defaults keep FP3's fit unchanged.
 
     Returns
     -------
@@ -126,7 +135,7 @@ def max_object_extent(
         if reason is not None:
             skipped[str(plane)] = reason
             continue
-        sides = object_sides(mask, f"mask {object_set!r} of {plane}")
+        sides = _kept_sides(mask, f"mask {object_set!r} of {plane}", keep_border_objects, min_area, max_area)
         count += len(sides)
         for label, side in sides.items():
             if best is None or side > best[0]:
@@ -144,6 +153,27 @@ def max_object_extent(
         n_planes=n_planes - len(skipped),
         skipped=skipped if refusal is not None else None,
     )
+
+
+def _kept_sides(
+    mask: ArrayLike, name: str, keep_border: bool, min_area: int | None, max_area: int | None
+) -> dict[int, int]:
+    """Return label -> bounding-box side of the objects a fit counts (FP3's interior ones by default)."""
+    if not keep_border and min_area is None and max_area is None:
+        return object_sides(mask, name)
+    from morphobricks_preprocessing import border_labels
+
+    from cellpatcher.object_geometry import object_boxes
+
+    boxes = object_boxes(mask, name)
+    border = frozenset() if keep_border else border_labels(mask, name)
+    return {
+        int(label): int(side)
+        for label, side, area in zip(boxes.labels, boxes.side, boxes.area, strict=True)
+        if int(label) not in border
+        and (min_area is None or area >= min_area)
+        and (max_area is None or area <= max_area)
+    }
 
 
 def plane_text(key: Sequence[str], t: int | None, z: int | None) -> str:
@@ -175,6 +205,9 @@ def fit_max_object_extent(
     *,
     fovs: Sequence[FovKey] | None = None,
     binary_mask_policy: str | None = None,
+    keep_border_objects: bool = False,
+    min_area: int | None = None,
+    max_area: int | None = None,
 ) -> dict[str, CropExtent]:
     """Fit :func:`max_object_extent` of each object set over a run folder's FOVs.
 
@@ -192,6 +225,8 @@ def fit_max_object_extent(
         The FOV keys to fit (the request's FOV scope); None: every FOV of the run.
     binary_mask_policy
         ``"connected_components"`` to use a ``binary`` mask's components as its objects.
+    keep_border_objects, min_area, max_area
+        Which objects count, as :func:`max_object_extent` takes them; the defaults are FP3's fit.
 
     Returns
     -------
@@ -226,7 +261,8 @@ def fit_max_object_extent(
     if resolved.refused:
         raise PreprocessingCheckError([_refusal_issue(refusal, ()) for refusal in resolved.refusals])
     selections = _chosen(resolved.selections, fovs)
-    return {name: max_object_extent(_run_planes(inputs, selections, name), name) for name in names}
+    kept = {"keep_border_objects": keep_border_objects, "min_area": min_area, "max_area": max_area}
+    return {name: max_object_extent(_run_planes(inputs, selections, name), name, **kept) for name in names}
 
 
 def _chosen(selections: Sequence, fovs: Sequence[FovKey] | None) -> list:

@@ -233,3 +233,19 @@ def test_an_axis_of_one_plane_is_in_the_plane_text_as_morphofeature_names_it(tmp
     assert found == expected
     assert found == ["single/single/single/a/t0/z0"]
     assert cuts[0].cut["tiles"][0].patch_id.startswith("single/single/single/a/t0000/z000/")
+
+
+def test_a_crop_extent_counts_the_objects_a_cell_run_keeps_when_asked():
+    # Owner decision B1 Q14: keep_border_objects, min_area and max_area; the defaults are FP3's fit.
+    labels = np.zeros((32, 32), dtype=np.uint16)
+    labels[4:7, 20:23] = 1  # 3x3, area 9
+    labels[20:26, 20:26] = 2  # 6x6, area 36
+    labels[10:20, 0:5] = 3  # 10x5 on the border, area 50
+    planes = [("p", labels)]
+    assert max_object_extent(planes, "C").record()["extent"] == 6
+    assert max_object_extent(planes, "C", min_area=1, max_area=None) == max_object_extent(planes, "C")
+    kept = max_object_extent(planes, "C", keep_border_objects=True)
+    assert (kept.extent, kept.label_id, kept.n_objects) == (10, 3, 3)
+    assert max_object_extent(planes, "C", max_area=20).extent == 3
+    with pytest.raises(FitError):
+        max_object_extent(planes, "C", min_area=40)

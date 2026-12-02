@@ -35,6 +35,9 @@ the release commit re-pins them to their `v0.10.0` tags.
   *, fovs=None, binary_mask_policy=None)` over a run folder (masks read with `RunInputs.read_objects`),
   and `CropExtent` with `record()` (MorphoFeature's keys: `extent`, `plane`, `label_id`, `n_objects`,
   `n_planes`, `skipped`). An object set without an interior object is preprocessing's `FIT_NO_OBJECT`.
+  Both take `keep_border_objects=False`, `min_area=None` and `max_area=None` (keyword-only): which
+  objects count, for a caller that cuts the objects a cell run keeps (owner decision B1 Q14 of
+  2 December 2026). The defaults are FP3's fit, unchanged for MorphoFeature and MorphoEmbed.
 - **Added:** patch sets, moved from MorphoFeature (FP4): `PatchSet`, `PatchDescriptor`, `PatchPlane`,
   `PlaneRefusal`, `EmptyRegion`, `PatchSetError`, `cut_patch_set`, `cut_sets`, `object_mask_refusal`,
   `fit_patch_side` (a `cell` set's `side: fitted`), and `cut_run_patch_sets(inputs, sets, *, fovs=None)`,
@@ -47,8 +50,13 @@ the release commit re-pins them to their `v0.10.0` tags.
   OME-Zarr image with T and Z of one plane `.../a/t0/z0`). `cut_run_patch_sets` writes it in
   `PlaneCut.plane` and `fit_max_object_extent` in `CropExtent.plane`; the run planes' `PatchPlane.t` and
   `z` follow the same rule, so a descriptor's `t`, `z0` and `patch_id` are those MorphoFeature cuts on
-  that plane. Before (in this unreleased wave only) `t`/`z` were named only for an axis of several
-  planes. Pinned against a literal copy of MorphoFeature's format (`tests/test_patch_sets.py`).
+  that plane. Pinned against a literal copy of MorphoFeature's format (`tests/test_patch_sets.py`).
+- **Breaking** (for code that used `cut_run_patch_sets` or `fit_max_object_extent` from this wave
+  branch before `610820b`): for an image with a `T` or `Z` axis of length 1 (an OME-Zarr image, for
+  example), a run plane now has `t = 0` / `z = 0` where it had None, so its descriptors' `t` and `z0`
+  are 0, its `patch_id`s gain `t0000/` and `z000/`, and its plane text (`PlaneCut.plane`,
+  `CropExtent.plane`) ends `/t0/z0`. Before, `t`/`z` were named only for an axis of several planes.
+  Images without the axis, and axes of several planes, are unchanged.
 - **Breaking:** the repeat groups have one source, preprocessing's `RunInputs.repeat_groups()` (FP1):
   `cellpatcher.normalization.repeat_groups` is removed. Its refusals keep their codes
   (`missing_repeat_group`, `repeat_group_conflict`) and come as preprocessing's text, unchanged, with an
@@ -77,10 +85,14 @@ the release commit re-pins them to their `v0.10.0` tags.
   refused, never overwritten. Refusals are preprocessing's, unchanged (`RUN_FOLDER_*`, `A_*`,
   `ENTRY_*`). The files are those of `run_patching_condition_repeat_tree` on the same folder, byte for
   byte. `cellpatcher.notebook_entry.entry_card(mode)` is the notebook card "Run on a validated folder".
-- **`cell.patch_size = "auto"` in the entry** (owner decision B1 Q8 of 2 December 2026): the run's crop
-  extent, ADR 0012 FP3 (`fit_max_object_extent` of the cell mode's object set over every FOV of the run
-  folder, objects touching the border left out), fitted before the reuse check; every object gets that
-  one side. The record keeps `cell.patch_size` = `"auto"` and, next to it, `cell.patch_size_fitted`
+- **`cell.patch_size = "auto"` in the entry** (owner decision B1 Q8 of 2 December 2026) means **one
+  run-level fitted side**, unlike the in-memory `CellConfig(patch_size="auto")`, which sizes each patch to
+  its own object (owner decision B1 Q13). The side is the run's crop extent, ADR 0012 FP3
+  (`fit_max_object_extent` of the cell mode's object set over every FOV of the run folder), over the
+  objects the run keeps (B1 Q14): objects touching the border count only with
+  `cell.keep_border_objects = true`, and only objects within `cell.min_area` and `cell.max_area` count
+  (no kept object: `FIT_NO_OBJECT`). It is fitted before the reuse check; every object gets that one
+  side. The record keeps `cell.patch_size` = `"auto"` and, next to it, `cell.patch_size_fitted`
   (`value` the fitted side, `source` `fitted`, in the identity, and `fit` the fit's record with its
   `object_set`): a rerun with `"auto"` reuses, a changed fit is another output (`ENTRY_OUTPUT_EXISTS`
   naming `settings.cell.patch_size_fitted`). `run_config.json` has `cell.patch_size` = the fitted side
@@ -88,8 +100,7 @@ the release commit re-pins them to their `v0.10.0` tags.
   `settings_used.toml` keeps `"auto"`. An integer works as before; any other text is
   `ENTRY_SETTING_INVALID`. `cellpatcher settings -o FILE --mode cell --run-folder RUN` writes
   `patch_size = "auto"` (it wrote a `<CHOOSE: ...>` placeholder). `check` fits it too (it reads the
-  masks): the fitted side is in the identity. Outside the entry, `CellConfig(patch_size="auto")` still
-  sizes each patch to its own object.
+  masks): the fitted side is in the identity.
 
 **Settings contract (Spec ADR 0011) and normalization v0.9.0.**
 

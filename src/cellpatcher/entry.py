@@ -18,7 +18,8 @@ the reuse-or-refuse rule.
   refused as a setting of the entry.
 - **``cell.patch_size = "auto"``** (owner decision B1 Q8 of 2 December 2026) is the run's crop
   extent, Spec ADR 0012 FP3: :func:`~cellpatcher.object_extent.fit_max_object_extent` of the cell
-  mode's object set over every FOV of the run folder, fitted after the resolver's answers and
+  mode's object set over every FOV of the run folder, over the objects the run keeps (its border
+  and area settings), fitted after the resolver's answers and
   before the reuse check, so every object gets that one side. The record keeps the setting
   ``"auto"`` and, next to it, ``cell.patch_size_fitted`` (source ``fitted``, in the identity: a
   changed fit is another output) with the fit's record; ``run_config.json`` cuts at the fitted side
@@ -254,18 +255,28 @@ def fitted_patch_size(inputs: RunInputs, config: object, object_set: str) -> dic
     """Fit an ``"auto"`` patch size: the run's crop extent of ``object_set`` (Spec ADR 0012 FP3).
 
     Every FOV of the run folder, the mask asked in the role ``objects`` with the cell mode's
-    ``binary_mask_policy``; the objects touching the border are left out (FP3, FP9). Returns the
+    ``binary_mask_policy``, over the objects the run keeps (owner decision B1 Q14 of 2 December
+    2026): those touching the border only with ``cell.keep_border_objects = true``, and only those
+    within ``cell.min_area`` and ``cell.max_area``. Returns the
     fit's record with the object set: ``object_set``, ``extent``, ``plane``, ``label_id``,
     ``n_objects``, ``n_planes``.
 
     Raises
     ------
     FitError
-        ``FIT_NO_OBJECT`` when no plane holds an interior object.
+        ``FIT_NO_OBJECT`` when no plane holds an object the run keeps.
     """
     from cellpatcher.object_extent import fit_max_object_extent
 
-    fit = fit_max_object_extent(inputs, [object_set], binary_mask_policy=config.cell.binary_mask_policy)
+    cell = config.cell
+    fit = fit_max_object_extent(
+        inputs,
+        [object_set],
+        binary_mask_policy=cell.binary_mask_policy,
+        keep_border_objects=not cell.exclude_border,
+        min_area=cell.min_area,
+        max_area=cell.max_area,
+    )
     return {"object_set": object_set, **fit[object_set].record()}
 
 
@@ -321,7 +332,7 @@ def run_folder(
     ResolverVersionError
         ``RESOLVER_VERSION_UNSUPPORTED``.
     FitError
-        ``FIT_NO_OBJECT``: ``cell.patch_size = "auto"`` and no plane holds an object off the border.
+        ``FIT_NO_OBJECT``: ``cell.patch_size = "auto"`` and no plane holds an object the run keeps.
     """
     from morphobricks_preprocessing import (
         ENTRY_FILENAME,

@@ -373,3 +373,67 @@ def test_e6_an_auto_patch_size_reuses_and_a_changed_fit_is_another_output(tmp_pa
     with pytest.raises(EntryError) as error:
         run_folder(run.output, settings=settings)
     assert error.value.code == "ENTRY_OUTPUT_EXISTS" and "settings.cell.patch_size_fitted" in str(error.value)
+
+
+def _sized_run(tmp_path):
+    """One 32x32 image and its Cells mask: a 3x3 (area 9) and a 6x6 (36) interior object, and a
+    5x10 object (50) on the left border."""
+    import numpy as np
+
+    from cellpatcher.io import write_array
+    from tests.helpers import TEST_IDS, preprocess
+
+    images, masks = tmp_path / "images", tmp_path / "masks"
+    write_array(images / "img.tif", np.arange(32 * 32, dtype=np.uint16).reshape(32, 32), axes="YX")
+    labels = np.zeros((32, 32), dtype=np.uint16)
+    labels[4:7, 20:23] = 1
+    labels[20:26, 20:26] = 2
+    labels[10:20, 0:5] = 3
+    write_array(masks / "cell masks" / "img.tif", labels, axes="YX")
+    return preprocess(images, masks=masks, ids={**TEST_IDS, "cell masks": "Cells"})
+
+
+@pytest.mark.parametrize(
+    ("changes", "extent", "n_objects"),
+    [
+        ({}, 6, 2),  # FP3's interior objects
+        ({"keep_border_objects": True}, 10, 3),  # the border object is kept: it sets the side
+        ({"max_area": 20}, 3, 1),  # the 6x6 object is left out by the run
+        ({"keep_border_objects": True, "min_area": 40}, 10, 1),
+    ],
+)
+def test_e3_an_auto_patch_size_fits_the_objects_the_run_keeps(tmp_path, changes, extent, n_objects):
+    # Owner decision B1 Q14 (2 December 2026): the border and area settings of the run.
+    output = _sized_run(tmp_path)
+    cell = {"patch_size": "auto", "center_on": "bbox_center", "min_area": 1, **changes}
+    settings = _with({**{k: v for k, v in GRID.items() if k != "grid"}, "cell": cell}, "common", matching=CELLS)
+    result = run_folder(output, tmp_path / "auto", settings=settings)
+    fit = result.record["settings"]["cell.patch_size_fitted"]
+    assert (fit["value"], fit["fit"]["n_objects"]) == (extent, n_objects)
+    fixed = run_folder(output, tmp_path / "fixed", settings=_with(settings, "cell", patch_size=extent))
+    for name in set(_files(fixed.output)) - {"run_config.json", SETTINGS_FILE, "morphobricks_entry.json"}:
+        assert filecmp.cmp(result.output / name, fixed.output / name, shallow=False), name
+
+
+def test_e3_an_auto_patch_size_with_no_object_kept_is_fit_no_object(tmp_path):
+    from morphobricks_preprocessing import FitError
+
+    output = _sized_run(tmp_path)
+    cell = {"patch_size": "auto", "center_on": "bbox_center", "min_area": 40}
+    settings = _with({**{k: v for k, v in GRID.items() if k != "grid"}, "cell": cell}, "common", matching=CELLS)
+    with pytest.raises(FitError) as error:
+        run_folder(output, settings=settings)
+    assert error.value.code == "FIT_NO_OBJECT"
+    assert not list(output.parent.glob("*__cellpatcher"))
+
+
+def test_e6_a_changed_border_or_area_setting_with_auto_is_another_output(tmp_path, certain):
+    output = _sized_run(tmp_path)
+    cell = {"patch_size": "auto", "center_on": "bbox_center", "min_area": 1}
+    settings = _with({**{k: v for k, v in GRID.items() if k != "grid"}, "cell": cell}, "common", matching=CELLS)
+    assert not run_folder(output, settings=settings).reused
+    assert run_folder(output, settings=settings).reused
+    with pytest.raises(EntryError) as error:
+        run_folder(output, settings=_with(settings, "cell", keep_border_objects=True))
+    assert error.value.code == "ENTRY_OUTPUT_EXISTS"
+    assert "settings.cell.patch_size_fitted" in str(error.value) and "keep_border_objects" in str(error.value)
