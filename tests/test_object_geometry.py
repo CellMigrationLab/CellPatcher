@@ -220,3 +220,12 @@ def test_the_border_rule_is_preprocessings_alone():
 
     assert not hasattr(cellpatcher, "border_labels") and "border_labels" not in cellpatcher.__all__
     assert not hasattr(geometry, "border_labels") and not hasattr(geometry, "_checked_mask")
+
+
+def test_border_labels_is_removed_outright_with_no_re_export():
+    # Owner decision of 2 December 2026 (ADR 0012 FP9): preprocessing's is the one border rule.
+    import cellpatcher
+    import cellpatcher.object_geometry
+
+    assert not hasattr(cellpatcher, "border_labels") and "border_labels" not in cellpatcher.__all__
+    assert not hasattr(cellpatcher.object_geometry, "border_labels")

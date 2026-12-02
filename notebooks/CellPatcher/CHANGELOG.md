@@ -54,7 +54,9 @@ the release commit re-pins them to their `v0.10.0` tags.
   (`missing_repeat_group`, `repeat_group_conflict`) and come as preprocessing's text, unchanged, with an
   empty action (the fix is in the message).
 - **Breaking:** the border rule has one implementation, preprocessing's `border_labels` (FP9):
-  `cellpatcher.border_labels` is removed (import it from `morphobricks_preprocessing`). `object_boxes`
+  `cellpatcher.border_labels` (and `cellpatcher.object_geometry.border_labels`) is **removed outright**,
+  with no re-export and no deprecation alias (owner decision of 2 December 2026): import it from
+  `morphobricks_preprocessing`. `object_boxes`
   checks a mask with preprocessing's `checked_labels`, and `object_sides`, the cell scan and the cell
   strategy call `border_labels` instead of testing the edge themselves; the same objects are left out.
 - The group fit stays CellPatcher's route (normalization's `scope_groups` and `fit` per group), and
