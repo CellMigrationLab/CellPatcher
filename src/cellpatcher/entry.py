@@ -38,6 +38,10 @@ the reuse-or-refuse rule.
   to, so a staging folder renamed afterwards would record another path than the output's. A run
   that fails removes the folder it created; a folder without a record is never reused
   (``ENTRY_OUTPUT_INCOMPLETE``).
+- **Failed images** (ADR 0007 exit status 3): the record's ``execution.failed_images`` (the key
+  fiberfeatures and MorphoRelate record) is ``[]``. CellPatcher's route stops at the first image
+  that fails (a failing image aborts ``run_patching_condition_repeat_tree``), so such a run is
+  refused and its output removed, never written with failed images.
 """
 
 from __future__ import annotations
@@ -377,6 +381,7 @@ def run_folder(
         resolver=resolver,
         settings=_settings_part(entry, fit),
         outputs={},
+        execution={"failed_images": []},  # the route stops at a failing image: a written output has none
         locations={"experiment_root": str(inputs.experiment_root), "masks_root": _text(inputs.masks_root)},
     )
     found = reuse_or_refuse(target, record, supported_resolver_versions=SUPPORTED_RESOLVER_VERSIONS)  # step 6
@@ -432,6 +437,7 @@ def _compute(
             resolver=record["resolver"],
             settings=record["settings"],
             outputs=output_files(target),
+            execution=record["execution"],
             locations=record["locations"],
         )
         write_entry_record(target, final)

@@ -14,8 +14,12 @@ folder's checks) each required setting without a default is a ``"<CHOOSE: ...>"`
 listing the allowed values, and the border setting ``cell.keep_border_objects`` is written with its
 Spec default. An existing file is never replaced.
 
-Exit status: ``0`` done, reused or checked; ``1`` refused, with one JSON object on stderr (``code``,
-``message``, ``fix``, ``subjects``) and nothing written.
+Exit status (Spec ADR 0007, as fiberfeatures' and MorphoRelate's): ``0`` done, reused or checked; ``1``
+refused, with one JSON object on stderr (``code``, ``message``, ``fix``, ``subjects``) and nothing written;
+``3`` the output is written and some image failed, named by the record's ``execution.failed_images``. A
+reused output is ``0``, whatever it holds. CellPatcher's route stops at the first image that fails (a failing
+image aborts the run), so that run is a refusal (``1``, its output removed) and a written output's
+``failed_images`` is ``[]``: ``3`` is never reached today.
 """
 
 from __future__ import annotations
@@ -87,6 +91,9 @@ def _write_settings(arguments: argparse.Namespace) -> None:
         handle.write(text)
 
 
+EXIT_DONE, EXIT_REFUSED, EXIT_FAILED_IMAGES = 0, 1, 3
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the command line; return its exit status."""
     from morphobricks_preprocessing.entry_record import entry_error_json
@@ -112,7 +119,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
     except Exception as error:  # every refusal: one JSON object, exit 1
         print(entry_error_json(error), file=sys.stderr)
-        return 1
+        return EXIT_REFUSED
     if arguments.command == "check":
         print(
             f"Check passed: {result.output}"
@@ -120,7 +127,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
     else:
         print(("Reused: " if result.reused else "Done: ") + str(result.output))
-    return 0
+    failed = result.record.get("execution", {}).get("failed_images", ())
+    return EXIT_FAILED_IMAGES if failed and not result.reused and arguments.command == "run" else EXIT_DONE
 
 
 if __name__ == "__main__":

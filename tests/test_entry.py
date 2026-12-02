@@ -437,3 +437,44 @@ def test_e6_a_changed_border_or_area_setting_with_auto_is_another_output(tmp_pat
         run_folder(output, settings=_with(settings, "cell", keep_border_objects=True))
     assert error.value.code == "ENTRY_OUTPUT_EXISTS"
     assert "settings.cell.patch_size_fitted" in str(error.value) and "keep_border_objects" in str(error.value)
+
+
+def test_exit_status_3_is_a_written_output_with_failed_images_and_cellpatcher_stops_at_one(
+    tmp_path, certain, monkeypatch, capsys
+):
+    # ADR 0007: 0 done/reused/checked, 1 refused (nothing written), 3 written with failed images.
+    from morphobricks_preprocessing import EntryResult
+
+    from cellpatcher.strategies import CellSegmentationStrategy
+
+    run = _run(tmp_path)
+    cell = {"patch_size": 9, "center_on": "bbox_center", "min_area": 1}
+    settings = _with({**{k: v for k, v in GRID.items() if k != "grid"}, "cell": cell}, "common", matching=CELLS)
+    path = tmp_path / "cell.json"
+    path.write_text(json.dumps(settings), encoding="utf-8")
+    output = run.output.parent / f"{run.output.name}__cellpatcher"
+    real, calls = CellSegmentationStrategy.generate_regions, []
+
+    def second_image_fails(self, **kwargs):
+        calls.append(1)
+        if len(calls) == 2:
+            raise ValueError("this image cannot be patched")
+        return real(self, **kwargs)
+
+    with monkeypatch.context() as patched:  # the route stops at the failing image: refused, nothing written
+        patched.setattr(CellSegmentationStrategy, "generate_regions", second_image_fails)
+        assert main(["run", str(run.output), "--settings", str(path)]) == 1
+    assert len(calls) == 2 and not output.exists()
+    assert "this image cannot be patched" in capsys.readouterr().err
+    assert main(["run", str(run.output), "--settings", str(path)]) == 0
+    assert json.loads((output / "morphobricks_entry.json").read_text())["execution"] == {"failed_images": []}
+    assert main(["run", str(run.output), "--settings", str(path)]) == 0  # reused
+
+    def failed(reused):
+        record = {"execution": {"failed_images": ["CTRL/rep1/img1.tif"]}}
+        return lambda *_, **__: EntryResult(output, reused, record)
+
+    monkeypatch.setattr(entry_module, "run_folder", failed(False))
+    assert main(["run", str(run.output), "--settings", str(path)]) == 3
+    monkeypatch.setattr(entry_module, "run_folder", failed(True))
+    assert main(["run", str(run.output), "--settings", str(path)]) == 0  # a reused output is 0

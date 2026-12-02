@@ -101,6 +101,11 @@ the release commit re-pins them to their `v0.10.0` tags.
   `ENTRY_SETTING_INVALID`. `cellpatcher settings -o FILE --mode cell --run-folder RUN` writes
   `patch_size = "auto"` (it wrote a `<CHOOSE: ...>` placeholder). `check` fits it too (it reads the
   masks): the fitted side is in the identity.
+- **Exit status 3** (ADR 0007, as fiberfeatures' and MorphoRelate's): `cellpatcher run` exits 3 when the
+  output is written and some image failed, named by the record's `execution.failed_images`; a reused
+  output is 0. The record holds `execution.failed_images` (`[]`, information, not identity).
+  CellPatcher's route stops at the first image that fails, so such a run is refused (exit 1) and its
+  output removed: a written output has no failed image, and 3 is not reached today.
 
 **Settings contract (Spec ADR 0011) and normalization v0.9.0.**
 
