@@ -41,6 +41,14 @@ the release commit re-pins them to their `v0.10.0` tags.
   which cuts named sets on every plane of a run folder (`PlaneCut` per plane). Every descriptor, plane
   refusal and empty region equals MorphoFeature's before the move (ADR 0012 T5;
   `tests/fixtures/adr0012`), and every crop-extent record too (T4).
+- A run's plane text is **MorphoFeature's `PlaneKey` text, exactly** (owner decision B1 Q10 of
+  2 December 2026): the FOV key fields, then `t<t>` when the image has a `T` axis and `z<z>` when it
+  has a `Z` axis, of any length, joined by `/` (`CTRL/rep1/single/img0`, `time/rep1/single/b/t2`, an
+  OME-Zarr image with T and Z of one plane `.../a/t0/z0`). `cut_run_patch_sets` writes it in
+  `PlaneCut.plane` and `fit_max_object_extent` in `CropExtent.plane`; the run planes' `PatchPlane.t` and
+  `z` follow the same rule, so a descriptor's `t`, `z0` and `patch_id` are those MorphoFeature cuts on
+  that plane. Before (in this unreleased wave only) `t`/`z` were named only for an axis of several
+  planes. Pinned against a literal copy of MorphoFeature's format (`tests/test_patch_sets.py`).
 - **Breaking:** the repeat groups have one source, preprocessing's `RunInputs.repeat_groups()` (FP1):
   `cellpatcher.normalization.repeat_groups` is removed. Its refusals keep their codes
   (`missing_repeat_group`, `repeat_group_conflict`) and come as preprocessing's text, unchanged, with an

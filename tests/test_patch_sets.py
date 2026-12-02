@@ -177,3 +177,59 @@ def _objects_request(mask_id):
     from morphobricks_preprocessing import Capabilities, MaskRequest, Request
 
     return Request(masks=(MaskRequest(mask_id, "objects"),), capabilities=Capabilities(rgb_support=True))
+
+
+def _morphofeature_plane_key_text(fov_fields, t, z):
+    """MorphoFeature's ``PlaneKey.__str__``, a literal copy (MorphoFeature ``claude/vigilant-gauss-9m0e6o``,
+    ``6b05526``, ``src/morphofeature/identity.py``), with ``PLANE_FIELDS = ("t", "z")``:
+
+        planes = [f"{axis}{getattr(self, axis)}" for axis in self.axes]
+        return "/".join([*self.fov.as_dict().values(), *planes])
+
+    where ``axes`` are the fields of ``PLANE_FIELDS`` that are not None and ``fov.as_dict()`` the
+    condition, biological repeat, technical repeat and position ID. Its run planes
+    (``run_config._planes``) have ``t`` when the image has a ``T`` role and ``z`` when it has a
+    ``Z`` role, of any length. Copied, not imported: MorphoFeature is not a dependency.
+    """
+    planes = [f"{axis}{value}" for axis, value in (("t", t), ("z", z)) if value is not None]
+    return "/".join([*fov_fields, *planes])
+
+
+def _plane_texts(output):
+    from morphobricks_preprocessing.run_inputs import RunInputs
+
+    from tests.test_mixed_run_layouts import _morphofeature_planes
+
+    inputs = RunInputs.open(output)
+    cuts = list(cut_run_patch_sets(inputs, [PatchSet(name="tiles", mode="grid", side=16)]))
+    expected = [
+        _morphofeature_plane_key_text(fov.key, t, z) for fov in inputs.fovs() for t, z in _morphofeature_planes(fov)
+    ]
+    return [cut.plane for cut in cuts], expected, cuts
+
+
+def test_a_run_plane_is_named_by_morphofeatures_plane_key_text(tmp_path):
+    # Owner decision B1 Q10 (2 December 2026): cut_run_patch_sets writes MorphoFeature's PlaneKey text.
+    from tests.helpers import preprocess, write_tiff
+
+    root = tmp_path / "exp"
+    rng = np.random.default_rng(0)
+    write_tiff(root / "flat" / "rep1" / "a.tif", rng.integers(0, 9, (32, 32)).astype(np.uint16), "YX")
+    write_tiff(root / "time" / "rep1" / "b.tif", rng.integers(0, 9, (3, 32, 32)).astype(np.uint16), "TYX")
+    found, expected, cuts = _plane_texts(preprocess(root, "TYX", missing_as_singleton=True))
+    assert found == expected
+    assert found == ["flat/rep1/single/a", "time/rep1/single/b/t0", "time/rep1/single/b/t1", "time/rep1/single/b/t2"]
+    assert [(cut.t, cut.z) for cut in cuts] == [(0, 0), (0, 0), (1, 0), (2, 0)]
+
+
+@pytest.mark.skipif(__import__("importlib").util.find_spec("zarr") is None, reason="needs the 'zarr' extra")
+def test_an_axis_of_one_plane_is_in_the_plane_text_as_morphofeature_names_it(tmp_path):
+    # An OME-Zarr image records T and Z of length 1: MorphoFeature's plane is (t=0, z=0), "…/t0/z0".
+    from tests.helpers import preprocess, write_ngff
+
+    root = tmp_path / "exp"
+    write_ngff(root / "a.ome.zarr", np.arange(32 * 32, dtype=np.uint16).reshape(1, 1, 1, 32, 32), "tczyx")
+    found, expected, cuts = _plane_texts(preprocess(root, "TCZYX"))
+    assert found == expected
+    assert found == ["single/single/single/a/t0/z0"]
+    assert cuts[0].cut["tiles"][0].patch_id.startswith("single/single/single/a/t0000/z000/")

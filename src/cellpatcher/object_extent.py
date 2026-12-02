@@ -146,11 +146,27 @@ def max_object_extent(
     )
 
 
-def plane_text(key: Sequence[str], t: int, z: int, n_t: int, n_z: int) -> str:
-    """Return a plane's text: the FOV key fields, then ``t<t>`` and ``z<z>`` for an axis of several planes."""
-    axes = [f"t{t}"] if n_t > 1 else []
-    axes += [f"z{z}"] if n_z > 1 else []
+def plane_text(key: Sequence[str], t: int | None, z: int | None) -> str:
+    """Return a plane's text: MorphoFeature's ``PlaneKey`` text (``str(PlaneKey)``), exactly.
+
+    The four FOV key fields, then ``t<t>`` when ``t`` is not None and ``z<z>`` when ``z`` is not
+    None, joined by ``/``: ``CTRL/rep1/tech1/pos1``, ``CTRL/rep1/tech1/pos1/t0/z3`` (owner decision
+    B1 Q10 of 2 December 2026). A run's plane has ``t`` and ``z`` for each axis its image has
+    (:func:`run_plane`), even of one plane.
+    """
+    axes = [f"t{t}"] if t is not None else []
+    axes += [f"z{z}"] if z is not None else []
     return "/".join([*key, *axes])
+
+
+def run_plane(fov: object, t: int, z: int) -> tuple[int | None, int | None]:
+    """Return a run plane's ``(t, z)`` as MorphoFeature's ``PlaneKey`` has them: None for an axis the image lacks.
+
+    ``fov`` is preprocessing's ``Fov`` (its ``roles``): ``t`` when the image has a ``T`` axis,
+    ``z`` when it has a ``Z`` axis, whatever their length.
+    """
+    roles = set(fov.roles)
+    return (t if "T" in roles else None), (z if "Z" in roles else None)
 
 
 def fit_max_object_extent(
@@ -228,8 +244,9 @@ def _chosen(selections: Sequence, fovs: Sequence[FovKey] | None) -> list:
 
 def _run_planes(inputs: RunInputs, selections: Sequence, object_set: str) -> Iterable[tuple[str, ArrayLike]]:
     """Yield ``(plane text, object labels)`` of every plane of every selection, read one at a time."""
+    fov_of = {fov.relative_path: fov for fov in inputs.fovs()}
     for selection in selections:
-        planes = [(plane.t, z) for plane in selection.planes for z in plane.z]
-        n_t, n_z = len({t for t, _ in planes}), len({z for _, z in planes})
-        for t, z in planes:
-            yield plane_text(selection.key, t, z, n_t, n_z), inputs.read_objects(selection, object_set, t=t, z=z)
+        fov = fov_of[selection.relative_path]
+        for t, z in ((plane.t, z) for plane in selection.planes for z in plane.z):
+            text = plane_text(selection.key, *run_plane(fov, t, z))
+            yield text, inputs.read_objects(selection, object_set, t=t, z=z)

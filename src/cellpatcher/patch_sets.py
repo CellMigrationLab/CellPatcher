@@ -47,7 +47,7 @@ import numpy as np
 
 from cellpatcher.config import CellConfig, CellPatcherConfig, CommonConfig, GridConfig, RandomConfig, WholeFOVConfig
 from cellpatcher.errors import LabelRangeError, SamplingExhaustedError
-from cellpatcher.object_extent import max_object_extent, plane_text
+from cellpatcher.object_extent import max_object_extent, plane_text, run_plane
 from cellpatcher.strategies.cell import CellSegmentationStrategy
 
 if TYPE_CHECKING:
@@ -487,7 +487,8 @@ class PlaneCut:
     Attributes
     ----------
     plane
-        The plane's text (FOV key fields, then ``t<t>``/``z<z>`` for an axis of several planes).
+        The plane's text, MorphoFeature's ``PlaneKey`` text exactly: the FOV key fields, then
+        ``t<t>`` and ``z<z>`` for each axis the image has (:func:`~cellpatcher.object_extent.plane_text`).
     key, t, z
         Its FOV key and plane coordinates.
     cut
@@ -571,20 +572,19 @@ def _run_planes(inputs: RunInputs, selections: Sequence, sets: Sequence[PatchSet
     fov_of = {fov.relative_path: fov for fov in inputs.fovs()}
     for selection in selections:
         fov = fov_of[selection.relative_path]
-        planes = [(plane.t, z) for plane in selection.planes for z in plane.z]
-        n_t, n_z = len({t for t, _ in planes}), len({z for _, z in planes})
-        for t, z in planes:
+        for t, z in ((plane.t, z) for plane in selection.planes for z in plane.z):
             masks = {}
             for mask in selection.masks:
                 if mask.role == "objects":
                     masks[mask.mask_id] = inputs.read_objects(selection, mask.mask_id, t=t, z=z)
                 else:
                     masks[mask.mask_id] = inputs.read_mask(fov, mask.source_type, z=z, t=t)
+            plane_t, plane_z = run_plane(fov, t, z)  # MorphoFeature's PlaneKey (owner decision B1 Q10)
             yield PatchPlane(
                 *selection.key,
-                t=t if fov.t_count > 1 else None,
-                z=z if fov.z_count > 1 else None,
+                t=plane_t,
+                z=plane_z,
                 shape=inputs.plane_shape(fov),  # from the image's header: no pixel read
                 masks=masks,
-                text=plane_text(selection.key, t, z, n_t, n_z),
+                text=plane_text(selection.key, plane_t, plane_z),
             )
