@@ -4,16 +4,15 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
-## [0.10.0] - Unreleased - The v0.10.0 wave: settings (Spec ADR 0011), plane histograms schema 6 (ADR 0008), run-level fits and patch sets (ADR 0012), the run-folder entry (ADR 0007)
+## [0.10.0] - 2026-12-03 - The v0.10.0 wave: settings (Spec ADR 0011), plane histograms schema 6 (ADR 0008), run-level fits and patch sets (ADR 0012), the run-folder entry (ADR 0007)
 
-Not released: the wave's PRs are built together and tagged after the combined gate. Until then
-CellPatcher pins preprocessing and normalization at the commits of their wave branches
-(CellMigrationLab/morphobricks-preprocessing#612, CellMigrationLab/morphobricks-normalization#125);
-the release commit re-pins them to their `v0.10.0` tags.
+Pins preprocessing `v0.10.0` and normalization `v0.10.0` (core and `zarr` extra); while the wave was
+built, the commits of their wave branches (CellMigrationLab/morphobricks-preprocessing#612,
+CellMigrationLab/morphobricks-normalization#125).
 
 ### Plane histograms schema 6 (Spec ADR 0008)
 - Dependencies: `morphobricks-normalization` and `morphobricks-preprocessing` (core and `zarr` extra) are
-  pinned at the commits of their v0.10.0 wave branches, and `pyarrow>=18` is declared (PQ8, no upper
+  pinned at their `v0.10.0` tags, and `pyarrow>=18` is declared (PQ8, no upper
   bound). The run's histogram table is `plane_histograms.parquet` (schema 6), read through `RunInputs`; a
   run written with schema 5 is refused by preprocessing (`RUN_FOLDER_VERSION`, with the fix: run
   preprocessing again; nothing is converted).

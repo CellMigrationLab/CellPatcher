@@ -31,10 +31,8 @@ setup(
         # it pins normalization v0.8.0, as v0.9.0 does.
         # v0.10.0 (the wave of Spec ADRs 0007, 0008, 0011 and 0012): run manifest version 6 with the
         # plane-histogram table in Parquet, the shared repeat groups, fit_scaling and border_labels.
-        # Pinned to the commit of its wave branch while the wave is built (re-pinned to the tag v0.10.0
-        # at release).
         "morphobricks-preprocessing @ git+https://github.com/CellMigrationLab/"
-        "morphobricks-preprocessing@c9f889179d14fb291fdbcd4166e3e2a43f8ac9b0",
+        "morphobricks-preprocessing@v0.10.0",
         # CellPatcher imports the normalization brick directly (plane histograms,
         # the plane table, pooling, normalization parameters, SINGLE, the scope words), so it
         # declares it (owner decision D-h; tests/test_dependency_pins.py). v0.7.0 added
@@ -44,10 +42,10 @@ setup(
         # biological_repeat | fov | plane | patch, default biological_repeat, and reads image as
         # fov. It is ahead of the tag preprocessing v0.9.1 pins (v0.8.0) until preprocessing
         # re-pins in the same ADR 0011 wave. v0.10.0 (Spec ADR 0008): plane histograms schema 6,
-        # plane_histograms.parquet and its content_sha256; pinned to the commit of its wave branch, the
-        # one preprocessing pins (re-pinned to the tag v0.10.0 at release).
+        # plane_histograms.parquet and its content_sha256; the tag preprocessing
+        # v0.10.0 pins.
         "morphobricks-normalization @ git+https://github.com/CellMigrationLab/"
-        "morphobricks-normalization.git@62eb84e15cbab827aacd023df1873bbd095f7c7d",
+        "morphobricks-normalization.git@v0.10.0",
         # plane_histograms.parquet (Spec ADR 0008 PQ8): the floor normalization requires, stated
         # explicitly as every brick that reads the plane histograms does; no upper bound.
         "pyarrow>=18",
@@ -87,7 +85,7 @@ setup(
         # is a core dependency.
         "zarr": [
             "morphobricks-preprocessing[zarr] @ git+https://github.com/CellMigrationLab/"
-            "morphobricks-preprocessing@c9f889179d14fb291fdbcd4166e3e2a43f8ac9b0",
+            "morphobricks-preprocessing@v0.10.0",
         ],
     },
 )
