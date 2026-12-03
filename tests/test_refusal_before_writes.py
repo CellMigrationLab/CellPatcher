@@ -2,7 +2,7 @@
 
 At a CSV normalization scope the normalization brick refuses a group whose planes do not all have every
 channel (Spec fixture ``v17``: ``PHASE`` in 4 of 8 planes of the repeat group ``R002``, ``A_SCOPE_INCOMPLETE``).
-``plane_histograms.csv`` decides it before CellPatcher reads any image, so folder and tree runs refuse it when
+``plane_histograms.parquet`` decides it before CellPatcher reads any image, so folder and tree runs refuse it when
 the run is opened: no ``RunInputs.read_plane`` call and nothing written. Nothing is fitted then: a group with no
 finite pixels or zero spread is still refused by the patching, only when a kept patch uses it.
 """

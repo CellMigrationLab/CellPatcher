@@ -1,6 +1,6 @@
 """Loading the preprocessing outputs and the checks of docs/normalization_contract.md §5.
 
-The fixtures are simulated experiments whose ``plane_histograms.csv`` and
+The fixtures are simulated experiments whose ``plane_histograms.parquet`` and
 ``run_manifest.json`` are written by the real ``morphobricks_preprocessing``
 package (a core dependency), and read back through its ``RunInputs`` (CP-1).
 """
@@ -130,7 +130,6 @@ def test_the_package_exports_the_statistics_functions():
 def test_load_reads_rows_and_finds_the_manifest_next_to_the_table(stack_experiment):
     import morphobricks_normalization as mbn
     import morphobricks_preprocessing as mbp
-    from morphobricks_preprocessing.manifest import file_sha256
 
     _, output = stack_experiment
     statistics = load_plane_statistics(output / mbn.OUTPUT_FILENAME)
@@ -139,7 +138,8 @@ def test_load_reads_rows_and_finds_the_manifest_next_to_the_table(stack_experime
     assert statistics.source_relative_paths == frozenset(STACK_IMAGES)
     assert statistics.manifest_path == output / mbp.MANIFEST_FILENAME
     assert statistics.manifest is not None
-    assert statistics.csv_sha256 == file_sha256(output / mbn.OUTPUT_FILENAME)
+    assert statistics.content_sha256 == mbn.content_sha256(output / mbn.OUTPUT_FILENAME)  # ADR 0008 PQ6
+    assert statistics.content_sha256 == statistics.manifest.histogram_table_content_sha256
     assert len(statistics.records_for_image("control/img1.tif")) == T_PLANES
 
 

@@ -4,6 +4,7 @@ import math
 from dataclasses import dataclass
 
 import numpy as np
+from morphobricks_preprocessing import border_labels
 
 from cellpatcher.axes import (
     normalize_axes,
@@ -165,20 +166,20 @@ def scan_cell_objects(*, image_shape, labels, image_id=None, config=None, image_
         raise ValueError(f"labels shape {labeled.shape} must match image YX shape {(image_h, image_w)}.")
 
     # Every object's box in one pass (cellpatcher.object_boxes, shared with the
-    # other bricks through object_sides/border_labels), instead of one pass over
-    # the mask per object.
+    # other bricks through object_sides), instead of one pass over the mask per
+    # object; the objects on the border are preprocessing's border_labels, the one
+    # border rule (Spec ADR 0012 FP9).
     boxes = object_boxes(labeled)
+    border_objects = border_labels(labeled)
     records: list[CellObjectRecord] = []
 
     # One record per labeled object, regardless of whether it would pass
     # the size/border filters -- scan_cell_patch_size needs the excluded
     # objects too, to report why they were skipped.
-    for label, area, height, width, side, border in zip(
-        boxes.labels, boxes.area, boxes.height, boxes.width, boxes.side, boxes.touches_border
-    ):
+    for label, area, height, width, side in zip(boxes.labels, boxes.area, boxes.height, boxes.width, boxes.side):
         label_id, area_px = int(label), int(area)
         bbox_height, bbox_width, square_size = int(height), int(width), int(side)
-        touches_border = bool(border)
+        touches_border = label_id in border_objects
 
         # Border exclusion takes priority over the area check when deciding
         # why an object is excluded, matching CellSegmentationStrategy's

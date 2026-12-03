@@ -5,7 +5,7 @@ Also refuses, at a CSV scope, a multichannel image without its channel IDs (:fun
 Issue #107: at a CSV scope (``biological_repeat``, ``fov`` or ``plane``) the normalization brick's ``fit`` refuses a
 group whose planes do not all have every channel some plane of it has (Spec ``A_SCOPE_INCOMPLETE``): a channel
 is never fitted over part of a group nor filled in. Whether a group is complete is decided by the rows of
-``plane_histograms.csv``, which exist before CellPatcher reads any image, so a folder or tree run checks every
+``plane_histograms.parquet``, which exist before CellPatcher reads any image, so a folder or tree run checks every
 group of the planes it patches when the run is opened (:func:`cellpatcher.file_runs.open_file_run`), before any
 read or write, as the run's other consumers (the resolver, MorphoFeature, MorphoRelate, fiberfeatures) do.
 
@@ -32,7 +32,7 @@ def refuse_incomplete_scopes(
     Parameters
     ----------
     records
-        Every row of the run's ``plane_histograms.csv``.
+        Every row of the run's ``plane_histograms.parquet``.
     settings
         The brick's settings of the run (its scope and ``per_time_point`` choose the groups).
     repeat_groups
@@ -80,7 +80,7 @@ def refuse_incomplete_scopes(
 def refuse_unnamed_channels(meta: Mapping, channel_records: list) -> None:
     """Refuse, at a CSV scope, an image of more than one channel without its canonical channel IDs (CP2).
 
-    Each channel plane of an image finds its ``plane_histograms.csv`` row by the image's path and C index; the
+    Each channel plane of an image finds its ``plane_histograms.parquet`` row by the image's path and C index; the
     row's channel ID is then compared with the image's own (``image_metadata["channel_ids"]``, a file run's
     ``Fov.channel_ids``). Without them nothing can be compared, and two channels whose minimum, maximum and pixel
     count agree (all the plane checks compare) given in another order would take each other's parameters: a
@@ -133,7 +133,7 @@ def refuse_unnamed_channels(meta: Mapping, channel_records: list) -> None:
         error(
             "channel_ids_required",
             f"{where} {given}: at a CSV "
-            "normalization scope each channel is matched to its plane_histograms.csv row by its canonical channel "
+            "normalization scope each channel is matched to its plane_histograms.parquet row by its canonical channel "
             "ID, never by its position (C index) alone.",
             [where],
             "Give the image's channel IDs in its C order, as the run's description names them: "

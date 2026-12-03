@@ -5,7 +5,7 @@ v0.4 §6) and runs the checks of ``docs/normalization_contract.md`` §5, which
 block a run before any patch is normalized:
 
 - :func:`cellpatcher.run_open.load_plane_statistics` opens the
-  run that wrote ``plane_histograms.csv`` with ``RunInputs.open``, which
+  run that wrote ``plane_histograms.parquet`` with ``RunInputs.open``, which
   refuses a run before v0.4.0, a table or design whose SHA-256 is not the
   manifest's, and an image or mask changed since the run;
 - :func:`check_images` reports every image without rows in one message and
@@ -84,7 +84,7 @@ def _preprocessing() -> ModuleType:
 def require_normalization() -> ModuleType:
     """Return the ``morphobricks_normalization`` package.
 
-    Plane histograms, the ``plane_histograms.csv`` reader, plane identifiers,
+    Plane histograms, the ``plane_histograms.parquet`` reader, plane identifiers,
     pooling and normalization parameters moved there from the preprocessing
     brick. CellPatcher declares it at the tag the preprocessing brick pins.
     """
@@ -196,7 +196,7 @@ class SourcePlane:
 
 @dataclass(frozen=True)
 class ChannelRecord:
-    """One channel of one row of ``plane_histograms.csv``.
+    """One channel of one row of ``plane_histograms.parquet``.
 
     A row (schema version 5) is an XYC plane holding one histogram per
     channel, named by canonical channel ID: the row's ``channels`` lists the IDs in
@@ -265,11 +265,13 @@ class PlaneStatistics:
     Attributes
     ----------
     plane_histograms
-        Path of ``plane_histograms.csv``.
+        Path of ``plane_histograms.parquet``.
     records
         Its rows, as ``morphobricks_preprocessing.PlaneRecord`` objects.
-    csv_sha256
-        SHA-256 of the table, as the run's manifest records it.
+    content_sha256
+        The table's content digest (``histogram_table_content_sha256`` of the run's manifest,
+        normalization's ``content_sha256``): its identity, recorded as provenance (Spec ADR 0008
+        PQ6). The file's own SHA-256 is an integrity check ``RunInputs.open`` makes.
     manifest
         The run's ``run_manifest.json``, or None (only for statistics built
         without a run, to link rows).
@@ -282,7 +284,7 @@ class PlaneStatistics:
 
     plane_histograms: Path
     records: tuple[PlaneRecord, ...]
-    csv_sha256: str
+    content_sha256: str
     manifest: RunManifest | None = None
     manifest_path: Path | None = None
     inputs: RunInputs | None = None

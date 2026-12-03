@@ -241,7 +241,7 @@ class CellPatcherNotebook:
             style.card("Preprocessing run", [
                 path_row(self.run_folder, self.run_message),
                 style.help_text("The output folder the preprocessing notebook wrote (it holds "
-                                "<b>run_manifest.json</b> and <b>plane_histograms.csv</b>)."),
+                                "<b>run_manifest.json</b> and <b>plane_histograms.parquet</b>)."),
                 self.moved,
                 path_row(self.experiment_folder, self.run_message),
                 path_row(self.masks_folder, self.run_message),
@@ -288,7 +288,7 @@ class CellPatcherNotebook:
                                       style.help_text("Split channels: one patch per selected channel; none "
                                                       "selected keeps all channels in each patch.")]),
             style.card("Normalization", [*form.normalization.controls(), style.help_text(
-                "The biological-repeat, fov and plane scopes use the preprocessing run's plane_histograms.csv; the "
+                "The biological-repeat, fov and plane scopes use the preprocessing run's plane_histograms.parquet; the "
                 "repeat groups and the image type are the ones its experiment description states. "
                 "<b>Show parameters per group</b> lists the offset and scale every group gets."),
                 self.parameters_button, self.parameters_message]),
@@ -320,7 +320,7 @@ class CellPatcherNotebook:
 
     def show_group_parameters(self) -> GroupParameters | None:
         """Show the normalization parameters of every group of the run's table, before any patch."""
-        self.parameters_message.value = style.working("Reading the preprocessing run's plane_histograms.csv…")
+        self.parameters_message.value = style.working("Reading the preprocessing run's plane_histograms.parquet…")
         table = guarded(self.parameters_message, lambda: group_parameters_of_run(self.config_for_scan(),
                                                                                self._summary()))
         if table is not None:

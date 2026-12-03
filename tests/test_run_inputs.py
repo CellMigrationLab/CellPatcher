@@ -165,7 +165,7 @@ def test_a_default_run_hashes_content_so_an_edit_that_keeps_size_and_time_is_ref
     output = tmp_path / "preprocessing"
     assert run_described(root, mbp.AxisMapping("TYX", "TYX"), output_folder=output).written
     manifest = load_plane_statistics(output / mbn.OUTPUT_FILENAME).manifest
-    assert (manifest.manifest_version, manifest.settings.verify_content) == ("5", True)
+    assert (manifest.manifest_version, manifest.settings.verify_content) == ("6", True)
 
     image_path = root / "control" / "img1.tif"
     stat = image_path.stat()
@@ -186,11 +186,11 @@ def test_a_clean_run_normalizes_a_tree_run_through_run_inputs(tmp_path):
     run = make_clean_run(tmp_path / "clean")
     config = CellPatcherConfig(mode="grid", grid=GridConfig(tile_size=8))
     config.normalization = NormalizationConfig(
-        enabled=True, plane_histograms=str(run.output / "plane_histograms.csv"), scope="biological_repeat",
+        enabled=True, plane_histograms=str(run.output / "plane_histograms.parquet"), scope="biological_repeat",
     )
     statistics = load_plane_statistics(config.normalization.plane_histograms)
     # A described run writes manifest version 5 (preprocessing v0.5.2).
-    assert statistics.manifest.manifest_version == "5"
+    assert statistics.manifest.manifest_version == "6"
     config.common.preprocessing_run = str(run.output)  # a file run reads through the run (CP-2a)
     results = run_patching_condition_repeat_tree(run.experiment, config=config)
     patches = [patch for leaf in results for patch in leaf.result.patches]
@@ -222,7 +222,8 @@ def test_a_strict_run_patches_as_a_fingerprint_run(stack_experiment, tmp_path):
         config.common.extract_arrays, config.common.t_policy = True, "all"
         config.common.preprocessing_run, config.common.output_dir = str(output), str(tmp_path / f"{name}_patches")
         config.export.enabled = True
-        config.normalization = NormalizationConfig(enabled=True, plane_histograms=str(output / "plane_histograms.csv"))
+        table = str(output / "plane_histograms.parquet")
+        config.normalization = NormalizationConfig(enabled=True, plane_histograms=table)
         results = run_patching_condition_repeat_tree(root, config=config, combine_metadata=True)
         delivered[name] = {
             (patch.source_relative_path, patch.patch_id): array
@@ -231,7 +232,7 @@ def test_a_strict_run_patches_as_a_fingerprint_run(stack_experiment, tmp_path):
         }
         saved = json.loads((tmp_path / f"{name}_patches" / "run_config.json").read_text(encoding="utf-8"))
         recorded[name] = saved["normalization_inputs"]["manifest_version"]
-    assert recorded == {"default": "5", "strict": "5"}
+    assert recorded == {"default": "6", "strict": "6"}
     assert delivered["strict"].keys() == delivered["default"].keys() and delivered["default"]
     for key, array in delivered["default"].items():
         np.testing.assert_array_equal(delivered["strict"][key], array)

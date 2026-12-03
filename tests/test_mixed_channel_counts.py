@@ -111,7 +111,7 @@ def _fitted(output, scope, path, channel):
     """Return the parameters of *channel* fitted over only the planes of *path*'s group that have it."""
     import morphobricks_normalization as mbn
 
-    from cellpatcher.normalization import repeat_groups
+    from cellpatcher.normalization import run_repeat_groups as repeat_groups
 
     statistics = _opened(output)[1]
     settings = mbn.NormalizationSettings(method="minmax", scope=scope, partial_channels="planes_with_channel")

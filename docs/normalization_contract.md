@@ -48,9 +48,9 @@ brick's
 
 | Rule | Detail |
 |---|---|
-| Dependencies | `morphobricks-preprocessing` (`v0.9.1` since CellPatcher v0.9.1, a patch release with no format change and the same normalization pin; `v0.9.0` in v0.9.0; `v0.8.0` in v0.8.1, lazy windows and `imagecodecs` required, no format change; `v0.7.0` in v0.8.0, `RunStoppedError`; `v0.6.1` in v0.7.1; `v0.6.0` in v0.7.0, Spec ADR 0005 steps 2 and 2b; `v0.5.6` in v0.6.2; `v0.5.5` in v0.6.1; `v0.5.3` in v0.6.0; `v0.5.2` in v0.5.0; `v0.5.1` in v0.4.0; `v0.5.0` in v0.3.0; `v0.4.0` in v0.2.0, `v0.4.0rc5` in v0.2.0rc3, `v0.4.0rc4` in v0.2.0rc2, `v0.4.0rc2` in v0.2.0rc1) and `morphobricks-normalization` (`v0.9.0` since CellPatcher v0.10.0: the shared scope words and the settings module, Spec ADR 0011, ahead of the `v0.8.0` preprocessing `v0.9.1` pins until preprocessing re-pins in the same wave; `v0.8.0` since CellPatcher v0.9.0, additive: `time_series` and an underflow fix, the tag the next preprocessing release pins; `v0.7.1` in CellPatcher v0.8.0 and v0.8.1, the tag preprocessing v0.7.0 and v0.8.0 pin; `v0.7.0` in CellPatcher v0.7.0 and v0.7.1, the tag preprocessing v0.6.0 and v0.6.1 pin; `v0.6.1` in CellPatcher v0.6.1 and v0.6.2, the tag preprocessing v0.5.5 and v0.5.6 pin; `v0.6.0` in CellPatcher v0.6.0, the tag preprocessing v0.5.3 pins; `v0.5.0` in CellPatcher v0.5.0, the tag preprocessing v0.5.2 pins; `v0.4.0` in CellPatcher v0.4.0, the tag preprocessing v0.5.1 pins; `v0.3.4` in v0.2.0 and v0.3.0: the tag preprocessing `v0.5.0` pins; `v0.3.3` in v0.2.0rc3, `v0.3.2` before) are core dependencies, pinned to tags in `setup.py`; normalization at the tag the preprocessing tag pins (owner decision D-h, checked by `tests/test_dependency_pins.py`). The `zarr` extra (`pip install "cellpatcher[zarr]"`, formerly `preprocessing`) installs `morphobricks-preprocessing[zarr]` at the same tag, for OME-Zarr images. Histograms, the plane table, plane IDs, pooling and normalization parameters, which moved to the normalization brick, are imported from `morphobricks_normalization`. |
+| Dependencies | `morphobricks-preprocessing` (`v0.10.0` since CellPatcher v0.10.0, run manifest version 6 and schema 6 plane histograms; `v0.9.1` in v0.9.1, a patch release with no format change and the same normalization pin; `v0.9.0` in v0.9.0; `v0.8.0` in v0.8.1, lazy windows and `imagecodecs` required, no format change; `v0.7.0` in v0.8.0, `RunStoppedError`; `v0.6.1` in v0.7.1; `v0.6.0` in v0.7.0, Spec ADR 0005 steps 2 and 2b; `v0.5.6` in v0.6.2; `v0.5.5` in v0.6.1; `v0.5.3` in v0.6.0; `v0.5.2` in v0.5.0; `v0.5.1` in v0.4.0; `v0.5.0` in v0.3.0; `v0.4.0` in v0.2.0, `v0.4.0rc5` in v0.2.0rc3, `v0.4.0rc4` in v0.2.0rc2, `v0.4.0rc2` in v0.2.0rc1) and `morphobricks-normalization` (`v0.10.0` since CellPatcher v0.10.0, the tag preprocessing v0.10.0 pins: schema 6 plane histograms, Spec ADR 0008, and the shared scope words and settings module of ADR 0011; `v0.8.0` since CellPatcher v0.9.0, additive: `time_series` and an underflow fix, the tag the next preprocessing release pins; `v0.7.1` in CellPatcher v0.8.0 and v0.8.1, the tag preprocessing v0.7.0 and v0.8.0 pin; `v0.7.0` in CellPatcher v0.7.0 and v0.7.1, the tag preprocessing v0.6.0 and v0.6.1 pin; `v0.6.1` in CellPatcher v0.6.1 and v0.6.2, the tag preprocessing v0.5.5 and v0.5.6 pin; `v0.6.0` in CellPatcher v0.6.0, the tag preprocessing v0.5.3 pins; `v0.5.0` in CellPatcher v0.5.0, the tag preprocessing v0.5.2 pins; `v0.4.0` in CellPatcher v0.4.0, the tag preprocessing v0.5.1 pins; `v0.3.4` in v0.2.0 and v0.3.0: the tag preprocessing `v0.5.0` pins; `v0.3.3` in v0.2.0rc3, `v0.3.2` before) are core dependencies, pinned to tags in `setup.py`; normalization at the tag the preprocessing tag pins (owner decision D-h, checked by `tests/test_dependency_pins.py`). The `zarr` extra (`pip install "cellpatcher[zarr]"`, formerly `preprocessing`) installs `morphobricks-preprocessing[zarr]` at the same tag, for OME-Zarr images. Histograms, the plane table, plane IDs, pooling and normalization parameters, which moved to the normalization brick, are imported from `morphobricks_normalization`. |
 | Version | Installed from GitHub at a pinned commit or tag, recorded in `setup.py` and raised deliberately. |
-| Formats | Since v0.2.0 (CP-1) the preprocessing run is read through the brick's `RunInputs` (its design v0.4 §6), which needs `run_manifest.json` manifest version `2` (preprocessing v0.4), or `3` for a run with the brick's `--verify-content` (preprocessing v0.4.0rc5, CellPatcher v0.2.0rc3), or `4` for a described run (preprocessing v0.5.0, CellPatcher v0.3.0, which refuses a run without a published description: `A_DESCRIPTION_REQUIRED`); since preprocessing v0.5.1 only `4` is read, and since preprocessing v0.5.2 (the W3 pins) only `5`, whose file entries record their `channel_ids` (an older manifest is refused, `RUN_FOLDER_VERSION` since Spec ADR 0007, never converted) and `RunInputs.open` itself refuses a run without a description, and the `plane_histograms.csv` version that brick reads; CellPatcher pins no version of its own. Any run `RunInputs` refuses is an error. |
+| Formats | Since v0.2.0 (CP-1) the preprocessing run is read through the brick's `RunInputs` (its design v0.4 §6), which needs `run_manifest.json` manifest version `2` (preprocessing v0.4), or `3` for a run with the brick's `--verify-content` (preprocessing v0.4.0rc5, CellPatcher v0.2.0rc3), or `4` for a described run (preprocessing v0.5.0, CellPatcher v0.3.0, which refuses a run without a published description: `A_DESCRIPTION_REQUIRED`); since preprocessing v0.5.1 only `4` is read, and since preprocessing v0.5.2 (the W3 pins) only `5`, whose file entries record their `channel_ids` (an older manifest is refused, `RUN_FOLDER_VERSION` since Spec ADR 0007, never converted) and `RunInputs.open` itself refuses a run without a description, and the `plane_histograms.parquet` version that brick reads; CellPatcher pins no version of its own. Any run `RunInputs` refuses is an error. |
 | Needed for | Normalization (every scope), OME-Zarr images and labels, and plane-by-plane image reading. |
 | Without it | Patching works exactly as today; enabling normalization or giving OME-Zarr input stops the run with an install instruction. |
 | Imported | `read_plane_histograms`, `read_manifest`, `make_plane_id`, `group_records`, `compute_plane_histogram`, `PooledHistogram`, `min_max`, `percentile_range`, `z_score`, `robust_z_score`, `NormalizationParameters`, the OME-Zarr reader (`zarr_input`) and the plane readers (`planes`). |
@@ -82,7 +82,7 @@ Repeating a normalized grayscale patch to RGB stays available in the torch adapt
 (`PatchTensorConfig.channel_policy="repeat_to_rgb"`, only when named since v0.2.0, recorded per
 item as `channel_repeat`), which run after normalization.
 
-**Plane identity.** A row of `plane_histograms.csv` (schema version 4) is an XYC plane: every
+**Plane identity.** A row of `plane_histograms.parquet` (schema version 6, Spec ADR 0008) is an XYC plane: every
 channel of an image at one Z and T, each channel's histogram in its own columns. It is
 identified by `make_plane_id(source_relative_path, z=..., t=...)`, with CellPatcher's `z0` as
 `z`. Both bricks always write both coordinates: an axis the image does not have, or has with
@@ -124,7 +124,7 @@ Rules for `"ngff_labels"`:
 
 | Input | Required | Detail |
 |---|---|---|
-| `plane_histograms.csv` | For the `biological_repeat`, `fov` and `plane` scopes | Path given in `normalization.plane_histograms`. Not needed for the `patch` scope. |
+| `plane_histograms.parquet` | For the `biological_repeat`, `fov` and `plane` scopes | Path given in `normalization.plane_histograms`. Not needed for the `patch` scope. |
 | `run_manifest.json` | With the CSV (since v0.2.0) | The one next to the CSV, in the run's output folder. `normalization.manifest` may only name that file (`not_the_run_output`). |
 | The run's published description | Always (every run is described; Spec ADR 0002 AR10) | A run whose manifest records no description is refused when it is opened (`A_DESCRIPTION_REQUIRED`). For the `biological_repeat` scope each image's repeat group is its `Fov.repeat_group`, read through `RunInputs` (owner decision of 2026-11-10, Spec ADR 0002 AR11 (3)); an image without one is `missing_repeat_group`, a condition and biological-repeat folder whose images name two repeat groups is `repeat_group_conflict`, and an in-memory image whose condition and biological repeat no FOV of the run has is `image_not_in_description`. Checked before any image is read. The derived `experiment_design.csv` is an output of preprocessing and never read back; `normalization.experiment_design` was removed. |
 
@@ -281,7 +281,7 @@ empty and there are no channel pairs.
 | `normalization_exact` | `true`/`false` | `true` when every channel's parameters are exact (§6) |
 | `normalization_parameters_version` | `2` | The parameter columns' version (normalization v0.5.0); a row without it is refused on load |
 | `normalization_channels` | text | The patch's channel IDs in its own C order, `;`-separated; each channel is normalized with its ID's pair. The same IDs are in the `channel_ids` column of every patch, with or without normalization (issue #125, configuration reference) |
-| `Normalization_Offset_<ID>` | number | Offset of channel ID `<ID>` (a file run: the description's ID of each C index, `Fov.channel_ids`, which must equal the `plane_histograms.csv` row's, else `channel_id_mismatch`; in memory, `image_metadata["channel_ids"]`, compared with the rows the same way. At a CSV scope an image of more than one channel without them is refused before any fit, `channel_ids_required` (v0.7.1; never matched by position), as is one plane of a multichannel image that its `image_metadata["c"]` does not name, without them or given the IDs of all its image's channels; at the patch scope, without IDs: `C<i>` by position, `R`/`G`/`B` for RGB) |
+| `Normalization_Offset_<ID>` | number | Offset of channel ID `<ID>` (a file run: the description's ID of each C index, `Fov.channel_ids`, which must equal the `plane_histograms.parquet` row's, else `channel_id_mismatch`; in memory, `image_metadata["channel_ids"]`, compared with the rows the same way. At a CSV scope an image of more than one channel without them is refused before any fit, `channel_ids_required` (v0.7.1; never matched by position), as is one plane of a multichannel image that its `image_metadata["c"]` does not name, without them or given the IDs of all its image's channels; at the patch scope, without IDs: `C<i>` by position, `R`/`G`/`B` for RGB) |
 | `Normalization_Scale_<ID>` | number | Scale of channel ID `<ID>` |
 
 The pairs are written by the normalization brick's `Parameters.to_columns()`, with full
@@ -302,17 +302,19 @@ reader. In memory, `PatchRegion.normalization_parameters` holds the brick's `Par
 
 - The serialized config gains a `normalization` section (§13). Loading a `run_config.json`
   without it means normalization off.
-- A top-level `normalization_inputs` object records: `plane_histograms_sha256`,
-  `schema_version`, `manifest_used` and `manifest_version` (always `true` and the run's
+- A top-level `normalization_inputs` object records: `plane_histograms_content_sha256` (since
+  v0.10.0, the table's content digest, its identity: Spec ADR 0008 PQ6; before, `plane_histograms_sha256`,
+  the file's SHA-256 as the manifest's `csv_sha256` recorded it), `schema_version` (`"6"` since v0.10.0), `manifest_used` and `manifest_version` (always `true` and the run's
   manifest version since v0.2.0: `"4"`, a described run of preprocessing v0.5.0; `false`/`null`
   before, without a manifest) and
   `preprocessing_version`. Paths are not recorded, as they are machine-specific.
 - With the `biological_repeat` scope, `normalization_inputs` also records
   `description_sha256`, the SHA-256 of the published description its repeat groups come from
   (before CP-1's trim: `experiment_design_file` and `experiment_design_sha256`).
-- A top-level `normalization_settings` object holds the normalization brick's
-  `NormalizationSettings.to_dict()` (scope, method, its options and, for
-  `biological_repeat`, the pooling weight).
+- A top-level `normalization_settings` object holds the normalization brick's settings,
+  every key: `NormalizationSettings.to_settings()["common"]` since v0.10.0 (normalization v0.10.0
+  removed `to_dict`), the settings preprocessing's `ScalingFit.record()` holds too. Before v0.10.0 it
+  was `to_dict()`: only the keys that apply, and `library_version`; such records stay readable.
 
 ## 12. Delivery
 
@@ -340,7 +342,7 @@ reader. In memory, `PatchRegion.normalization_parameters` holds the brick's `Par
 | Field | Type | Default | Meaning |
 |---|---|---|---|
 | `enabled` | `bool` | `False` | Off keeps current behaviour exactly |
-| `plane_histograms` | `str \| None` | `None` | Path of `plane_histograms.csv` (§5) |
+| `plane_histograms` | `str \| None` | `None` | Path of `plane_histograms.parquet` (§5) |
 | `manifest` | `str \| None` | `None` | The run's `run_manifest.json`, next to the CSV; `None` uses it, and another file is refused (§5) |
 | `experiment_root`, `masks_root` | `str \| None` | `None` | `run_patching` only: where the run's experiment and masks folder are now, if moved since the run; refused by folder and tree runs (since v0.2.0) |
 | `method` | `str` | `"percentile"` | §6 |

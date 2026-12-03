@@ -262,7 +262,7 @@ class NormalizationConfig:
     enabled
         Normalize the patches.
     plane_histograms
-        The preprocessing brick's ``plane_histograms.csv``, in its output
+        The preprocessing brick's ``plane_histograms.parquet``, in its output
         folder, read through its ``RunInputs``; needed except for ``"patch"``.
     manifest
         The run's ``run_manifest.json``: None, or the one in the table's

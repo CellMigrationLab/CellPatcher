@@ -99,7 +99,7 @@ help = "Normalization with the preprocessing statistics: enabled, plane_histogra
 [cell.patch_size]
 default = "auto"
 unit = "px"
-help = "Side of the square patch around each object, or auto (from the dataset's object sizes)."
+help = "Side of the square patch around each object, or auto. On a run folder (cellpatcher run), auto is one side fitted over the run: the largest side of the objects the run keeps (border and area settings), over every FOV (Spec ADR 0012 FP3), recorded next to auto; elsewhere auto sizes each patch to its own object."
 
 [cell.center_on]
 default = "bbox_center"

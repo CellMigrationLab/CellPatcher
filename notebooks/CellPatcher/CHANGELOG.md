@@ -4,7 +4,109 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
-## [Unreleased] - Settings contract (Spec ADR 0011) and normalization v0.9.0
+## [0.10.0] - 2026-12-03 - The v0.10.0 wave: settings (Spec ADR 0011), plane histograms schema 6 (ADR 0008), run-level fits and patch sets (ADR 0012), the run-folder entry (ADR 0007)
+
+Pins preprocessing `v0.10.0` and normalization `v0.10.0` (core and `zarr` extra); while the wave was
+built, the commits of their wave branches (CellMigrationLab/morphobricks-preprocessing#612,
+CellMigrationLab/morphobricks-normalization#125).
+
+### Plane histograms schema 6 (Spec ADR 0008)
+- Dependencies: `morphobricks-normalization` and `morphobricks-preprocessing` (core and `zarr` extra) are
+  pinned at their `v0.10.0` tags, and `pyarrow>=18` is declared (PQ8, no upper
+  bound). The run's histogram table is `plane_histograms.parquet` (schema 6), read through `RunInputs`; a
+  run written with schema 5 is refused by preprocessing (`RUN_FOLDER_VERSION`, with the fix: run
+  preprocessing again; nothing is converted).
+- **Breaking:** provenance records the table's **content digest** (`content_sha256`, PQ6), its identity
+  across `pyarrow` versions, not the file's SHA-256 (preprocessing's run manifest version 6 has no
+  `csv_sha256`). `PlaneStatistics.csv_sha256` is renamed `content_sha256`; `run_config.json`'s
+  `normalization_inputs` records `plane_histograms_content_sha256` in place of `plane_histograms_sha256`,
+  and its `schema_version` and `manifest_version` are `"6"`.
+- **Breaking:** `run_config.json`'s `normalization_settings` is the brick's settings with every key,
+  `NormalizationSettings.to_settings()["common"]` (normalization v0.10.0 removed `to_dict`), as
+  preprocessing's `ScalingFit.record()` holds them; before, `to_dict()` (only the keys that apply, and
+  `library_version`). Records written before stay readable.
+- A table normalization refuses is caught as `PlaneHistogramsError` (no longer its `CsvFormatError`
+  alias); messages, docs and the notebook name `plane_histograms.parquet`.
+
+### Run-level fits and patch sets (Spec ADR 0012)
+- **Added:** the run-level crop extent, moved from MorphoFeature (FP3): `max_object_extent(planes,
+  object_set, *, refusal=None)` over planes the caller reads, `fit_max_object_extent(inputs, object_sets,
+  *, fovs=None, binary_mask_policy=None)` over a run folder (masks read with `RunInputs.read_objects`),
+  and `CropExtent` with `record()` (MorphoFeature's keys: `extent`, `plane`, `label_id`, `n_objects`,
+  `n_planes`, `skipped`). An object set without an interior object is preprocessing's `FIT_NO_OBJECT`.
+  Both take `keep_border_objects=False`, `min_area=None` and `max_area=None` (keyword-only): which
+  objects count, for a caller that cuts the objects a cell run keeps (owner decision B1 Q14 of
+  2 December 2026). The defaults are FP3's fit, unchanged for MorphoFeature and MorphoEmbed.
+- **Added:** patch sets, moved from MorphoFeature (FP4): `PatchSet`, `PatchDescriptor`, `PatchPlane`,
+  `PlaneRefusal`, `EmptyRegion`, `PatchSetError`, `cut_patch_set`, `cut_sets`, `object_mask_refusal`,
+  `fit_patch_side` (a `cell` set's `side: fitted`), and `cut_run_patch_sets(inputs, sets, *, fovs=None)`,
+  which cuts named sets on every plane of a run folder (`PlaneCut` per plane). Every descriptor, plane
+  refusal and empty region equals MorphoFeature's before the move (ADR 0012 T5;
+  `tests/fixtures/adr0012`), and every crop-extent record too (T4).
+- A run's plane text is **MorphoFeature's `PlaneKey` text, exactly** (owner decision B1 Q10 of
+  2 December 2026): the FOV key fields, then `t<t>` when the image has a `T` axis and `z<z>` when it
+  has a `Z` axis, of any length, joined by `/` (`CTRL/rep1/single/img0`, `time/rep1/single/b/t2`, an
+  OME-Zarr image with T and Z of one plane `.../a/t0/z0`). `cut_run_patch_sets` writes it in
+  `PlaneCut.plane` and `fit_max_object_extent` in `CropExtent.plane`; the run planes' `PatchPlane.t` and
+  `z` follow the same rule, so a descriptor's `t`, `z0` and `patch_id` are those MorphoFeature cuts on
+  that plane. Pinned against a literal copy of MorphoFeature's format (`tests/test_patch_sets.py`).
+- **Breaking** (for code that used `cut_run_patch_sets` or `fit_max_object_extent` from this wave
+  branch before `610820b`): for an image with a `T` or `Z` axis of length 1 (an OME-Zarr image, for
+  example), a run plane now has `t = 0` / `z = 0` where it had None, so its descriptors' `t` and `z0`
+  are 0, its `patch_id`s gain `t0000/` and `z000/`, and its plane text (`PlaneCut.plane`,
+  `CropExtent.plane`) ends `/t0/z0`. Before, `t`/`z` were named only for an axis of several planes.
+  Images without the axis, and axes of several planes, are unchanged.
+- **Breaking:** the repeat groups have one source, preprocessing's `RunInputs.repeat_groups()` (FP1):
+  `cellpatcher.normalization.repeat_groups` is removed. Its refusals keep their codes
+  (`missing_repeat_group`, `repeat_group_conflict`) and come as preprocessing's text, unchanged, with an
+  empty action (the fix is in the message).
+- **Breaking:** the border rule has one implementation, preprocessing's `border_labels` (FP9):
+  `cellpatcher.border_labels` (and `cellpatcher.object_geometry.border_labels`) is **removed outright**,
+  with no re-export and no deprecation alias (owner decision of 2 December 2026): import it from
+  `morphobricks_preprocessing`. `object_boxes`
+  checks a mask with preprocessing's `checked_labels`, and `object_sides`, the cell scan and the cell
+  strategy call `border_labels` instead of testing the edge themselves; the same objects are left out.
+- The group fit stays CellPatcher's route (normalization's `scope_groups` and `fit` per group), and
+  `group_parameters` equals preprocessing's `fit_scaling` bit for bit for every method, scope and
+  `per_time_point` (T2, `tests/test_scaling_fit_parity.py`). It is not yet replaced by `fit_scaling`,
+  which has no `plane` scope and refuses a channel only some FOVs have (CellPatcher's
+  `partial_channels="planes_with_channel"`).
+
+### The entry on a validated run folder (Spec ADR 0007)
+- **Added:** `cellpatcher.run_folder(run_folder, output=None, *, settings, experiment_root=None,
+  masks_root=None, check=False) -> EntryResult`, and the `cellpatcher` command: `cellpatcher run
+  RUN_FOLDER --settings FILE [--output DIR] [--set SECTION.KEY=VALUE]`, `cellpatcher check ...` and
+  `cellpatcher settings -o FILE --mode MODE [--run-folder RUN_FOLDER]`. The run folder is the only path;
+  the settings are ADR 0011's (one mode section names the mode); nothing the person did not pass reaches
+  the run except the Spec default `cell.keep_border_objects = false`; the output is
+  `<run folder>__cellpatcher` next to the run folder, with `settings_used.toml` and the record
+  `morphobricks_entry.json` written last; a rerun with the same inputs reuses it, other inputs are
+  refused, never overwritten. Refusals are preprocessing's, unchanged (`RUN_FOLDER_*`, `A_*`,
+  `ENTRY_*`). The files are those of `run_patching_condition_repeat_tree` on the same folder, byte for
+  byte. `cellpatcher.notebook_entry.entry_card(mode)` is the notebook card "Run on a validated folder".
+- **`cell.patch_size = "auto"` in the entry** (owner decision B1 Q8 of 2 December 2026) means **one
+  run-level fitted side**, unlike the in-memory `CellConfig(patch_size="auto")`, which sizes each patch to
+  its own object (owner decision B1 Q13). The side is the run's crop extent, ADR 0012 FP3
+  (`fit_max_object_extent` of the cell mode's object set over every FOV of the run folder), over the
+  objects the run keeps (B1 Q14): objects touching the border count only with
+  `cell.keep_border_objects = true`, and only objects within `cell.min_area` and `cell.max_area` count
+  (no kept object: `FIT_NO_OBJECT`). It is fitted before the reuse check; every object gets that one
+  side. The record keeps `cell.patch_size` = `"auto"` and, next to it, `cell.patch_size_fitted`
+  (`value` the fitted side, `source` `fitted`, in the identity, and `fit` the fit's record with its
+  `object_set`): a rerun with `"auto"` reuses, a changed fit is another output (`ENTRY_OUTPUT_EXISTS`
+  naming `settings.cell.patch_size_fitted`). `run_config.json` has `cell.patch_size` = the fitted side
+  (it loads back as the run that was cut) and `patch_size_fit` = `{"setting": "auto", ...the fit}`;
+  `settings_used.toml` keeps `"auto"`. An integer works as before; any other text is
+  `ENTRY_SETTING_INVALID`. `cellpatcher settings -o FILE --mode cell --run-folder RUN` writes
+  `patch_size = "auto"` (it wrote a `<CHOOSE: ...>` placeholder). `check` fits it too (it reads the
+  masks): the fitted side is in the identity.
+- **Exit status 3** (ADR 0007, as fiberfeatures' and MorphoRelate's): `cellpatcher run` exits 3 when the
+  output is written and some image failed, named by the record's `execution.failed_images`; a reused
+  output is 0. The record holds `execution.failed_images` (`[]`, information, not identity).
+  CellPatcher's route stops at the first image that fails, so such a run is refused (exit 1) and its
+  output removed: a written output has no failed image, and 3 is not reached today.
+
+**Settings contract (Spec ADR 0011) and normalization v0.9.0.**
 
 CellPatcher follows the MorphoBricks settings contract accepted on 29 November 2026 (Spec ADR 0011,
 migration table row 2): one way to load, modify, save and pass settings in every brick, and the
@@ -156,29 +258,6 @@ scope words every brick shares. No release before the whole ADR 0011 wave is in 
 - Message: Merge pull request #138 from CellMigrationLab/claude/pin-preprocessing-0.9.1
 
 Release v0.9.1: preprocessing v0.9.1 (pin only)
-
----
-## Unreleased
-
-### Fixed
-- The object set of a described run is its canonical mask ID (issue #145, consolidation item A9).
-  In a folder or tree run in cell mode without `common.object_set`, the `object_set` column and
-  the object-set level of `patch_id` are now the description's mask ID the run's resolver bound
-  (`masks.<ID>`), as MorphoFeature and MorphoObjects key objects. Before, they were the mask's
-  source type made into a name (characters other than letters, digits, `.`, `_`, `-` replaced by
-  `_`): a mask `Cells` of source type `cell masks` gave `cell_masks`, and two masks whose types
-  differed only in such characters (`cell masks`, `cell_masks`) gave one object set, so the same
-  label in the two masks had one `patch_id`. A run that bound no mask ID is refused instead of
-  named. **Identity change** (approved, owner decision of 2026-11-30): `object_set` and `patch_id` (and exported file names) change for
-  every described run whose mask ID differs from its source type; they are unchanged where the
-  ID equals the type (the ID the description proposes for a type that is already a valid ID).
-  Patch pixels, normalization parameters, `images.csv` and `positions.csv` do not change; with
-  patch-scope normalization `normalization_group` (the patch_id) changes with it. On the Spec
-  fixtures v07/v08 the nine cell-mode cases of `tests/test_v062_output_parity.py` change only in
-  these names; their digests were regenerated. Outputs or caches keyed by the old `object_set` or
-  `patch_id` must not be reused with the new ones.
-  In-memory runs keep `"mask"` when nothing names the object set (owner decision of 2026-11-30). `ids.object_set_from_mask_type`
-  (internal, not exported) is removed.
 
 ---
 ## [0.9.1] - 2026-11-27

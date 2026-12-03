@@ -263,7 +263,7 @@ class GroupParameters:
 
 
 def group_parameters_of_run(config: CellPatcherConfig, summary: RunSummary) -> GroupParameters:
-    """Return the normalization parameters of every group of the run, from its ``plane_histograms.csv``.
+    """Return the normalization parameters of every group of the run, from its ``plane_histograms.parquet``.
 
     The run is opened and checked as an export would open it; the groups and their
     parameters are the ones the run's patches get (:func:`cellpatcher.normalization.group_parameters`,

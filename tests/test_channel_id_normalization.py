@@ -14,7 +14,7 @@ from cellpatcher.statistics import PreprocessingCheckError
 
 
 def test_an_image_whose_channel_ids_are_not_its_rows_is_refused():
-    # W3: at a CSV scope each C index's ID comes from the plane_histograms.csv row (its channels[c]); an image
+    # W3: at a CSV scope each C index's ID comes from the plane_histograms.parquet row (its channels[c]); an image
     # whose own IDs (image_metadata "channel_ids", a file run's Fov.channel_ids) say otherwise is refused, never
     # normalized with another channel's parameters.
     import morphobricks_normalization as mbn
@@ -134,7 +134,7 @@ def _csv_scope_config(run):
     config.common.image_axes, config.common.extract_arrays = "CYX", True
     config.common.condition, config.common.biological_repeat = "ctrl", "rep1"
     config.normalization = NormalizationConfig(
-        enabled=True, method="percentile", scope="image", plane_histograms=str(run / "plane_histograms.csv")
+        enabled=True, method="percentile", scope="image", plane_histograms=str(run / "plane_histograms.parquet")
     )
     return config
 

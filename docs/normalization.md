@@ -14,12 +14,12 @@ before.
 
 ## The workflow
 
-1. **Install** CellPatcher: the preprocessing (v0.9.1) and normalization (v0.8.0) bricks are core
+1. **Install** CellPatcher: the preprocessing (v0.10.0) and normalization (v0.10.0) bricks are core
    dependencies. OME-Zarr images need the optional extra `pip install "cellpatcher[zarr]"` (the
    notebook's first cell installs it on Google Colab).
 2. **Describe the experiment and run the preprocessing notebook** on your experiment folder: publish
    its experiment description (`morphobricks.toml`: conditions, biological and technical repeats,
-   channels), then run. It writes `plane_histograms.csv` and `run_manifest.json` to an output folder
+   channels), then run. It writes `plane_histograms.parquet` and `run_manifest.json` to an output folder
    next to the experiment. Every run needs a published description: CellPatcher refuses a run
    without one (`A_DESCRIPTION_REQUIRED`, Spec ADR 0002 AR10).
 3. **Run CellPatcher on that preprocessing run** (`common.preprocessing_run`, its output folder)
@@ -56,7 +56,7 @@ config.common.t_policy = "all"          # one patch per T frame (needed for time
 config.common.output_dir = "./patches"
 config.export.enabled = True
 config.normalization = NormalizationConfig(
-    enabled=True,                        # the CSV scopes read the run's own plane_histograms.csv
+    enabled=True,                        # the CSV scopes read the run's own plane_histograms.parquet
     method="percentile",                 # 1st-99.8th percentile range (default)
     scope="fov",                         # the default is "biological_repeat" since v0.10.0
 )
@@ -170,7 +170,7 @@ undone:
 | `Normalization_Offset_<ID>`, `Normalization_Scale_<ID>` | the offset and scale of channel ID `<ID>` (the run's description's ID; for in-memory images without IDs, `C<i>` by position, or `R`, `G`, `B` for RGB), one pair per channel ID in sorted order; a split-channel patch fills only its own channel's pair |
 
 `run_config.json` records the normalization settings and which statistics were used
-(`normalization_inputs`: the CSV's SHA-256 and version as the run's manifest records them,
+(`normalization_inputs`: the table's content digest (`plane_histograms_content_sha256`, Spec ADR 0008) and schema version as the run's manifest records them,
 the manifest version, and the preprocessing package version), and for the image and patch scopes the normalization brick's
 own settings (`normalization_settings`).
 
@@ -205,15 +205,15 @@ planes and what to do:
 | *RUN_FOLDER_STOPPED: the preprocessing run in ... stopped with ...* (`RUN_FOLDER_STOPPED`), then preprocessing's own errors | Since preprocessing v0.7.0 (issue #126): preprocessing stopped in that folder without writing a run, for example Spec `v29` (RGB units beside fluorescence units, `R_HETEROGENEOUS_LAYOUT_NOT_ENABLED`). CellPatcher passes preprocessing's `RunStoppedError` on unchanged (its code and message, then the stopped run's errors with their codes, messages, paths and suggested actions, in order; Spec ADR 0005) and adds no advice of its own: do what those errors say. A report preprocessing cannot read there is `RUN_FOLDER_REPORT_UNREADABLE`, and a report of another version `RUN_FOLDER_VERSION` (Spec ADR 0007, revision R3), each naming the report, also unchanged. CellPatcher never reads `discovery_report.json`. A folder with neither a run nor a stopped run's report is `RUN_FOLDER_NOT_A_RUN` (give a written run, or run preprocessing first). |
 | *No published experiment description (morphobricks.toml) was found in ...* (`A_DESCRIPTION_REQUIRED`) | Every run needs one (Spec ADR 0002 AR10): describe the experiment and publish its description in the preprocessing notebook, run preprocessing again and give CellPatcher that run. CellPatcher passes preprocessing's refusal on unchanged (Spec ADR 0007, owner decision of 1 December 2026): its code and message, naming the run folder, with no advice of CellPatcher's. |
 | `A_DRAFT_REFUSED` | The run's published description holds an unconfirmed repeat (experiment-v1 §8). Confirm it in the preprocessing notebook and publish the description again. Passed on unchanged, like `A_DESCRIPTION_REQUIRED`. |
-| *normalization.plane_histograms/manifest names ...* (`not_the_run_output`) | Only the run's own files, unrenamed in its output folder, are read. Give that folder's `plane_histograms.csv` (and leave `manifest` empty). |
+| *normalization.plane_histograms/manifest names ...* (`not_the_run_output`) | Only the run's own files, unrenamed in its output folder, are read. Give that folder's `plane_histograms.parquet` (and leave `manifest` empty). |
 | *... these images of the run have no repeat group* (`missing_repeat_group`) / *... several repeat groups to the images of one condition and biological-repeat folder* (`repeat_group_conflict`) | The `biological_repeat` scope pools the repeat groups of the run's description: run preprocessing again with its published description. `normalization.experiment_design` was removed (the derived `experiment_design.csv` is never read). |
-| *... image(s) found by CellPatcher have no rows in plane_histograms.csv* | In-memory runs: images whose `source_relative_path` the run has no rows for. Folder and tree runs patch only the run's images (since CP-2a); an image added after the run is refused as `unrecorded_files` (since preprocessing v0.4.0rc2). Run the preprocessing again, or use the patch scope. |
+| *... image(s) found by CellPatcher have no rows in plane_histograms.parquet* | In-memory runs: images whose `source_relative_path` the run has no rows for. Folder and tree runs patch only the run's images (since CP-2a); an image added after the run is refused as `unrecorded_files` (since preprocessing v0.4.0rc2). Run the preprocessing again, or use the patch scope. |
 | *... changed after the preprocessing brick read them* / *... the images changed after the preprocessing run* | An image's size, time or pixel values differ from the statistics. Run the preprocessing again. |
 | *... other condition, biological repeat or technical repeat labels* | CellPatcher and the preprocessing read different folder levels: give both the same experiment folder. |
 | *... another position_id than their rows* | A `position_id` given in `image_metadata` is not the one the preprocessing recorded (the image name). Leave it to the image name, or give the recorded one. |
 | *... another role than the axis mapping confirmed in the preprocessing brick* | In-memory runs: `common.image_axes` differs from the axes confirmed in the preprocessing notebook. (Folder and tree runs take the run's roles and declare no axes.) |
 | *Normalization needs one plane per patch* | Set `t_policy` to `"all"`, `"first"` or `"select"`. A Z axis longer than 1 is refused (Z>1 is never patched, issue #83): project or select it first with `convert --project` in morphobricks-preprocessing. |
-| *... cannot be computed for N group(s)* | A group has no finite pixels or no intensity spread: choose a larger scope or another method. Or `A_SCOPE_INCOMPLETE`: a channel only some planes of the group have (Spec fixture `v17`), never fitted over part of the group nor filled in: choose groups whose planes all have it (the fov scope), leave the channel out, or opt in with `normalization.partial_channels="planes_with_channel"` (the channel pooled over the planes that have it, recorded in `run_config.json`). Folder and tree runs check every group of the planes they patch for it from `plane_histograms.csv` when the run is opened, so this one stops them before any image is read or any file written (issue #107); no finite pixels and zero spread are found by the patching. |
+| *... cannot be computed for N group(s)* | A group has no finite pixels or no intensity spread: choose a larger scope or another method. Or `A_SCOPE_INCOMPLETE`: a channel only some planes of the group have (Spec fixture `v17`), never fitted over part of the group nor filled in: choose groups whose planes all have it (the fov scope), leave the channel out, or opt in with `normalization.partial_channels="planes_with_channel"` (the channel pooled over the planes that have it, recorded in `run_config.json`). Folder and tree runs check every group of the planes they patch for it from `plane_histograms.parquet` when the run is opened, so this one stops them before any image is read or any file written (issue #107); no finite pixels and zero spread are found by the patching. |
 | *Keeping the normalized patches in memory needs about ...* | Use `iter_patch_arrays`, export to files, or raise `normalization.memory_limit`. |
 | *Reading the OME-Zarr image ... needs the zarr package* | `pip install "cellpatcher[zarr]"`. |
 

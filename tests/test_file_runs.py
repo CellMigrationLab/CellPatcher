@@ -132,7 +132,7 @@ def test_run_patching_at_a_csv_scope_opens_a_moved_experiment_where_normalizatio
     config.grid.tile_size, config.common.extract_arrays = 8, True
     config.common.condition, config.common.biological_repeat = "ctrl", "rep1"
     config.normalization = NormalizationConfig(
-        enabled=True, scope="fov", plane_histograms=str(run.output / "plane_histograms.csv")
+        enabled=True, scope="fov", plane_histograms=str(run.output / "plane_histograms.parquet")
     )
     meta = [{"image_file": path.name, "source_relative_path": path.relative_to(moved).as_posix()}]
     with pytest.raises(PreprocessingCheckError) as refused:  # none of the run's images where it recorded them
@@ -159,7 +159,7 @@ def test_a_copied_experiment_is_checked_where_it_is_read(tmp_path):
     config = _cell_config(run)
     config.normalization.enabled = True
     config.normalization.scope = "fov"
-    config.normalization.plane_histograms = str(run.output / "plane_histograms.csv")
+    config.normalization.plane_histograms = str(run.output / "plane_histograms.parquet")
     assert run_patching_condition_repeat_tree(copy, mask_root_path=copy_masks, config=config)
     _labels_moved(copy_masks / "Cells" / "ctrl" / "rep1" / "a.tif")
     with pytest.raises(PreprocessingCheckError) as refused:
@@ -174,7 +174,7 @@ def test_an_opened_run_is_not_reused_once_a_mask_or_another_image_changed(tmp_pa
     from cellpatcher.run_open import cached_statistics
 
     run = _clean_run(tmp_path, axes="YX", shape=(16, 20), mask_types=("Cells",))
-    table = run.output / "plane_histograms.csv"
+    table = run.output / "plane_histograms.parquet"
     assert cached_statistics(table).inputs is not None
     _labels_moved(run.masks / "Cells" / "drug" / "rep1" / "b.tif")
     with pytest.raises(PreprocessingCheckError) as refused:
@@ -182,7 +182,7 @@ def test_an_opened_run_is_not_reused_once_a_mask_or_another_image_changed(tmp_pa
     passed_on(refused, "RUN_FOLDER_STALE", ("Cells/drug/rep1/b.tif",))
 
     other = _clean_run(tmp_path / "other", axes="YX", shape=(16, 20))
-    other_table = other.output / "plane_histograms.csv"
+    other_table = other.output / "plane_histograms.parquet"
     assert cached_statistics(other_table).inputs is not None
     image = other.experiment / "drug" / "rep1" / "b.ome.tif"
     tifffile.imwrite(image, np.ones((16, 20), np.uint16), ome=True, metadata={"axes": "YX"})
@@ -298,7 +298,7 @@ def test_an_in_memory_run_records_the_run_its_csv_scope_read_and_keeps_its_axes(
     for scope, out in (("fov", tmp_path / "csv"), ("patch", tmp_path / "patch")):
         config.common.output_dir = str(out)
         config.normalization = NormalizationConfig(
-            enabled=True, scope=scope, plane_histograms=str(run.output / "plane_histograms.csv") if scope == "fov" else None
+            enabled=True, scope=scope, plane_histograms=str(run.output / "plane_histograms.parquet") if scope == "fov" else None
         )
         run_patching(images=[tifffile.imread(path)], config=config, image_metadata=meta)
     csv_scope = json.loads((tmp_path / "csv" / "run_config.json").read_text(encoding="utf-8"))
@@ -393,7 +393,7 @@ def test_another_table_than_the_run_s_is_refused(tmp_path):
     other = _clean_run(tmp_path / "other", axes="YX", shape=(16, 20))
     config = _cell_config(run)
     config.normalization.enabled, config.normalization.scope = True, "fov"
-    config.normalization.plane_histograms = str(other.output / "plane_histograms.csv")
+    config.normalization.plane_histograms = str(other.output / "plane_histograms.parquet")
     with pytest.raises(PreprocessingCheckError) as refused:
         run_patching_condition_repeat_tree(run.experiment, config=config)
     assert [issue.code for issue in refused.value.issues] == ["not_the_run_output"]
@@ -435,5 +435,8 @@ def test_a_moved_experiment_s_combined_run_config_is_written_from_the_call_s_run
     config.export.enabled, config.common.output_dir = True, str(tmp_path / "out")
     run_patching_condition_repeat_tree(moved, mask_root_path=moved_masks, config=config, combine_metadata=True)
     saved = json.loads((tmp_path / "out" / "run_config.json").read_text())
-    table_sha256 = hashlib.sha256((run.output / "plane_histograms.csv").read_bytes()).hexdigest()
-    assert saved["normalization_inputs"]["plane_histograms_sha256"] == table_sha256
+    from morphobricks_normalization import content_sha256
+
+    # The table's content digest, its identity (Spec ADR 0008 PQ6), not the file's bytes.
+    table_digest = content_sha256(run.output / "plane_histograms.parquet")
+    assert saved["normalization_inputs"]["plane_histograms_content_sha256"] == table_digest

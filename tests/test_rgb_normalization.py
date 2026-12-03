@@ -285,7 +285,7 @@ def test_the_declared_rgb_type_of_v28_is_read_through_run_inputs(tmp_path):
     from tests.test_described_ids import _fixture
 
     run = make_described_run(tmp_path / "v28", _fixture("v28"))
-    csv_path = run.output / "plane_histograms.csv"
+    csv_path = run.output / "plane_histograms.parquet"
     assert recorded_image_type(csv_path) == "rgb"
     results = run_patching_condition_repeat_tree(run.experiment, config=as_file_run(_config(csv_path, scope="fov")))
     patches = [patch for leaf in results for patch in leaf.result.patches]
@@ -313,7 +313,7 @@ def test_recorded_image_type_is_read_through_run_inputs(tmp_path):
     assert recorded_image_type(channels_csv) == "fluorescence"
     with pytest.raises(PreprocessingCheckError, match="normalization.manifest names"):
         recorded_image_type(channels_csv, rgb_csv.parent / "run_manifest.json")
-    lone = tmp_path / "lone" / "plane_histograms.csv"
+    lone = tmp_path / "lone" / "plane_histograms.parquet"
     lone.parent.mkdir()
     lone.write_bytes(rgb_csv.read_bytes())
     with pytest.raises(PreprocessingCheckError) as refused:

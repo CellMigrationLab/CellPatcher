@@ -2,11 +2,14 @@ from setuptools import find_packages, setup
 
 setup(
     name="cellpatcher",
-    version="0.9.1",
+    version="0.10.0",
     package_dir={"": "src"},
     packages=find_packages(where="src"),
-    # The settings defaults (Spec ADR 0011) and the pin of the vendored settings module.
-    package_data={"cellpatcher": ["defaults.toml", "_brick_settings.PIN"]},
+    # The settings defaults (Spec ADR 0011), the pin of the vendored settings module and the entry's
+    # declaration (Spec ADR 0007).
+    package_data={"cellpatcher": ["defaults.toml", "_brick_settings.PIN", "entry_settings.json"]},
+    # The entry on a validated run folder: cellpatcher run | check | settings (Spec ADR 0007).
+    entry_points={"console_scripts": ["cellpatcher = cellpatcher.cli:main"]},
     python_requires=">=3.11",
     install_requires=[
         "numpy",
@@ -26,8 +29,10 @@ setup(
         # v0.9.0 requires normalization v0.8.0 (the tag v0.8.0 of preprocessing still requires v0.7.1).
         # v0.9.1 is a patch release (Cellpose and Register fixes in its notebooks, no format change);
         # it pins normalization v0.8.0, as v0.9.0 does.
+        # v0.10.0 (the wave of Spec ADRs 0007, 0008, 0011 and 0012): run manifest version 6 with the
+        # plane-histogram table in Parquet, the shared repeat groups, fit_scaling and border_labels.
         "morphobricks-preprocessing @ git+https://github.com/CellMigrationLab/"
-        "morphobricks-preprocessing@v0.9.1",
+        "morphobricks-preprocessing@v0.10.0",
         # CellPatcher imports the normalization brick directly (plane histograms,
         # the plane table, pooling, normalization parameters, SINGLE, the scope words), so it
         # declares it (owner decision D-h; tests/test_dependency_pins.py). v0.7.0 added
@@ -36,9 +41,14 @@ setup(
         # time_series, plus an underflow fix. v0.9.0 (Spec ADR 0011) has the shared scope words
         # biological_repeat | fov | plane | patch, default biological_repeat, and reads image as
         # fov. It is ahead of the tag preprocessing v0.9.1 pins (v0.8.0) until preprocessing
-        # re-pins in the same ADR 0011 wave: pip refuses the two URLs together until then.
+        # re-pins in the same ADR 0011 wave. v0.10.0 (Spec ADR 0008): plane histograms schema 6,
+        # plane_histograms.parquet and its content_sha256; the tag preprocessing
+        # v0.10.0 pins.
         "morphobricks-normalization @ git+https://github.com/CellMigrationLab/"
-        "morphobricks-normalization.git@v0.9.0",
+        "morphobricks-normalization.git@v0.10.0",
+        # plane_histograms.parquet (Spec ADR 0008 PQ8): the floor normalization requires, stated
+        # explicitly as every brick that reads the plane histograms does; no upper bound.
+        "pyarrow>=18",
     ],
     extras_require={
         "test": [
@@ -75,7 +85,7 @@ setup(
         # is a core dependency.
         "zarr": [
             "morphobricks-preprocessing[zarr] @ git+https://github.com/CellMigrationLab/"
-            "morphobricks-preprocessing@v0.9.1",
+            "morphobricks-preprocessing@v0.10.0",
         ],
     },
 )

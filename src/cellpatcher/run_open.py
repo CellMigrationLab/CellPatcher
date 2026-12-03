@@ -34,7 +34,7 @@ def load_plane_statistics(
     experiment_root: str | os.PathLike | None = None,
     masks_root: str | os.PathLike | None = None,
 ) -> PlaneStatistics:
-    """Open the preprocessing run that wrote ``plane_histograms.csv``, through ``RunInputs``.
+    """Open the preprocessing run that wrote ``plane_histograms.parquet``, through ``RunInputs``.
 
     The run's output folder is the table's folder, opened with :func:`open_run`. CellPatcher
     reads no other table, manifest or design than the run's own.
@@ -42,7 +42,7 @@ def load_plane_statistics(
     Parameters
     ----------
     plane_histograms
-        Path of the ``plane_histograms.csv`` written by the preprocessing brick.
+        Path of the ``plane_histograms.parquet`` written by the preprocessing brick.
     manifest
         Path of its ``run_manifest.json``, or None. Only the run's own manifest,
         beside the table, can be given.
@@ -141,7 +141,7 @@ def statistics_of(inputs: RunInputs) -> PlaneStatistics:
     return PlaneStatistics(
         plane_histograms=csv_path,
         records=records,
-        csv_sha256=inputs.manifest.csv_sha256,
+        content_sha256=inputs.manifest.histogram_table_content_sha256,
         manifest=inputs.manifest,
         manifest_path=inputs.output_folder / MANIFEST_FILENAME,
         inputs=inputs,
@@ -174,7 +174,7 @@ def open_run(
         ``preprocessing_run_refused`` (another refusal, or the run's manifest changed while this
         call read it), or ``unreadable_plane_histograms`` when its table cannot be read.
     """
-    from morphobricks_normalization.csv_io import CsvFormatError
+    from morphobricks_normalization import PlaneHistogramsError
     from morphobricks_preprocessing.manifest import ManifestFormatError
     from morphobricks_preprocessing.run_inputs import RunInputs, RunInputsError
     from morphobricks_preprocessing.validation import error
@@ -194,13 +194,13 @@ def open_run(
         # RunInputsError includes preprocessing's RunFolderError (Spec ADR 0007: a manifest of another
         # version is RUN_FOLDER_VERSION, refused, never converted); ManifestFormatError: not a manifest at all.
         raise PreprocessingCheckError(_refusal_issues(exc, folder)) from exc
-    except CsvFormatError as exc:
+    except PlaneHistogramsError as exc:
         raise PreprocessingCheckError([
             error(
                 "unreadable_plane_histograms",
                 f"The plane histogram table cannot be read: {exc}",
                 [str(folder)],
-                "Give the plane_histograms.csv the preprocessing brick wrote, or run it again.",
+                "Give the plane_histograms.parquet the preprocessing brick wrote, or run it again.",
             )
         ]) from exc
     remember("manifest_sha256", folder, before)
@@ -520,7 +520,7 @@ def recorded_image_type(
     Parameters
     ----------
     plane_histograms
-        Path of the run's ``plane_histograms.csv``.
+        Path of the run's ``plane_histograms.parquet``.
     manifest
         Path of its ``run_manifest.json``, or None; only the run's own.
     experiment_root, masks_root
