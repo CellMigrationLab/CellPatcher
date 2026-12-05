@@ -9,7 +9,8 @@ of its images in memory with the file-run code (with normalization, also without
 the patches before and after), :func:`group_parameters_of_run` gives the normalization
 parameters of every group of the run's table, :func:`scan_object_sizes` measures the objects
 of its masks, and :func:`export_patches_of_run` is
-:func:`cellpatcher.run_patching_condition_repeat_tree` with one combined table.
+:func:`cellpatcher.run_folder`, the CLI's route. Every step patches with the config the export runs
+(:func:`run_config`).
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from cellpatcher.cell_scan import scan_cell_patch_size
+from cellpatcher.entry import config_for, run_folder, settings_for
 from cellpatcher.file_runs import (
     masks_used,
     normalization_settings,
@@ -34,19 +36,17 @@ from cellpatcher.file_runs import (
 )
 from cellpatcher.normalization import CSV_SCOPES, NormalizationWarning, group_parameters
 from cellpatcher.normalization_review import BeforeAfter, before_after
-from cellpatcher.orchestration import run_patching_condition_repeat_tree
 from cellpatcher.pipeline import RUN_CONFIG_FILENAME
 from cellpatcher.run_open import open_run, run_image_type
 from cellpatcher.run_reading import run_layout
 from cellpatcher.run_session import statistics_session
-from cellpatcher.setting_checks import check_run_settings
 
 if TYPE_CHECKING:
     import numpy as np
+    from morphobricks_preprocessing import EntryResult
 
     from cellpatcher.cell_scan import CellPatchSizeSummary
     from cellpatcher.config import CellPatcherConfig
-    from cellpatcher.orchestration import ConditionRepeatResult
     from cellpatcher.pipeline import PatchingResult
 
 PREVIEW_WHERE = "The notebook preview"
@@ -165,10 +165,19 @@ def summarize_run(
     )
 
 
-def file_run_config(config: CellPatcherConfig, summary: RunSummary) -> CellPatcherConfig:
-    """Return *config* set to read *summary*'s run: ``common.preprocessing_run`` and no file axes."""
-    common = replace(config.common, preprocessing_run=str(summary.run), image_axes="YX", mask_axes="YX")
-    return replace(config, common=common)
+def run_config(config: CellPatcherConfig, summary: RunSummary) -> CellPatcherConfig:
+    """Return the config the export runs for the form's *config*: :func:`cellpatcher.entry.config_for`.
+
+    The form's settings as the entry takes them (:func:`cellpatcher.entry.settings_for`), checked and
+    resolved by the entry, with an ``"auto"`` cell patch size fitted to the run. The preview, the object
+    scan and the parameters table use it, so they show what the export writes.
+    """
+    return config_for(
+        summary.run,
+        settings_for(config),
+        experiment_root=summary.experiment_argument,
+        masks_root=summary.masks_argument,
+    )
 
 
 @dataclass(frozen=True)
@@ -217,9 +226,9 @@ def preview_image(config: CellPatcherConfig, summary: RunSummary, image: str) ->
         With normalization, also the first patches as the same run gives them without it
         (the image is patched twice; the patches are paired by ``patch_id``).
     """
-    config = file_run_config(config, summary)
+    config = run_config(config, summary)
     config = replace(config, export=replace(config.export, enabled=False))
-    config.common.extract_arrays = True
+    config.common.output_dir, config.common.extract_arrays = None, True
     with statistics_session():
         use_masks = masks_used(config, summary.masks_argument)
         run = open_file_run(
@@ -276,8 +285,6 @@ def group_parameters_of_run(config: CellPatcherConfig, summary: RunSummary) -> G
     PreprocessingCheckError
         When the run is refused, or its table or design does not fit the settings.
     """
-    config = file_run_config(config, summary)
-    check_run_settings(config)  # the config is mutable: re-checked where it is used ("image" is read as "fov")
     settings = config.normalization
     if not settings.enabled:
         raise ValueError("Normalization is off: tick 'Normalize the patches' in step 2 first.")
@@ -286,6 +293,8 @@ def group_parameters_of_run(config: CellPatcherConfig, summary: RunSummary) -> G
             "The patch scope has no parameters per group: each patch gets them from its own pixels. "
             "Show the preview to see some, or choose the biological-repeat, fov or plane scope."
         )
+    config = run_config(config, summary)
+    settings = config.normalization
     with statistics_session(), warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always", NormalizationWarning)
         run = open_file_run(
@@ -310,7 +319,8 @@ def scan_object_sizes(config: CellPatcherConfig, summary: RunSummary) -> CellPat
     conversion, Spec ADR 0005 BM6); the sizes are those :func:`cellpatcher.scan_cell_patch_size`
     gives on those integer objects, from which a dataset patch size is chosen.
     """
-    config = file_run_config(replace(config, mode="cell"), summary)
+    # Any fixed size: the scan measures the objects, so an "auto" size is not fitted for it.
+    config = run_config(replace(config, mode="cell", cell=replace(config.cell, patch_size=1)), summary)
     with statistics_session():
         run = open_file_run(
             config, summary.experiment_argument, summary.masks_argument, use_masks=True, where="The object scan"
@@ -333,56 +343,34 @@ def recorded_conversions(output: str | os.PathLike) -> tuple[dict, ...]:
     return tuple(json.loads(path.read_text("utf-8")).get("mask_conversions", ()))
 
 
-def refuse_output_inside_inputs(output_dir: Path, summary: RunSummary) -> None:
-    """Refuse an output folder inside the experiment, its masks folder or the preprocessing run.
-
-    Raises
-    ------
-    ValueError
-        Naming the folder it is inside.
-    """
-    output = output_dir.resolve()
-    for name, folder in (("experiment", summary.experiment_root), ("masks", summary.masks_root),
-                         ("preprocessing run", summary.run)):
-        if folder is not None and (output == folder.resolve() or folder.resolve() in output.parents):
-            raise ValueError(
-                f"The output folder {output_dir} is inside the {name} folder {folder}. Choose a folder outside it, "
-                "for example next to the experiment."
-            )
-
-
 def export_patches_of_run(
     config: CellPatcherConfig,
     summary: RunSummary,
-    output_dir: str | os.PathLike,
+    output_dir: str | os.PathLike | None = None,
     progress: Callable | None = None,
-) -> list[ConditionRepeatResult]:
-    """Patch every image of the run and export them, with one ``patches.csv`` for the experiment.
+) -> EntryResult:
+    """Patch every image of the run and export them: :func:`cellpatcher.run_folder`, the CLI's route.
 
-    :func:`cellpatcher.run_patching_condition_repeat_tree` with ``combine_metadata=True``:
-    ``patches.csv``, ``images.csv`` and ``run_config.json`` in *output_dir*, the patch files in
-    ``<condition>/<biological_repeat>[/<technical_repeat>]`` below it.
+    The form's settings as the entry takes them (:func:`cellpatcher.entry.settings_for`). The output is
+    the entry's: *output_dir* (default ``<run folder>__cellpatcher``) with ``patches.csv``,
+    ``images.csv``, ``positions.csv``, ``run_config.json``, ``settings_used.toml`` and the record
+    ``morphobricks_entry.json``, the patch files in ``<condition>/<biological_repeat>[/<technical_repeat>]``.
+    An existing output of the same settings is reused; any other existing folder is refused.
 
     Raises
     ------
-    ValueError
-        For an output folder inside the inputs (:func:`refuse_output_inside_inputs`), or as
-        the tree run.
+    EntryError
+        ``ENTRY_OUTPUT_PLACE`` for an output inside the inputs, ``ENTRY_OUTPUT_EXISTS`` for an existing
+        folder holding another output, and the entry's other refusals.
     PreprocessingCheckError
-        As the tree run (the run is opened again, so a file changed since the summary is refused).
+        As the run (the run is opened again, so a file changed since the summary is refused).
     """
     output = _path_or_none(output_dir)
-    if output is None:
-        raise ValueError("Give the output folder for the patches.")
-    refuse_output_inside_inputs(output, summary)
-    config = file_run_config(config, summary)
-    config = replace(config, export=replace(config.export, enabled=True))
-    config.common.output_dir = str(output)
-    return run_patching_condition_repeat_tree(
-        summary.experiment_argument,
-        config=config,
-        mask_root_path=summary.masks_argument,
-        combine_metadata=True,
-        progress_callback=progress,
+    return run_folder(
+        summary.run,
+        output,
+        settings=settings_for(config),
+        experiment_root=summary.experiment_argument,
+        masks_root=summary.masks_argument,
+        progress=progress,
     )
-

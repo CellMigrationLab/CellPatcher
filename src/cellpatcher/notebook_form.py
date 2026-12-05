@@ -35,10 +35,11 @@ MODES = (
     ("Random: patches at random positions", "random"),
     ("Whole FOV: one patch per image", "whole_fov"),
 )
+# "auto" is the entry's: one size fitted to the run's largest kept object (Spec ADR 0012 FP3), as on
+# the command line. The dataset statistics come from the object scan and are passed as a fixed size.
 CELL_SIZES = (
-    ("Per object (fits each object)", "auto"),
+    ("Auto: fits the largest object of the run", "auto"),
     ("Fixed size", "fixed"),
-    ("Largest object of the dataset", "max"),
     ("95th percentile of the dataset", "p95"),
     ("90th percentile of the dataset", "p90"),
     ("Median object of the dataset", "median"),
@@ -62,7 +63,17 @@ METHODS = (
     ("Z-score", "zscore"),
     ("Robust z-score", "robust_zscore"),
 )
+FILE_FORMATS = (("TIFF (.tif)", "tif"), ("NumPy (.npy)", "npy"))
 WIDE = {"description_width": "200px"}
+FIXED_SIZE = 64
+"""The fixed cell patch size the form starts at (the setting's default is "auto")."""
+
+
+def _defaults() -> dict:
+    """Return CellPatcher's defaults (``defaults.toml``), the values the form starts at."""
+    from cellpatcher.settings import default_settings
+
+    return default_settings()
 
 
 def _int(description: str, value: int, minimum: int = 0) -> widgets.BoundedIntText:
@@ -119,12 +130,13 @@ class CellControls:
 
     @classmethod
     def build(cls) -> CellControls:
-        """Return the controls at the defaults of :class:`cellpatcher.CellConfig`."""
+        """Return the controls at CellPatcher's defaults (``defaults.toml``)."""
+        cell = _defaults()["cell"]
         return cls(
-            size=_choice("Patch size", CELL_SIZES, "auto"),
-            fixed=_int("Fixed size (pixels)", 64, 1),
-            exclude_border=_check("Skip objects touching the image border", True),
-            min_area=_int("Minimum object area (px)", 1, 1),
+            size=_choice("Patch size", CELL_SIZES, cell["patch_size"]),
+            fixed=_int("Fixed size (pixels)", FIXED_SIZE, 1),
+            exclude_border=_check("Skip objects touching the image border", cell["exclude_border"]),
+            min_area=_int("Minimum object area (px)", cell["min_area"], 1),
             max_area=_int("Maximum object area (px, 0: none)", 0),
             apply_mask=_check("Blank the pixels outside the object (apply mask)"),
         )
@@ -156,9 +168,9 @@ class PlaneControls:
 
     @classmethod
     def build(cls) -> PlaneControls:
-        """Return the controls at the defaults of :class:`cellpatcher.CommonConfig`."""
+        """Return the controls at CellPatcher's defaults (``defaults.toml``)."""
         return cls(
-            t_policy=_choice("T (time) points", PLANE_POLICIES, "keep"),
+            t_policy=_choice("T (time) points", PLANE_POLICIES, _defaults()["common"]["t_policy"]),
             t_index=_int("Time point index", 0),
         )
 
@@ -246,18 +258,20 @@ class SettingsForm:
 
     @classmethod
     def build(cls) -> SettingsForm:
-        """Return the form at CellPatcher's defaults."""
+        """Return the form at CellPatcher's defaults (``defaults.toml``; the mode starts at cell)."""
+        defaults = _defaults()
+        grid, random, export = defaults["grid"], defaults["random"], defaults["common"]["export"]
         return cls(
             mode=_choice("Patching strategy", MODES, "cell"),
             mask_type=widgets.Dropdown(options=[], description="Mask type", style=WIDE),
             conversions=widgets.HTML(),
             cell=CellControls.build(),
-            grid_size=_int("Tile size (pixels)", 128, 1),
-            grid_overlap=_float("Overlap (fraction, 0 to <1)", 0.0, 0.99),
-            grid_partial=_check("Keep partial tiles at the edges"),
-            random_size=_int("Patch size (pixels)", 128, 1),
-            random_count=_int("Patches per image", 100, 1),
-            random_seed=_int("Seed (reproducible sampling)", 0),
+            grid_size=_int("Tile size (pixels)", grid["tile_size"], 1),
+            grid_overlap=_float("Overlap (fraction, 0 to <1)", grid["overlap"], 0.99),
+            grid_partial=_check("Keep partial tiles at the edges", grid["include_partial"]),
+            random_size=_int("Patch size (pixels)", random["patch_size"], 1),
+            random_count=_int("Patches per image", random["n_patches"], 1),
+            random_seed=_int("Seed (reproducible sampling)", random["seed"]),
             random_masks=_check("Sample only inside the masks"),
             planes=PlaneControls.build(),
             min_mean=_float("Minimum mean intensity (0: off)", 0.0),
@@ -265,13 +279,14 @@ class SettingsForm:
             pad=_check("Pad patches crossing the image edge to full size"),
             channels=widgets.SelectMultiple(options=[], description="Split channels", style=WIDE),
             normalization=NormalizationControls.build(),
-            file_format=_choice("Patch files", (("TIFF (.tif)", "tif"), ("NumPy (.npy)", "npy")), "tif"),
+            file_format=_choice("Patch files", FILE_FORMATS, export["image_format"]),
         )
 
     def set_run(self, summary: RunSummary) -> None:
         """Offer the run's mask types, channels and plane axes."""
         self.mask_type.options = list(summary.mask_types)
-        self.mask_type.value = summary.mask_types[0] if summary.mask_types else None
+        # Never chosen for the user among several: the run refuses an ambiguous mask type, as the core does.
+        self.mask_type.value = summary.mask_types[0] if len(summary.mask_types) == 1 else None
         self.channels.options = list(summary.channels)  # canonical channel IDs: chosen by ID, never by position
         self.channels.value = ()
         self.planes.show_for(summary.layout)
@@ -296,7 +311,11 @@ class SettingsForm:
         }
 
     def uses_masks(self) -> bool:
-        """Return whether the chosen settings read masks."""
+        """Return whether the form asks for a mask type: cell mode, and random mode with its box ticked.
+
+        Only which settings the form passes on; whether a run reads masks is decided from the
+        config, by :func:`cellpatcher.file_runs.masks_used`.
+        """
         return self.mode.value == "cell" or (self.mode.value == "random" and self.random_masks.value)
 
     def config(self, summary: RunSummary, dataset_size: Callable[[str], int | str]) -> CellPatcherConfig:

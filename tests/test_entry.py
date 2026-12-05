@@ -478,3 +478,19 @@ def test_exit_status_3_is_a_written_output_with_failed_images_and_cellpatcher_st
     assert main(["run", str(run.output), "--settings", str(path)]) == 3
     monkeypatch.setattr(entry_module, "run_folder", failed(True))
     assert main(["run", str(run.output), "--settings", str(path)]) == 0  # a reused output is 0
+
+
+@pytest.mark.parametrize("scope", ["fov", "plane", "biological_repeat"])
+def test_the_entry_normalizes_at_a_table_scope_as_the_existing_route(tmp_path, scope):
+    """The entry sets no normalization path: the file run reads the run's table and folders (was refused)."""
+    run = _run(tmp_path)
+    settings = _with(GRID, "common", normalization={"enabled": True, "scope": scope})
+    output = tmp_path / "out"
+    direct = config_from_settings(json.loads(json.dumps(settings)), "grid")
+    direct.common.preprocessing_run, direct.common.output_dir = str(run.output), str(output)
+    run_patching_condition_repeat_tree(run.experiment, config=direct, mask_root_path=run.masks, combine_metadata=True)
+    output.rename(tmp_path / "direct")
+
+    run_folder(run.output, output, settings=settings)
+    for name in _files(tmp_path / "direct"):
+        assert filecmp.cmp(output / name, tmp_path / "direct" / name, shallow=False), name

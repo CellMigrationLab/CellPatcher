@@ -11,22 +11,25 @@ look alike. Needs the ``notebook`` extra (``ipywidgets``, ``matplotlib``).
 
 from __future__ import annotations
 
+import csv
 import html
 import traceback
 from collections.abc import Callable
-from pathlib import Path
 
 import ipywidgets as widgets
 import matplotlib.pyplot as plt
 import numpy as np
 from IPython.display import display
 from matplotlib.patches import Rectangle
+from morphobricks_preprocessing import EntryError, EntryResult, default_output
 from morphobricks_preprocessing import notebook_style as style
 from morphobricks_preprocessing.run_inputs import RunInputsError
 
 from cellpatcher import __version__
 from cellpatcher.cell_scan import CellPatchSizeSummary
 from cellpatcher.config import CellPatcherConfig
+from cellpatcher.entry import BRICK_ID
+from cellpatcher.export import IMAGE_TABLE_FILENAME
 from cellpatcher.normalization_review import BeforeAfter
 from cellpatcher.notebook_form import SettingsForm
 from cellpatcher.notebook_session import (
@@ -51,6 +54,7 @@ def issue_card(error: Exception) -> str:
 
     A :class:`~cellpatcher.statistics.PreprocessingCheckError` lists its issues; the brick's
     ``RunInputsError`` (a file refused while it is read) its message as a refused run; a
+    ``EntryError`` (a setting or the output folder refused by the entry), a
     ``ValueError`` or ``TypeError`` (a setting refused) or ``FileNotFoundError`` (a file a
     table names is missing) its message; anything else, which
     is a bug, its traceback.
@@ -64,6 +68,8 @@ def issue_card(error: Exception) -> str:
         return style.status("error", "The preprocessing run cannot be used as it is", lines, raw=True)
     if isinstance(error, RunInputsError):  # refused while reading, e.g. a file changed since step 1
         return style.status("error", "The preprocessing run cannot be used as it is", [str(error)])
+    if isinstance(error, EntryError):  # the entry's refusal: a setting, or the output folder (ADR 0007)
+        return style.status("error", "Please change the settings or the output folder", [str(error)])
     if isinstance(error, (ValueError, TypeError, FileNotFoundError)):
         return style.status("error", "Please change the settings", [str(error)])
     trace = html.escape("".join(traceback.format_exception(error)))
@@ -174,7 +180,7 @@ class CellPatcherNotebook:
                                       indent=False)
         self.experiment_folder = _folder_box("Experiment folder now", "only if moved")
         self.masks_folder = _folder_box("Masks folder now", "only if moved")
-        self.output_folder = _folder_box("Output folder", "…/my_experiment_CellPatcher")
+        self.output_folder = _folder_box("Output folder", "…/my_experiment_MorphoBricks_Preprocessing__cellpatcher")
         self.run_message = widgets.HTML()
         self.settings_message = widgets.HTML()
         self.preview_message = widgets.HTML()
@@ -268,9 +274,8 @@ class CellPatcherNotebook:
             self.image_choice.options = list(summary.images)
             self.image_choice.value = summary.images[0]
             self.run_message.value = summary_html(summary)
-            if not self.output_folder.value:
-                root = summary.experiment_root
-                self.output_folder.value = str(root.parent / f"{root.name}_CellPatcher")
+            if not self.output_folder.value:  # the CLI's default output folder (Spec ADR 0007 RE9)
+                self.output_folder.value = str(default_output(summary.run, BRICK_ID))
         return summary
 
     def settings_step(self) -> None:
@@ -368,15 +373,17 @@ class CellPatcherNotebook:
         display(style.page("Step 4: patch and export", "Every image of the preprocessing run, with the settings.", [
             style.card("Output", [
                 path_row(self.output_folder, self.export_message),
-                style.help_text("One patches.csv, images.csv and run_config.json for the whole experiment, and "
-                                "the patch files in one subfolder per condition and biological repeat. Keep it "
-                                "outside the experiment folder (on Google Drive on Colab)."),
+                style.help_text("One patches.csv, images.csv and run_config.json for the whole experiment, the "
+                                "patch files in one subfolder per condition and biological repeat, and the "
+                                "record of the run, as the command line writes them. Keep it outside the "
+                                "experiment folder (on Google Drive on Colab). A folder holding an output of "
+                                "the same settings is reused; any other existing folder is refused."),
                 self.export_button, self.progress, self.export_message,
             ]),
         ]))
 
-    def export(self) -> list | None:
-        """Patch and export every image of the run, showing progress per output folder."""
+    def export(self) -> EntryResult | None:
+        """Patch and export every image of the run (``cellpatcher.run_folder``), showing progress per output folder."""
         self.export_message.value = style.working("Patching…")
         style.set_visible(self.progress, True)
 
@@ -385,19 +392,27 @@ class CellPatcherNotebook:
             if leaf is not None:
                 self.export_message.value = style.working(f"Folder {done + 1} of {total}: {leaf.relative_folder}")
 
-        results = guarded(self.export_message, lambda: export_patches_of_run(
-            self.config(), self._summary(), style.clean_path(self.output_folder.value), progress))
-        if results is not None:
-            self.form.show_conversions(recorded_conversions(Path(style.clean_path(self.output_folder.value))))
-            rows = [["Condition", "Biological repeat", "Technical repeat", "Patches"]]
-            rows += [[r.condition, r.biological_repeat, r.technical_repeat, str(len(r.result.patches))]
-                     for r in results]
-            total = sum(len(r.result.patches) for r in results)
-            output = Path(style.clean_path(self.output_folder.value))
-            self.export_message.value = style.status("ok", f"Exported {total} patches", [
-                f"Table of every patch: {output / 'patches.csv'}", f"Settings used: {output / 'run_config.json'}",
-            ]) + style.table(rows, numeric_from=3)
-        return results
+        result = guarded(self.export_message, lambda: export_patches_of_run(
+            self.config(), self._summary(), style.clean_path(self.output_folder.value) or None, progress))
+        if result is not None:
+            self.form.show_conversions(recorded_conversions(result.output))
+            self.export_message.value = export_html(result)
+        return result
+
+
+def export_html(result: EntryResult) -> str:
+    """Return the patches per output folder of an export, from its ``images.csv``, and where its files are."""
+    counts: dict[tuple[str, str, str], int] = {}
+    with (result.output / IMAGE_TABLE_FILENAME).open(encoding="utf-8", newline="") as handle:
+        for row in csv.DictReader(handle):
+            key = (row["condition"], row["biological_repeat"], row["technical_repeat"])
+            counts[key] = counts.get(key, 0) + int(row["n_patches"])
+    rows = [["Condition", "Biological repeat", "Technical repeat", "Patches"]]
+    rows += [[*key, str(count)] for key, count in sorted(counts.items())]
+    title = ("Reused the existing output: " if result.reused else "Exported ") + f"{sum(counts.values())} patches"
+    return style.status("ok", title, [
+        f"Table of every patch: {result.output / 'patches.csv'}", f"Settings used: {result.output / 'run_config.json'}",
+    ]) + style.table(rows, numeric_from=3)
 
 
 def _display_range(plane: np.ndarray) -> tuple[float, float]:

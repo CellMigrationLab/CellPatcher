@@ -42,7 +42,7 @@ def test_checking_the_run_fills_the_settings_and_the_output_folder(clean):
     assert "The preprocessing run is ready" in notebook.run_message.value
     assert notebook.form.mask_type.value == "Cells"
     assert notebook.image_choice.value == "ctrl/rep1/a.ome.tif"
-    assert notebook.output_folder.value.endswith("experiment_CellPatcher")
+    assert notebook.output_folder.value.endswith("output__cellpatcher")  # the command line's default
 
 
 def test_the_config_is_a_file_run_of_the_checked_run(clean):
@@ -90,7 +90,7 @@ def test_a_dataset_patch_size_needs_the_scan_first(clean):
 
 def test_changing_the_object_settings_drops_the_scan(clean):
     notebook = _checked(clean)
-    notebook.form.cell.size.value = "max"
+    notebook.form.cell.size.value = "p95"
     notebook.scan_objects()
     notebook.form.cell.min_area.value = 5
     assert notebook.scan is None

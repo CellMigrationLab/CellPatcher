@@ -50,7 +50,7 @@ import dataclasses
 import functools
 import os
 import shutil
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from importlib import resources
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -211,15 +211,8 @@ def entry_config(entry: EntrySettings, mode: str, inputs: RunInputs, output: Pat
     common = sections.setdefault("common", {})
     common["preprocessing_run"], common["output_dir"] = str(inputs.output_folder), str(output)
     common["export"] = {**common.get("export", {}), "enabled": True}
-    normalization = dict(common.get("normalization", {}))
-    if normalization.get("enabled") and normalization.get("scope", "biological_repeat") != "patch":
-        from morphobricks_normalization import OUTPUT_FILENAME
-
-        normalization["plane_histograms"] = str(inputs.output_folder / OUTPUT_FILENAME)
-        normalization["experiment_root"] = str(inputs.experiment_root)
-        normalization["masks_root"] = None if inputs.masks_root is None else str(inputs.masks_root)
-    if normalization:
-        common["normalization"] = normalization
+    # The normalization inputs are the run's: the file run reads its plane_histograms.parquet, and the
+    # experiment and masks folders are the ones the run is opened with (no path is set here).
     return config_from_settings({"settings_version": 1, **sections}, mode)
 
 
@@ -287,6 +280,7 @@ def run_folder(
     experiment_root: str | os.PathLike | None = None,
     masks_root: str | os.PathLike | None = None,
     check: bool = False,
+    progress: Callable | None = None,
 ) -> EntryResult:
     """Patch a validated preprocessing run folder with the settings given (Spec ADR 0007).
 
@@ -305,6 +299,9 @@ def run_folder(
     check
         True: every check and refusal, nothing written. An ``"auto"`` ``cell.patch_size`` is still
         fitted (its masks are read): the fitted side is in the identity a reuse is checked by.
+    progress
+        Optional ``progress(done, total, leaf)``, called as each output folder is patched (the
+        ``progress_callback`` of :func:`~cellpatcher.run_patching_condition_repeat_tree`).
 
     Returns
     -------
@@ -325,6 +322,39 @@ def run_folder(
     FitError
         ``FIT_NO_OBJECT``: ``cell.patch_size = "auto"`` and no plane holds an object the run keeps.
     """
+    from morphobricks_preprocessing import reuse_or_refuse
+
+    from cellpatcher.run_request import SUPPORTED_RESOLVER_VERSIONS
+
+    prepared = _prepare(run_folder, output, settings, experiment_root, masks_root)
+    found = reuse_or_refuse(  # step 6
+        prepared.target, prepared.record, supported_resolver_versions=SUPPORTED_RESOLVER_VERSIONS
+    )
+    if found is not None or check:
+        return found if found is not None else _checked_result(prepared.target, prepared.record)
+    return _compute(prepared, progress)
+
+
+@dataclasses.dataclass(frozen=True)
+class _Prepared:
+    """An entry run checked and planned, before the reuse check: what :func:`run_folder` computes."""
+
+    inputs: RunInputs
+    entry: EntrySettings
+    config: object
+    target: Path
+    record: dict
+    fit: Mapping | None
+
+
+def _prepare(
+    run_folder: str | os.PathLike,
+    output: str | os.PathLike | None,
+    settings: str | os.PathLike | Mapping | None,
+    experiment_root: str | os.PathLike | None,
+    masks_root: str | os.PathLike | None,
+) -> _Prepared:
+    """Open the run folder, resolve the settings, check the output place, fit ``"auto"`` and build the record."""
     from morphobricks_preprocessing import (
         ENTRY_FILENAME,
         brick_identity,
@@ -333,12 +363,9 @@ def run_folder(
         check_output_place,
         default_output,
         resolve_settings,
-        reuse_or_refuse,
     )
     from morphobricks_preprocessing.entry_record import recorded_settings, run_folder_part
     from morphobricks_preprocessing.run_inputs import RunInputs
-
-    from cellpatcher.run_request import SUPPORTED_RESOLVER_VERSIONS
 
     inputs = RunInputs.open(run_folder, experiment_root, masks_root)  # step 2, refusals unchanged
     given, recorded = settings, None
@@ -371,10 +398,49 @@ def run_folder(
         execution={"failed_images": []},  # the route stops at a failing image: a written output has none
         locations={"experiment_root": str(inputs.experiment_root), "masks_root": _text(inputs.masks_root)},
     )
-    found = reuse_or_refuse(target, record, supported_resolver_versions=SUPPORTED_RESOLVER_VERSIONS)  # step 6
-    if found is not None or check:
-        return found if found is not None else _checked_result(target, record)
-    return _compute(inputs, config, entry, target, record, fit)
+    return _Prepared(inputs, entry, config, target, record, fit)
+
+
+def config_for(
+    run_folder: str | os.PathLike,
+    settings: str | os.PathLike | Mapping,
+    *,
+    output: str | os.PathLike | None = None,
+    experiment_root: str | os.PathLike | None = None,
+    masks_root: str | os.PathLike | None = None,
+) -> object:
+    """Return the :class:`~cellpatcher.CellPatcherConfig` :func:`run_folder` runs with these arguments.
+
+    Every check of :func:`run_folder` before its reuse check, nothing written; an ``"auto"``
+    ``cell.patch_size`` is fitted (the config holds the fitted side). The notebook's preview, object
+    scan and parameters table use it, so they see what the export runs.
+    """
+    return _prepare(run_folder, output, settings, experiment_root, masks_root).config
+
+
+def settings_for(config: object) -> dict:
+    """Return the entry settings of a :class:`~cellpatcher.CellPatcherConfig`: what :func:`run_folder` takes.
+
+    ``common`` and the config's mode section, without the settings the run folder gives (the
+    declaration's recorded facts and the normalization paths); ``cell.exclude_border`` becomes
+    ``cell.keep_border_objects`` and export is on (the entry writes its output files).
+    """
+    import json
+
+    from cellpatcher.settings import settings_from_config
+
+    data = settings_from_config(config)
+    facts = {key for key, item in json.loads(_files()[1]).items() if "recorded_fact" in item}
+    found: dict = {"settings_version": data["settings_version"]}
+    for section in ("common", config.mode):
+        found[section] = {k: v for k, v in data.get(section, {}).items() if f"{section}.{k}" not in facts}
+    if config.mode == "cell":
+        found["cell"]["keep_border_objects"] = not config.cell.exclude_border
+    common = found["common"]
+    common["export"] = {**common.get("export", {}), "enabled": True}
+    if "normalization" in common:
+        common["normalization"] = {k: v for k, v in common["normalization"].items() if k not in PATH_KEYS}
+    return found
 
 
 def _sections(recorded: Mapping[str, object]) -> dict:
@@ -397,9 +463,7 @@ def _checked_result(target: Path, record: Mapping) -> EntryResult:
     return EntryResult(target, False, record)
 
 
-def _compute(
-    inputs: RunInputs, config: object, entry: EntrySettings, target: Path, record: Mapping, fit: Mapping | None
-) -> EntryResult:
+def _compute(prepared: _Prepared, progress: Callable | None) -> EntryResult:
     """Run the brick's route into the output folder, created exclusively, then write the record last."""
     from morphobricks_preprocessing import EntryResult, build_record, write_entry_record
     from morphobricks_preprocessing.entry_record import output_files
@@ -408,11 +472,18 @@ def _compute(
     from cellpatcher.orchestration import run_patching_condition_repeat_tree
     from cellpatcher.pipeline import RUN_CONFIG_FILENAME
 
+    inputs, config, entry, target, record, fit = (
+        prepared.inputs, prepared.config, prepared.entry, prepared.target, prepared.record, prepared.fit
+    )
     target.parent.mkdir(parents=True, exist_ok=True)
     target.mkdir()  # exclusive: a folder made since step 6 is never written into
     try:
         run_patching_condition_repeat_tree(
-            inputs.experiment_root, config=config, mask_root_path=inputs.masks_root, combine_metadata=True
+            inputs.experiment_root,
+            config=config,
+            mask_root_path=inputs.masks_root,
+            combine_metadata=True,
+            progress_callback=progress,
         )
         if fit is not None:
             _record_fit(target / RUN_CONFIG_FILENAME, fit)
