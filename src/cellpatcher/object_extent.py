@@ -163,17 +163,12 @@ def _kept_sides(
         return object_sides(mask, name)
     from morphobricks_preprocessing import border_labels
 
-    from cellpatcher.object_geometry import object_boxes
+    from cellpatcher.object_geometry import kept_objects, object_boxes
 
     boxes = object_boxes(mask, name)
     border = frozenset() if keep_border else border_labels(mask, name)
-    return {
-        int(label): int(side)
-        for label, side, area in zip(boxes.labels, boxes.side, boxes.area, strict=True)
-        if int(label) not in border
-        and (min_area is None or area >= min_area)
-        and (max_area is None or area <= max_area)
-    }
+    kept = kept_objects(boxes, border, exclude_border=not keep_border, min_area=min_area, max_area=max_area)
+    return {int(label): int(side) for label, side in zip(boxes.labels[kept], boxes.side[kept], strict=True)}
 
 
 def plane_text(key: Sequence[str], t: int | None, z: int | None) -> str:

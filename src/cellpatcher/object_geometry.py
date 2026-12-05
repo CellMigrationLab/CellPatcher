@@ -110,6 +110,52 @@ def object_boxes(labels, name: str = "the mask") -> ObjectBoxes:
     )
 
 
+def kept_objects(
+    boxes: ObjectBoxes,
+    border: frozenset[int] | set[int],
+    *,
+    exclude_border: bool,
+    min_area: int | None,
+    max_area: int | None,
+) -> np.ndarray:
+    """Return which objects of *boxes* a run keeps, one boolean per label: the one object rule.
+
+    An object is left out when it touches the image border (its label is in *border*,
+    preprocessing's ``border_labels``) and ``exclude_border`` is set, or when its area is below
+    ``min_area`` or above ``max_area`` (None: no bound). The cell strategy, the dataset scan and the
+    run's crop-extent fit all keep objects by this rule.
+    """
+    kept = np.ones(boxes.labels.shape, dtype=bool)
+    if exclude_border and border:
+        kept &= ~np.isin(boxes.labels, np.fromiter(border, dtype=np.int64))
+    if min_area is not None:
+        kept &= boxes.area >= min_area
+    if max_area is not None:
+        kept &= boxes.area <= max_area
+    return kept
+
+
+def object_centroids(labels: np.ndarray, boxes: ObjectBoxes) -> tuple[np.ndarray, np.ndarray]:
+    """Return the centroid (mean row, mean column) of every object of *boxes*, in its label order.
+
+    *labels* is the mask *boxes* was computed from. The sums are exact integers, so each centroid
+    equals ``np.mean`` of the object's pixel coordinates.
+    """
+    mask = np.asarray(labels)
+    rows, cols = np.nonzero(mask)
+    values = mask[rows, cols].astype(np.int64)
+    order = np.argsort(values, kind="stable")
+    values, rows, cols = values[order], rows[order], cols[order]
+    starts = np.searchsorted(values, boxes.labels)
+    area = boxes.area.astype(np.float64)
+    if starts.size == 0:
+        empty = np.zeros(0, dtype=np.float64)
+        return empty, empty
+    row_sums = np.add.reduceat(rows.astype(np.int64), starts)
+    col_sums = np.add.reduceat(cols.astype(np.int64), starts)
+    return row_sums / area, col_sums / area
+
+
 def object_sides(labels, name: str = "the mask") -> dict[int, int]:
     """Label -> bounding-box side (the larger of height and width) of every interior object.
 

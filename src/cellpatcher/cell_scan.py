@@ -14,7 +14,7 @@ from cellpatcher.axes import (
 )
 from cellpatcher.config import CellConfig
 from cellpatcher.mask_policy import refuse_in_memory_policy
-from cellpatcher.object_geometry import object_boxes
+from cellpatcher.object_geometry import kept_objects, object_boxes
 from cellpatcher.setting_checks import check_cell_settings
 from cellpatcher.strategies.cell import CellSegmentationStrategy
 
@@ -176,24 +176,20 @@ def scan_cell_objects(*, image_shape, labels, image_id=None, config=None, image_
     # One record per labeled object, regardless of whether it would pass
     # the size/border filters -- scan_cell_patch_size needs the excluded
     # objects too, to report why they were skipped.
-    for label, area, height, width, side in zip(boxes.labels, boxes.area, boxes.height, boxes.width, boxes.side):
+    rule = {"exclude_border": local_config.exclude_border, "min_area": local_config.min_area,
+            "max_area": local_config.max_area}
+    kept = kept_objects(boxes, border_objects, **rule)
+    for label, area, height, width, side, included in zip(
+        boxes.labels, boxes.area, boxes.height, boxes.width, boxes.side, kept, strict=True
+    ):
         label_id, area_px = int(label), int(area)
         bbox_height, bbox_width, square_size = int(height), int(width), int(side)
         touches_border = label_id in border_objects
-
-        # Border exclusion takes priority over the area check when deciding
-        # why an object is excluded, matching CellSegmentationStrategy's
-        # own precedence.
-        included = True
+        included = bool(included)
+        # The reason an object is left out: the border before the area.
         reason = None
-        if local_config.exclude_border and touches_border:
-            included = False
-            reason = "border"
-        elif area_px < local_config.min_area or (
-            local_config.max_area is not None and area_px > local_config.max_area
-        ):
-            included = False
-            reason = "area"
+        if not included:
+            reason = "border" if local_config.exclude_border and touches_border else "area"
 
         records.append(
             CellObjectRecord(
