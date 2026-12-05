@@ -107,12 +107,11 @@ def test_tree_run_patches_ome_zarr_and_tiff_images_alike(tmp_path):
     config = CellPatcherConfig(mode="grid", grid=GridConfig(tile_size=8))
     config.common.extract_arrays = True
 
-    leaves = preprocessed_tree(root, config=config)
+    result = preprocessed_tree(root, config=config)
     by_file = {}
-    for leaf in leaves:
-        for patch, array in zip(leaf.patches, leaf.patch_arrays):
-            by_file.setdefault(patch.image_file, []).append(array)
-            assert patch.source_relative_path == f"{patch.condition}/{patch.image_file}"
+    for patch, array in zip(result.patches, result.patch_arrays, strict=True):
+        by_file.setdefault(patch.image_file, []).append(array)
+        assert patch.source_relative_path == f"{patch.condition}/{patch.image_file}"
     assert set(by_file) == {"a.ome.zarr", "b.tif"}
     for zarr_patch, tiff_patch in zip(by_file["a.ome.zarr"], by_file["b.tif"]):
         np.testing.assert_array_equal(zarr_patch, tiff_patch)

@@ -18,6 +18,7 @@ route gives the same patch arrays as the exported files, patch by patch.
 from __future__ import annotations
 
 import filecmp
+import importlib.util
 import json
 import shutil
 
@@ -119,8 +120,11 @@ def _fitted(demo, settings):
 def _notebook(demo, mode, settings, output):
     """Export through the notebook, its widgets set to *settings*; return the output folder.
 
-    None for settings the notebook does not offer (the case is checked on the other routes).
+    None for settings the notebook does not offer (the case is checked on the other routes), and
+    without the notebook extra (ipywidgets), whose job checks this route.
     """
+    if importlib.util.find_spec("ipywidgets") is None:
+        return None
     from cellpatcher.notebook_ui import CellPatcherNotebook
 
     notebook = CellPatcherNotebook()

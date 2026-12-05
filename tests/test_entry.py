@@ -539,6 +539,7 @@ def test_set_refuses_a_key_that_is_both_a_value_and_a_table(changes):
 
 
 def test_the_notebook_card_refuses_another_cards_mode(monkeypatch, tmp_path):
+    pytest.importorskip("ipywidgets", reason="the notebook extra installs ipywidgets")
     import morphobricks_preprocessing.notebook_entry_card as card_module
 
     from cellpatcher.notebook_entry import entry_card

@@ -400,7 +400,7 @@
     "tests/test_normalization.py test_patch_scope_never_uses_padding: # Ruff findings line-too-long": 1,
     "tests/test_normalization.py test_the_brick_gives_the_parameters_and_arrays_of_the_earlier_code: # Ruff findings zip-without-explicit-strict": 1,
     "tests/test_normalization.py: # lines (max #)": 784,
-    "tests/test_ome_zarr_images.py test_tree_run_patches_ome_zarr_and_tiff_images_alike: # Ruff findings zip-without-explicit-strict": 2,
+    "tests/test_ome_zarr_images.py test_tree_run_patches_ome_zarr_and_tiff_images_alike: # Ruff findings zip-without-explicit-strict": 1,
     "tests/test_patch_geometry.py <module>: # Ruff findings unsorted-imports": 1,
     "tests/test_patch_geometry.py test_output_axes_follow_the_plane_policy: # Ruff findings zip-without-explicit-strict": 1,
     "tests/test_patch_geometry.py test_resized_is_true_only_where_resizing_changed_the_shape: # Ruff findings zip-without-explicit-strict": 1,
