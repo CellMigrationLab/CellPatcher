@@ -384,20 +384,34 @@ def file_run_config(config, root, axes="YX", **preprocessing):
     return config
 
 
-def preprocessed_tree(root, *, config, mask_root_path=None, axes="YX", representations=None, **kwargs):
+def leaf_folder(patch):
+    """A patch's output folder under a file run's output: ``<condition>/<biological_repeat>[/<technical_repeat>]``."""
+    parts = [patch.condition, patch.biological_repeat]
+    return "/".join(parts if patch.technical_repeat == "single" else [*parts, patch.technical_repeat])
+
+
+def by_leaf(result, value):
+    """``{leaf folder: {value(patch), ...}}`` for a file run's patches."""
+    found = {}
+    for patch in result.patches:
+        found.setdefault(leaf_folder(patch), set()).add(value(patch))
+    return found
+
+
+def preprocessed_tree(root, *, config, masks_root=None, axes="YX", representations=None, **kwargs):
     """Preprocess *root* (with its masks folder), then run the tree run through that run (CP-2a)."""
-    from cellpatcher.orchestration import run_patching_condition_repeat_tree
+    from cellpatcher.orchestration import patch_run
 
-    file_run_config(config, root, axes, masks=mask_root_path, representations=representations)
-    return run_patching_condition_repeat_tree(root, config=config, mask_root_path=mask_root_path, **kwargs)
+    file_run_config(config, root, axes, masks=masks_root, representations=representations)
+    return patch_run(root, config=config, masks_root=masks_root, **kwargs)
 
 
-def preprocessed_folder(folder, *, config, mask_folder_path=None, axes="YX", **kwargs):
+def preprocessed_folder(folder, *, config, masks_root=None, axes="YX", **kwargs):
     """Preprocess *folder* (with its masks folder), then run the folder run through that run (CP-2a)."""
-    from cellpatcher.orchestration import run_patching_pipeline
+    from cellpatcher.orchestration import patch_run
 
-    file_run_config(config, folder, axes, masks=mask_folder_path)
-    return run_patching_pipeline(folder, config=config, mask_folder_path=mask_folder_path, **kwargs)
+    file_run_config(config, folder, axes, masks=masks_root)
+    return patch_run(folder, config=config, masks_root=masks_root, **kwargs)
 
 
 def as_file_run(config, run=None):

@@ -8,10 +8,7 @@ import pytest
 
 from cellpatcher.config import CellPatcherConfig, CommonConfig, GridConfig
 from cellpatcher.errors import ZStackNotSupportedError
-from cellpatcher.orchestration import (
-    run_patching_condition_repeat_tree,
-    run_patching_pipeline,
-)
+from cellpatcher.orchestration import patch_run
 from cellpatcher.pipeline import RUN_CONFIG_FILENAME, run_patching
 from tests.helpers import (
     file_run_config,
@@ -260,7 +257,7 @@ def test_folder_run_exports_one_file_and_row_per_plane(tmp_path):
         (name, str(t)) for name in ("a.tif", "b.tif") for t in range(3)
     }
     assert rows[0]["patch_id"] == "single/single/single/a/t0000/grid-y0-x0-h8-w8"
-    assert rows[0]["patch_file"] == "single_single_single_a_t0000_grid-y0-x0-h8-w8.tif"
+    assert rows[0]["patch_file"] == "single/single/single_single_single_a_t0000_grid-y0-x0-h8-w8.tif"
     saved = json.loads((tmp_path / "out" / RUN_CONFIG_FILENAME).read_text(encoding="utf-8"))
     assert saved["common"]["t_policy"] == "all"
 
@@ -288,7 +285,7 @@ def test_mask_axes_that_agree_with_the_mask_header_are_accepted(tmp_path):
     write_tiff(mask_folder / "a_cells.tif", mask, "TYX")
     config = _cell_config(image_axes="YX", mask_axes="YX", t_policy="all")
 
-    result = preprocessed_folder(image_folder, config=config, mask_folder_path=mask_folder, axes="TYX")
+    result = preprocessed_folder(image_folder, config=config, masks_root=mask_folder, axes="TYX")
     assert [p.t for p in result.patches] == [0, 1, 2]
 
 
@@ -300,7 +297,7 @@ def test_a_file_run_refuses_declared_image_axes(tmp_path):
     for declared, policy in (("ZYX", {"z_policy": "all"}), ("CYX", {})):
         config = file_run_config(_grid_config(image_axes=declared, **policy), tmp_path / "exp", "TYX")
         with pytest.raises(ValueError, match=rf"common.image_axes='{declared}': each image's \(and mask's\) axes"):
-            run_patching_pipeline(str(tmp_path / "exp"), config=config)
+            patch_run(str(tmp_path / "exp"), config=config)
 
 
 def test_a_run_mixing_stacks_and_single_planes_patches_both(tmp_path):
@@ -311,8 +308,9 @@ def test_a_run_mixing_stacks_and_single_planes_patches_both(tmp_path):
     write_tiff(root / "a_cond" / "r1" / "a.tif", _stack(), "TYX")
     write_tiff(root / "b_cond" / "r1" / "b.tif", _stack((1, 16, 16)), "TYX")
     config = file_run_config(_grid_config("YX", t_policy="all"), root, "TYX", missing_as_singleton=True)
-    leaves = run_patching_condition_repeat_tree(str(root), config=config)
-    assert [sorted({p.t for p in leaf.result.patches}, key=str) for leaf in leaves] == [[0, 1, 2], [None]]
+    patches = patch_run(str(root), config=config).patches
+    planes = [sorted({p.t for p in patches if p.condition == condition}, key=str) for condition in ("a_cond", "b_cond")]
+    assert planes == [[0, 1, 2], [None]]
 
 
 def test_a_plain_stack_without_axis_metadata_keeps_its_declared_axes(tmp_path):
@@ -324,7 +322,7 @@ def test_a_plain_stack_without_axis_metadata_keeps_its_declared_axes(tmp_path):
     tifffile.imwrite(tmp_path / "exp" / "a.tif", _stack().astype(np.uint16), photometric="minisblack", metadata=None)
     assert tifffile.TiffFile(tmp_path / "exp" / "a.tif").series[0].axes == "IYX"
     config = file_run_config(_grid_config("YX", t_policy="all"), tmp_path / "exp", "TYX", stored="IYX")
-    result = run_patching_pipeline(str(tmp_path / "exp"), config=config)
+    result = patch_run(str(tmp_path / "exp"), config=config)
     assert sorted({p.t for p in result.patches}) == [0, 1, 2]
 
 
@@ -361,7 +359,7 @@ def test_a_file_run_with_t_masks_and_t_policy_keep_names_t_policy_not_mask_axes(
     image_folder, mask_folder = _tcyx_run_with_tyx_masks(tmp_path)
     config = _cell_config(image_axes="YX", mask_axes="YX")  # t_policy is the default "keep"
     with pytest.raises(ValueError, match=r"axes 'TYX'.* have T planes.*Set common.t_policy") as caught:
-        preprocessed_folder(image_folder, config=config, mask_folder_path=mask_folder, axes="TCYX")
+        preprocessed_folder(image_folder, config=config, masks_root=mask_folder, axes="TCYX")
     assert "mask_axes" not in str(caught.value)
     assert "preprocessing run's masks" in str(caught.value)
 
@@ -370,7 +368,7 @@ def test_a_file_run_with_t_masks_and_t_policy_keep_names_t_policy_not_mask_axes(
 def test_the_t_policy_the_message_names_patches_that_run(tmp_path, policy):
     image_folder, mask_folder = _tcyx_run_with_tyx_masks(tmp_path)
     config = _cell_config(image_axes="YX", mask_axes="YX", t_policy=policy)
-    result = preprocessed_folder(image_folder, config=config, mask_folder_path=mask_folder, axes="TCYX")
+    result = preprocessed_folder(image_folder, config=config, masks_root=mask_folder, axes="TCYX")
     assert len(result.patches) == (3 if policy == "all" else 1)
 
 

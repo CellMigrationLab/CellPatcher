@@ -18,7 +18,7 @@ from cellpatcher.config import CellPatcherConfig, GridConfig, NormalizationConfi
 from cellpatcher.delivery import iter_exported_patches
 from cellpatcher.export import export_patches, read_patch_table, save_patch_array, tiff_layout
 from cellpatcher.io import read_array
-from cellpatcher.orchestration import run_patching_condition_repeat_tree
+from cellpatcher.orchestration import patch_run
 from cellpatcher.pipeline import run_patching
 from cellpatcher.types import PatchRegion
 
@@ -223,8 +223,7 @@ def _file_grid(tmp_path, run):
 
 
 def _exported(results):
-    return [(Path(path), patch) for leaf in results
-            for path, patch in zip(leaf.result.exported_files, leaf.result.patches, strict=True)]
+    return [(Path(path), patch) for path, patch in zip(results.exported_files, results.patches, strict=True)]
 
 
 @needs_preprocessing
@@ -237,7 +236,7 @@ def test_a_file_run_of_rgb_units_writes_rgb_without_normalization(tmp_path):
     run = make_described_run(tmp_path / "v28", _fixture("v28"))
     with warnings.catch_warnings():
         warnings.simplefilter("error", DeprecationWarning)
-        results = run_patching_condition_repeat_tree(run.experiment, config=_file_grid(tmp_path, run))
+        results = patch_run(run.experiment, config=_file_grid(tmp_path, run))
     exported = _exported(results)
     assert exported
     for path, patch in exported:
@@ -259,7 +258,7 @@ def test_a_file_run_of_channel_units_writes_planes_with_the_channel_ids(tmp_path
     run = make_described_run(tmp_path / "v07", _fixture("v07"))
     with warnings.catch_warnings():
         warnings.simplefilter("error", DeprecationWarning)
-        results = run_patching_condition_repeat_tree(run.experiment, config=_file_grid(tmp_path, run))
+        results = patch_run(run.experiment, config=_file_grid(tmp_path, run))
     exported = _exported(results)
     assert exported
     for path, patch in exported:

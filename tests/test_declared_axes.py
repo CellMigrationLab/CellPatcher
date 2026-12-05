@@ -16,7 +16,7 @@ import tifffile
 
 from cellpatcher.config import CellPatcherConfig, GridConfig
 from cellpatcher.export import IMAGE_TABLE_FILENAME
-from cellpatcher.orchestration import run_patching_pipeline
+from cellpatcher.orchestration import patch_run
 from cellpatcher.pipeline import run_patching
 from tests.helpers import (
     file_run_config,
@@ -55,10 +55,10 @@ def test_y_and_x_declared_swapped_are_refused_never_read_transposed(tmp_path):
     config = file_run_config(_grid_config("TXY", tmp_path / "out"), tmp_path / "exp", "TYX")
     config.common.t_policy, config.common.t_index = "select", 1
     with pytest.raises(ValueError, match=r"common.image_axes='TXY': each image's \(and mask's\) axes are the roles"):
-        run_patching_pipeline(str(tmp_path / "exp"), config=config)
+        patch_run(str(tmp_path / "exp"), config=config)
     assert not (tmp_path / "out").exists()
     config.common.image_axes = "YX"
-    result = run_patching_pipeline(str(tmp_path / "exp"), config=config)
+    result = patch_run(str(tmp_path / "exp"), config=config)
     patch = result.patches[0]
     assert np.array_equal(result.patch_arrays[0], image[1, patch.y0:patch.y1, patch.x0:patch.x1])
 
@@ -84,7 +84,7 @@ def test_a_mask_declared_swapped_is_refused(tmp_path):
     write_tiff(tmp_path / "masks" / "a_cells.tif", np.ascontiguousarray(labels.T.astype(np.uint16)), "YX")
     config = file_run_config(_cell_config("YX", "XY"), tmp_path / "exp", masks=tmp_path / "masks")
     with pytest.raises(ValueError, match=r"common.mask_axes='XY': each image's \(and mask's\) axes"):
-        run_patching_pipeline(str(tmp_path / "exp"), config=config, mask_folder_path=str(tmp_path / "masks"))
+        patch_run(str(tmp_path / "exp"), config=config, masks_root=str(tmp_path / "masks"))
 
 
 @pytest.mark.parametrize("mode", ["cell", "random"])

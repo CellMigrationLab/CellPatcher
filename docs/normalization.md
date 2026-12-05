@@ -49,9 +49,9 @@ In Python:
 from cellpatcher import load_settings, run_folder, update_settings
 
 settings = update_settings(load_settings(), {
-    "mode": "grid",
     "grid": {"tile_size": 128},
     "common": {
+        "mode": "grid",
         "t_policy": "all",               # one patch per T frame (needed for time series)
         "normalization": {
             "enabled": True,             # the CSV scopes read the run's own plane_histograms.parquet
@@ -64,7 +64,7 @@ settings = update_settings(load_settings(), {
 result = run_folder("./experiment_MorphoBricks_Preprocessing", settings=settings)
 ```
 
-The same on the command line: `cellpatcher run ./experiment_MorphoBricks_Preprocessing --set mode=grid
+The same on the command line: `cellpatcher run ./experiment_MorphoBricks_Preprocessing --set common.mode=grid
 --set grid.tile_size=128 --set common.t_policy=all --set common.normalization.enabled=true --set
 common.normalization.scope=fov`.
 

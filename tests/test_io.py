@@ -98,7 +98,7 @@ from cellpatcher import CellPatcherConfig
 from cellpatcher.config import CommonConfig, GridConfig
 
 
-def test_run_patching_pipeline_folder_cell_mode(tmp_path):
+def test_patch_run_folder_cell_mode(tmp_path):
     img_dir = tmp_path / "images"
     mask_dir = tmp_path / "masks"
     img_dir.mkdir()
@@ -114,30 +114,30 @@ def test_run_patching_pipeline_folder_cell_mode(tmp_path):
     config = file_run_config(CellPatcherConfig(mode="cell"), img_dir, masks=mask_dir)
     config.cell.patch_size = 8
 
-    result = run_patching_pipeline(img_dir, mask_folder_path=mask_dir, config=config)
+    result = patch_run(img_dir, masks_root=mask_dir, config=config)
     assert len(result.patches) == 1
 
 
-def test_run_patching_pipeline_folder_cell_requires_masks(tmp_path):
+def test_patch_run_folder_cell_requires_masks(tmp_path):
     img_dir = tmp_path / "images"
     img_dir.mkdir()
     write_array(img_dir / "a.tif", np.zeros((8, 8), dtype=np.float32), axes="YX")
 
     config = file_run_config(CellPatcherConfig(mode="cell"), img_dir)  # a run without masks
     with pytest.raises(ValueError, match="mode='cell' reads masks, but the preprocessing run .* recorded none"):
-        run_patching_pipeline(img_dir, config=config)
+        patch_run(img_dir, config=config)
 
-from cellpatcher.orchestration import run_patching_condition_repeat_tree, run_patching_pipeline
+from cellpatcher.orchestration import patch_run
 
 
-def test_run_patching_pipeline_folder_grid_mode(tmp_path):
+def test_patch_run_folder_grid_mode(tmp_path):
     img_dir = tmp_path / "images"
     img_dir.mkdir()
     write_array(img_dir / "a.tif", np.arange(64).reshape(8, 8), axes="YX")
 
     config = file_run_config(CellPatcherConfig(mode="grid"), img_dir)
     config.grid.tile_size = 4
-    result = run_patching_pipeline(img_dir, config=config)
+    result = patch_run(img_dir, config=config)
     assert len(result.patches) == 4
 
 
@@ -156,14 +156,14 @@ def test_grid_and_whole_fov_folder_runs_take_a_moved_masks_folder(tmp_path, mode
     config.grid.tile_size = 4
     shutil.move(mask_dir, tmp_path / "moved")
     with pytest.raises(PreprocessingCheckError) as refused:
-        run_patching_pipeline(img_dir, config=config)  # checked where the run recorded it: gone
+        patch_run(img_dir, config=config)  # checked where the run recorded it: gone
     # Spec ADR 0007: no recorded mask where the run read them is RUN_FOLDER_MOVED, naming that masks root.
     passed_on(refused, "RUN_FOLDER_MOVED", (str(mask_dir),))
-    result = run_patching_pipeline(img_dir, config=config, mask_folder_path=tmp_path / "moved")
+    result = patch_run(img_dir, config=config, masks_root=tmp_path / "moved")
     assert result.patches and all(patch.mask_file is None for patch in result.patches)
 
 
-def test_run_patching_pipeline_random_mode_with_optional_mask(tmp_path):
+def test_patch_run_random_mode_with_optional_mask(tmp_path):
     """random mode accepts an optional mask folder to restrict sampling region."""
     img_dir = tmp_path / "images"
     mask_dir = tmp_path / "masks"
@@ -181,11 +181,11 @@ def test_run_patching_pipeline_random_mode_with_optional_mask(tmp_path):
     config.random.patch_size = 4
     config.random.n_patches = 5
     config.random.seed = 0
-    result = run_patching_pipeline(img_dir, config=config, mask_folder_path=mask_dir)
+    result = patch_run(img_dir, config=config, masks_root=mask_dir)
     assert len(result.patches) == 5
 
 
-def test_run_patching_pipeline_random_mode_without_mask(tmp_path):
+def test_patch_run_random_mode_without_mask(tmp_path):
     """random mode works without a mask folder."""
     img_dir = tmp_path / "images"
     img_dir.mkdir()
@@ -194,7 +194,7 @@ def test_run_patching_pipeline_random_mode_without_mask(tmp_path):
     config = file_run_config(CellPatcherConfig(mode="random"), img_dir)
     config.random.patch_size = 4
     config.random.n_patches = 3
-    result = run_patching_pipeline(img_dir, config=config)
+    result = patch_run(img_dir, config=config)
     assert len(result.patches) == 3
 
 
@@ -232,7 +232,7 @@ def test_loaded_settings_are_usable_for_patching(tmp_path):
     loaded.grid.tile_size = 4
     file_run_config(loaded, img_dir)
 
-    result = run_patching_pipeline(img_dir, config=loaded)
+    result = patch_run(img_dir, config=loaded)
     assert len(result.patches) == 4
 
 
@@ -336,22 +336,15 @@ def test_a_mask_the_run_did_not_pair_is_refused_not_dropped(tmp_path):
         validate_image_and_mask_folders(img_dir, mask_dir, preprocessing_run=run)
 
 
-def test_a_folder_run_refuses_a_folder_of_image_subfolders(tmp_path):
-    img_dir, _ = _folders(tmp_path, ["ctrl/a.tif", "treated/b.tif"], [])
-    config = file_run_config(CellPatcherConfig(mode="grid", grid=GridConfig(tile_size=4)), img_dir)
-    with pytest.raises(ValueError, match=r"run has 2 conditions or biological repeats.*run_patching_condition_repeat_tree"):
-        run_patching_pipeline(img_dir, config=config)
-
-
 def test_the_former_matching_options_are_unknown_keywords(tmp_path):
     # Removed in v0.1.1 (D86); since the compatibility sweep (CP-7) plain unexpected keywords.
     img_dir, mask_dir = _folders(tmp_path, ["a.tif"], ["a_mask.tif"])
     with pytest.raises(TypeError, match="strategy"):
         validate_image_and_mask_folders(img_dir, mask_dir, strategy="exact_or_suffix")
     with pytest.raises(TypeError, match="case_sensitive"):
-        run_patching_pipeline(img_dir, mask_folder_path=mask_dir, case_sensitive=False)
+        patch_run(img_dir, masks_root=mask_dir, case_sensitive=False)
     with pytest.raises(TypeError, match="mask_suffixes"):
-        run_patching_condition_repeat_tree(img_dir, mask_root_path=mask_dir, mask_suffixes=("_mask",))
+        patch_run(img_dir, masks_root=mask_dir, mask_suffixes=("_mask",))
 
 
 def test_the_former_matchers_are_gone():
@@ -384,4 +377,4 @@ def test_mask_axes_cannot_read_a_named_z_stack_as_label_channels(tmp_path, mask_
     config.common.mask_axes = mask_axes
     config.cell.exclude_border = False
     with pytest.raises(ValueError, match=rf"common\.mask_axes='{mask_axes}': each image's \(and mask's\) axes are the roles"):
-        run_patching_pipeline(img_dir, config=config, mask_folder_path=mask_dir)
+        patch_run(img_dir, config=config, masks_root=mask_dir)

@@ -27,7 +27,7 @@ import pytest
 import tifffile
 
 from cellpatcher.config import CellPatcherConfig
-from cellpatcher.orchestration import run_patching_condition_repeat_tree
+from cellpatcher.orchestration import patch_run
 from cellpatcher.pipeline import run_patching
 
 VALID = Path(__file__).parent / "spec_fixtures" / "fixtures" / "valid"
@@ -85,10 +85,8 @@ def _config(run, scope, output=None, *, partial=None, mode="grid", **sections):
 
 
 def _patches(run, config):
-    leaves = run_patching_condition_repeat_tree(run.experiment, config=config,
-                                                combine_metadata=config.export.enabled)
-    return [(patch, array) for leaf in leaves for patch, array in zip(leaf.result.patches, leaf.result.patch_arrays,
-                                                                       strict=True)]
+    result = patch_run(run.experiment, config=config)
+    return list(zip(result.patches, result.patch_arrays, strict=True))
 
 
 @functools.cache

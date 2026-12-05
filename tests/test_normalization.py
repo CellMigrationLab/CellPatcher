@@ -15,7 +15,7 @@ import numpy as np
 import pytest
 
 from cellpatcher.config import CellPatcherConfig, GridConfig, NormalizationConfig
-from cellpatcher.orchestration import run_patching_condition_repeat_tree, run_patching_pipeline
+from cellpatcher.orchestration import patch_run
 from cellpatcher.pipeline import RUN_CONFIG_FILENAME, run_patching
 from cellpatcher.statistics import PreprocessingCheckError
 from tests.helpers import load_run_config, named, refused_by_run_folder, run_described, write_tiff as _write_tiff
@@ -71,7 +71,7 @@ def _file(config):  # a file run reads through the preprocessing run that wrote 
     return config
 
 
-_tree = lambda root, config, **kwargs: run_patching_condition_repeat_tree(root, config=_file(config), **kwargs)
+_tree = lambda root, config, **kwargs: patch_run(root, config=_file(config), **kwargs)
 
 
 def _read_csv(path):
@@ -103,7 +103,7 @@ def experiment(tmp_path):
 
 
 def _patches_by_image(results):
-    return {patch.source_relative_path: patch for leaf in results for patch in leaf.result.patches}
+    return {patch.source_relative_path: patch for patch in results.patches}
 
 
 def test_a_tree_of_links_matches_the_brick_statistics(experiment, tmp_path):
@@ -121,7 +121,7 @@ def test_a_tree_of_links_matches_the_brick_statistics(experiment, tmp_path):
 
     results = _tree(linked, _config(csv_path))
 
-    patches = [patch for leaf in results for patch in leaf.result.patches]
+    patches = [patch for patch in results.patches]
     assert {patch.source_relative_path for patch in patches} == set(IMAGES)
     assert all(patch.normalization_scope == "fov" for patch in patches)
 
@@ -188,23 +188,22 @@ def test_fov_scope_pools_every_z_plane_of_the_image_per_channel(experiment, tmp_
     config = _config(csv_path, scope="fov")
     config.export.enabled, config.common.output_dir = True, str(tmp_path / "out")
 
-    results = _tree(root, config, combine_metadata=True)
+    result = _tree(root, config)
 
-    for leaf in results:
-        for patch, array in zip(leaf.result.patches, leaf.result.patch_arrays):
-            stack = stacks[patch.source_relative_path]
-            lows, highs = stack.min(axis=(0, 2, 3)), stack.max(axis=(0, 2, 3))  # per channel, all T
-            raw = stack[patch.t, :, patch.y0:patch.y1, patch.x0:patch.x1].astype(np.float64)
-            expected = (raw - lows[:, None, None]) / (highs - lows)[:, None, None]
-            assert array.dtype == np.float32
-            np.testing.assert_allclose(array, expected, rtol=1e-6)
-            assert patch.normalization_parameters.offset == tuple(float(v) for v in lows)
-            assert patch.normalization_parameters.channels == ("C0", "C1")
-            assert patch.normalization_channels == ("C0", "C1")
-            assert (patch.normalization_method, patch.normalization_scope, patch.normalization_group) == (
-                "min-max", "fov", patch.source_relative_path,
-            )
-            assert patch.normalization_exact is True
+    for patch, array in zip(result.patches, result.patch_arrays):
+        stack = stacks[patch.source_relative_path]
+        lows, highs = stack.min(axis=(0, 2, 3)), stack.max(axis=(0, 2, 3))  # per channel, all T
+        raw = stack[patch.t, :, patch.y0:patch.y1, patch.x0:patch.x1].astype(np.float64)
+        expected = (raw - lows[:, None, None]) / (highs - lows)[:, None, None]
+        assert array.dtype == np.float32
+        np.testing.assert_allclose(array, expected, rtol=1e-6)
+        assert patch.normalization_parameters.offset == tuple(float(v) for v in lows)
+        assert patch.normalization_parameters.channels == ("C0", "C1")
+        assert patch.normalization_channels == ("C0", "C1")
+        assert (patch.normalization_method, patch.normalization_scope, patch.normalization_group) == (
+            "min-max", "fov", patch.source_relative_path,
+        )
+        assert patch.normalization_exact is True
 
     header, rows = _read_csv(tmp_path / "out" / "patches.csv")
     start = header.index("source_relative_path")
@@ -257,8 +256,8 @@ def test_per_time_point_gives_each_time_point_its_own_parameters(tmp_path):
     config = _config(csv_path, image_axes="TYX", per_time_point=True)
     config.common.t_policy = "all"
 
-    (leaf,) = _tree(root, config)
-    by_t = {patch.t: patch for patch in leaf.result.patches}
+    leaf = _tree(root, config)
+    by_t = {patch.t: patch for patch in leaf.patches}
     assert (by_t[0].normalization_parameters.offset, by_t[1].normalization_parameters.offset) == ((0.0,), (100.0,))
     assert by_t[1].normalization_group == "control/a.tif::t=1"
 
@@ -283,7 +282,7 @@ def test_split_channels_keep_their_own_parameters(experiment):
     config = _config(csv_path)
     config.extraction.split_channels = True
     results = _tree(root, config)
-    patches = [p for leaf in results for p in leaf.result.patches if p.source_relative_path == "control/bio1/a.tif"]
+    patches = [p for p in results.patches if p.source_relative_path == "control/bio1/a.tif"]
     offsets = {(p.c, p.normalization_parameters.channels, p.normalization_parameters.offset) for p in patches}
     assert len(offsets) == 2 and all(channels == (f"C{c}",) and len(offset) == 1 for c, channels, offset in offsets)
     assert all(p.normalization_channels == (f"C{p.c}",) for p in patches)
@@ -400,9 +399,9 @@ def test_normalization_off_leaves_arrays_and_columns_unchanged(experiment):
     config = _config(csv_path)
     config.normalization.enabled = False
     results = _tree(root, config)
-    assert results[0].result.patch_arrays[0].dtype == np.uint8
+    assert results.patch_arrays[0].dtype == np.uint8
     columns = [*NORMALIZATION_COLUMNS, "normalization_parameters"]
-    assert {getattr(p, column) for leaf in results for p in leaf.result.patches for column in columns} == {None}
+    assert {getattr(p, column) for p in results.patches for column in columns} == {None}
 
 
 # ---------------------------------------------------------------------------
@@ -486,7 +485,7 @@ def test_a_flat_folder_run_normalizes_against_its_own_preprocessing(tmp_path):
     _write_tiff(folder / "a.tif", image, "YX")
     csv_path = _preprocess(folder, tmp_path / "preprocessing", "YX")
 
-    result = run_patching_pipeline(folder, config=_file(_config(csv_path, image_axes="YX")))
+    result = patch_run(folder, config=_file(_config(csv_path, image_axes="YX")))
     found = {
         (p.source_relative_path, p.normalization_parameters.offset, p.normalization_parameters.scale)
         for p in result.patches
@@ -508,7 +507,7 @@ def test_a_table_with_the_robust_histogram_range_normalizes(tmp_path):
     )
 
     config = _config(robust, image_axes="YX", method="percentile")
-    result = run_patching_pipeline(folder, config=_file(config))  # the checks of every plane pass
+    result = patch_run(folder, config=_file(config))  # the checks of every plane pass
     parameters = {p.normalization_parameters for p in result.patches}
     assert len(parameters) == 1
     (only,) = parameters
@@ -519,7 +518,7 @@ def test_a_table_with_the_robust_histogram_range_normalizes(tmp_path):
     # With the default range the same image gives no intensity spread to normalize by.
     minmax = _preprocess(folder, tmp_path / "minmax", "YX")
     with pytest.raises(ValueError, match="zero intensity spread"):
-        run_patching_pipeline(folder, config=_file(_config(minmax, image_axes="YX", method="percentile")))
+        patch_run(folder, config=_file(_config(minmax, image_axes="YX", method="percentile")))
 
 
 def test_clip_comes_after_normalizing_and_before_resizing():
@@ -550,7 +549,7 @@ def test_split_channel_rows_fill_only_their_own_channel_pair(experiment, tmp_pat
     config = _config(csv_path)
     config.extraction.split_channels = True
     config.export.enabled, config.common.output_dir = True, str(tmp_path / "out")
-    _tree(root, config, combine_metadata=True)
+    _tree(root, config)
 
     header, rows = _read_csv(tmp_path / "out" / "patches.csv")
     assert header[header.index("normalization_exact") + 1 :][:6] == CHANNEL_COLUMNS
@@ -568,7 +567,7 @@ def test_a_selected_channel_row_fills_only_its_channel_pair(experiment, tmp_path
     config = _config(csv_path)
     config.extraction.split_channels = ["C1"]  # by its ID in the test description
     config.export.enabled, config.common.output_dir = True, str(tmp_path / "out")
-    _tree(root, config, combine_metadata=True)
+    _tree(root, config)
 
     header, rows = _read_csv(tmp_path / "out" / "patches.csv")
     assert rows and {row["c"] for row in rows} == {"1"}
@@ -591,22 +590,21 @@ def test_the_brick_gives_the_parameters_and_arrays_of_the_earlier_code(experimen
     config = _config(
         csv_path, scope="biological_repeat", method="percentile", percentile=(2.0, 98.0), clip=(0.0, 1.0)
     )
-    results = _tree(root, config)
+    result = _tree(root, config)
     records = load_plane_statistics(csv_path).records
-    for leaf in results:
-        for patch, array in zip(leaf.result.patches, leaf.result.patch_arrays):
-            members = [r for r in records if r.biological_repeat == patch.biological_repeat]
-            old = [
-                mbn.percentile_range(mbn.PooledHistogram(r.channel_histogram(c) for r in members), 2.0, 98.0)
-                for c in ("C0", "C1")
-            ]
-            assert patch.normalization_parameters.offset == tuple(p.offset for p in old)
-            assert patch.normalization_parameters.scale == tuple(p.scale for p in old)
-            assert patch.normalization_method == old[0].method
-            stack = stacks[patch.source_relative_path]
-            raw = stack[patch.t, :, patch.y0 : patch.y1, patch.x0 : patch.x1]
-            expected = np.stack([p.apply(raw[c], clip=(0.0, 1.0), dtype=np.float32) for c, p in enumerate(old)])
-            np.testing.assert_array_equal(array, expected)
+    for patch, array in zip(result.patches, result.patch_arrays):
+        members = [r for r in records if r.biological_repeat == patch.biological_repeat]
+        old = [
+            mbn.percentile_range(mbn.PooledHistogram(r.channel_histogram(c) for r in members), 2.0, 98.0)
+            for c in ("C0", "C1")
+        ]
+        assert patch.normalization_parameters.offset == tuple(p.offset for p in old)
+        assert patch.normalization_parameters.scale == tuple(p.scale for p in old)
+        assert patch.normalization_method == old[0].method
+        stack = stacks[patch.source_relative_path]
+        raw = stack[patch.t, :, patch.y0 : patch.y1, patch.x0 : patch.x1]
+        expected = np.stack([p.apply(raw[c], clip=(0.0, 1.0), dtype=np.float32) for c, p in enumerate(old)])
+        np.testing.assert_array_equal(array, expected)
 
 
 def test_clipping_after_the_brick_equals_clipping_before_rounding():
@@ -638,7 +636,7 @@ def test_run_config_records_the_brick_settings_and_the_description(experiment, t
     for scope in ("fov", "biological_repeat"):
         config = _config(csv_path, scope=scope, pooling="conditions")
         config.export.enabled, config.common.output_dir = True, str(tmp_path / scope)
-        _tree(root, config, combine_metadata=True)
+        _tree(root, config)
         saved = json.loads((tmp_path / scope / RUN_CONFIG_FILENAME).read_text(encoding="utf-8"))
         assert saved["normalization_settings"]["scope"] == scope
         assert "experiment_design" not in saved["normalization"]
@@ -722,8 +720,7 @@ def test_raw_patches_of_a_removed_scope_are_refused_on_load(experiment, tmp_path
     config = _config(csv_path)
     config.export.enabled, config.common.output_dir = True, str(tmp_path / "out")
     config.normalization.export_values = "raw"
-    results = _tree(root, config, combine_metadata=True)
-    assert any(leaf.result.patches for leaf in results)
+    assert _tree(root, config).patches
 
     # The same files as a run at the removed condition scope would have left them, rows included (#37).
     run_config, table = tmp_path / "out" / RUN_CONFIG_FILENAME, tmp_path / "out" / "patches.csv"

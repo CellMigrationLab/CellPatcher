@@ -161,7 +161,7 @@ Controls whether and how patch arrays are written to disk.
 | `enabled` | `bool` | `False` | **Not a setting** (a run folder is always exported; `run_patching(settings=...)` never). Master switch for file export. When `True`, patch arrays are written to `common.output_dir`. |
 | `save_metadata_csv` | `bool` | `True` | When `True`, a `patches.csv` file with per-patch metadata is written alongside the patch files, together with the per-image table `images.csv` (see "Per-image table" below) and the per-position table `positions.csv` (see "Per-position table"). |
 | `image_format` | `str` | `"tif"` | Output file format. One of `"tif"`, `"tiff"` (both write TIFF), or `"npy"` (NumPy binary). See "TIFF patches" below. |
-| `save_run_config` | `bool` | `True` | When `True`, `run_config.json` (the full serialized config) is written next to the patch files and named in every row's `config_file`. A run folder's tree run (`combine_metadata=True`) turns it off per folder and writes one for the whole tree instead. |
+| `save_run_config` | `bool` | `True` | When `True`, `run_config.json` (the full serialized config) is written next to the patch files and named in every row's `config_file`. A run folder's file run writes one, at the output root, for every folder. |
 
 > To export files, set `export.enabled=True` **and** `common.output_dir` to a valid path. Enabling export automatically triggers array extraction even if `common.extract_arrays=False`.
 
@@ -296,16 +296,15 @@ mode=None)`, `config_from_settings(settings, mode=None)` and `settings_from_conf
 setting, its default, unit and help are declared once, in the package's `defaults.toml`
 (`tests/test_settings.py` holds it equal to the dataclasses on this page).
 
-A settings file is TOML (JSON by its `.json` suffix): `settings_version = 1`, `mode = "..."`, then
+A settings file is TOML (JSON by its `.json` suffix): `settings_version = 1`, then
 sections of `key = value` lines. `save_settings` and `cellpatcher settings -o` write every setting
 with its help as a comment, the settings that are off as commented lines; a file may also keep only
 what it changes (the rest is the default):
 
 | Key or section | Holds |
 |---|---|
-| `mode` | The patch mode: `cell` (default), `grid`, `random` or `whole_fov` |
-| `common` | What every mode uses: `z_policy`, `z_index`, `t_policy`, `t_index`, and the sub-tables `filters`, `export`, `extraction` (`pad_mode`, `constant_values`, `output_size`, `resize_order`, `split_channels`), `matching` (`mask_type`) and `normalization` (merged key by key) |
-| `cell`, `grid`, `random`, `whole_fov` | What only that mode uses; only `mode`'s section is used, the others are kept and checked |
+| `common` | What every mode uses: `mode` (the patch mode: `cell` (default), `grid`, `random` or `whole_fov`), `z_policy`, `z_index`, `t_policy`, `t_index`, and the sub-tables `filters`, `export`, `extraction` (`pad_mode`, `constant_values`, `output_size`, `resize_order`, `split_channels`), `matching` (`mask_type`) and `normalization` (merged key by key) |
+| `cell`, `grid`, `random`, `whole_fov` | What only that mode uses; only `common.mode`'s section is used, the others are kept and checked |
 
 `[common]` plus the mode's section is exactly what one run uses (`request_parameters(settings)`
 gives them as one flat mapping), so a brick can read or change a mode's settings without knowing the
@@ -316,6 +315,8 @@ reach the config in cell mode only; under `[common]` they are refused, naming `[
 
 ```toml
 settings_version = 1
+
+[common]
 mode = "grid"
 
 [common.normalization]
@@ -326,8 +327,8 @@ scope = "fov"
 tile_size = 64
 ```
 
-With `--set`, a key is `mode` or a dotted path, and a value is TOML or a bare word:
-`--set mode=grid --set grid.tile_size=64 --set common.normalization.scope=fov`.
+With `--set`, a key is a dotted path, and a value is TOML or a bare word:
+`--set common.mode=grid --set grid.tile_size=64 --set common.normalization.scope=fov`.
 
 A setting that is `None` by default (`extraction.output_size`, `matching.mask_type`, `cell.max_area`,
 ...) is off: it is absent until set, and setting it to `None` turns it off again. An explicit `None`
@@ -341,11 +342,12 @@ that is not a default (`random.seed = None`, unseeded) cannot be written to TOML
 folder's). `cell.exclude_border` is written `cell.keep_border_objects`.
 
 **Old files stay readable.** `load_settings` reads a settings file of one mode section without
-`mode` (that section is the mode), a JSON config written before v0.10.0 and a `run_config.json`,
+`common.mode` (that section is the mode), a JSON config written before v0.10.0 and a `run_config.json`,
 as settings: what is not a setting and the run records are left out, `exclude_border` becomes
 `keep_border_objects`, the cell-only fields move to `[cell]`, and the old scope word `image` is read as `fov`. The functions
 `save_default_config`, `save_config_for_mode`, `load_config`, `apply_overrides`, `default_config`,
-`run_patching_pipeline` and `run_patching_condition_repeat_tree` were removed (owner decision of
+`run_patching_pipeline`, `run_patching_condition_repeat_tree` (now the one file run
+`cellpatcher.orchestration.patch_run` that `run_folder` calls, with one set of tables) were removed (owner decision of
 5 December 2026). `run_config.json` is a run record, not a settings file; its format (version 2) is
 unchanged.
 
@@ -487,7 +489,7 @@ Since v0.2.0 (CP-2a) folder and tree runs read OME-Zarr images and their label i
 
 ### Condition/biological-repeat folder trees
 
-`cellpatcher.run_folder` patches a MorphoBricks-style experiment once per leaf of its preprocessing run (the images' recorded condition, biological and technical repeat; the internal tree run `cellpatcher.orchestration.run_patching_condition_repeat_tree`). The level below each condition is the **biological repeat**. The MorphoBricks folder hierarchy is `experiment/condition/biological_repeat/technical_repeat/images`, with levels omitted only from the bottom up (a level's meaning comes from its position); CellPatcher reads all three levels:
+`cellpatcher.run_folder` patches a MorphoBricks-style experiment once per leaf of its preprocessing run (the images' recorded condition, biological and technical repeat; the internal file run `cellpatcher.orchestration.patch_run`): each leaf's patch files go to its own output subfolder, and one `patches.csv`, `images.csv`, `positions.csv` and `run_config.json` at the output root cover every leaf. The level below each condition is the **biological repeat**. The MorphoBricks folder hierarchy is `experiment/condition/biological_repeat/technical_repeat/images`, with levels omitted only from the bottom up (a level's meaning comes from its position); CellPatcher reads all three levels:
 
 - `<condition>/<biological_repeat>/<image files>` — one or more biological-repeat subfolders, each its own biological repeat.
 - `<condition>/<image files>` — **no biological-repeat subfolder.** The whole condition folder is treated as a single implicit biological repeat, labeled `cellpatcher.SINGLE_BIOLOGICAL_REPEAT_LABEL` (`"single"`) — consistently in the discovered `biological_repeat` value, the `condition`/`biological_repeat` stamped on every patch from that folder, and (when exporting) its own `<output_dir>/<condition>/single/` output subfolder, same as an explicit biological repeat gets.

@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 
 from cellpatcher import CellPatcherConfig, RandomConfig, run_patching
-from cellpatcher.orchestration import run_patching_condition_repeat_tree, run_patching_pipeline
+from cellpatcher.orchestration import patch_run
 from cellpatcher.strategies.random import RandomPatchStrategy
 
 BAD_FRACTIONS = [True, False, np.True_, "0.5", float("nan"), float("inf"), 1.5, -0.1]
@@ -55,7 +55,7 @@ def test_run_patching_refuses_it_by_planes_and_when_no_plane_is_drawn(value):
         run_patching(images=[IMAGE], config=config, image_metadata=META)
 
 
-@pytest.mark.parametrize("run", [run_patching_pipeline, run_patching_condition_repeat_tree])
+@pytest.mark.parametrize("run", [patch_run, patch_run])
 @pytest.mark.parametrize("value", [True, "0.5", float("nan")], ids=repr)
 def test_folder_and_tree_runs_refuse_it_before_opening_the_preprocessing_run(run, value, tmp_path):
     # Former code: the setting was met only after the run was opened and a file read.

@@ -1,4 +1,4 @@
-"""Folder and tree runs, read through a clean preprocessing run (layer: orchestration).
+"""File runs, read through a clean preprocessing run (layer: orchestration).
 
 Design v0.4 §6 (CP-2a): a file run (the ``cellpatcher.orchestration`` functions that
 :func:`cellpatcher.run_folder` ends in) needs a clean preprocessing run,
@@ -78,7 +78,7 @@ _CANONICAL_IDS = ("repeat_group", "condition_id", "technical_repeat_id")
 
 @dataclass(frozen=True)
 class FileRun:
-    """A clean preprocessing run opened for a folder or tree run.
+    """A clean preprocessing run opened for a file run.
 
     Attributes
     ----------

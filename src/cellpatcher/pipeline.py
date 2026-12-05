@@ -234,7 +234,7 @@ def _check_split_channels(config: CellPatcherConfig, image_list, image_metadata:
     """Refuse a channel selection the images cannot give (by their channel IDs), before any patch is made.
 
     Only the image shapes are read, so an in-memory run stops before patching
-    and a folder or tree run (which exports once, at the end) before writing.
+    and a file run (which exports once, at the end) before writing.
     """
     if not config.extraction.split_channels:
         return

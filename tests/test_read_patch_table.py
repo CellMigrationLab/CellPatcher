@@ -66,13 +66,13 @@ def test_labels_stay_text_in_a_tree_run(tmp_path):
         write_array(root / relative, np.arange(256, dtype=np.uint16).reshape(16, 16), axes="YX")
     config = CellPatcherConfig(mode="grid", grid=GridConfig(tile_size=8), export=ExportConfig(enabled=True))
     config.common.output_dir = str(tmp_path / "out")
-    leaves = preprocessed_tree(root, config=config, combine_metadata=True)
+    leaves = preprocessed_tree(root, config=config)
     patches, run_config = read_patch_table(tmp_path / "out" / "patches.csv")
     assert run_config is not None
     assert {(p.biological_repeat, p.technical_repeat, p.position_id) for p in patches} == {
         ("001", "wellA", "img"), ("001", "wellB", "img"),
     }
-    assert len(patches) == sum(len(leaf.result.patches) for leaf in leaves)
+    assert len(patches) == len(leaves.patches)
 
 
 # What save_metadata_csv writes in a column a hand-made table leaves out (an empty cell is None).

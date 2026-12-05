@@ -31,8 +31,8 @@ the reuse-or-refuse rule.
   default (owner decision of 5 December 2026: one settings file for every route). A setting
   required only with another (``common.t_index`` with ``t_policy = "select"``) is refused when
   left out.
-- **Same outputs** (E3): the run is the brick's file run, ``orchestration.run_patching_condition_repeat_tree``
-  with ``combine_metadata=True`` on the run's experiment and masks folders, into the output folder.
+- **Same outputs** (E3): the run is the brick's one file run, :func:`cellpatcher.orchestration.patch_run`,
+  on the run's experiment and masks folders, into the output folder.
 - **Publication.** The output folder is created exclusively (it fails when it exists) and the run
   writes into it directly, the record last: ``run_config.json`` records the folder it was written
   to, so a staging folder renamed afterwards would record another path than the output's. A run
@@ -40,7 +40,7 @@ the reuse-or-refuse rule.
   (``ENTRY_OUTPUT_INCOMPLETE``).
 - **Failed images** (ADR 0007 exit status 3): the record's ``execution.failed_images`` (the key
   fiberfeatures and MorphoRelate record) is ``[]``. CellPatcher's route stops at the first image
-  that fails (a failing image aborts ``run_patching_condition_repeat_tree``), so such a run is
+  that fails (a failing image aborts ``patch_run``), so such a run is
   refused and its output removed, never written with failed images.
 """
 
@@ -249,8 +249,8 @@ def run_folder(
         True: every check and refusal, nothing written. An ``"auto"`` ``cell.patch_size`` is still
         fitted (its masks are read): the fitted side is in the identity a reuse is checked by.
     progress
-        Optional ``progress(done, total, leaf)``, called as each output folder is patched (the
-        ``progress_callback`` of the tree run).
+        Optional ``progress(done, total, leaf)``, called as each output folder is patched
+        (``patch_run``'s).
 
     Returns
     -------
@@ -388,7 +388,7 @@ def _compute(prepared: _Prepared, progress: Callable | None) -> EntryResult:
     from morphobricks_preprocessing import EntryResult, build_record, write_entry_record
     from morphobricks_preprocessing.entry_record import output_files
 
-    from cellpatcher.orchestration import run_patching_condition_repeat_tree
+    from cellpatcher.orchestration import patch_run
     from cellpatcher.pipeline import RUN_CONFIG_FILENAME
     from cellpatcher.settings import save_settings
 
@@ -398,13 +398,7 @@ def _compute(prepared: _Prepared, progress: Callable | None) -> EntryResult:
     target.parent.mkdir(parents=True, exist_ok=True)
     target.mkdir()  # exclusive: a folder made since step 6 is never written into
     try:
-        run_patching_condition_repeat_tree(
-            inputs.experiment_root,
-            config=config,
-            mask_root_path=inputs.masks_root,
-            combine_metadata=True,
-            progress_callback=progress,
-        )
+        patch_run(inputs.experiment_root, config=config, masks_root=inputs.masks_root, progress=progress)
         if fit is not None:
             _record_fit(target / RUN_CONFIG_FILENAME, fit)
         save_settings(entry.as_settings(), target / SETTINGS_FILE)

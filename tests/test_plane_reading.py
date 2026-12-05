@@ -13,7 +13,7 @@ import numpy as np
 import pytest
 
 from cellpatcher.config import CellPatcherConfig, GridConfig
-from cellpatcher.orchestration import run_patching_pipeline
+from cellpatcher.orchestration import patch_run
 from cellpatcher.pipeline import run_patching
 from tests.helpers import file_run_config, write_ngff
 
@@ -59,7 +59,7 @@ def _folder(folder, config, axes):
     """Preprocess *folder*, then run the folder run with the file-run form of *config* (CP-2a)."""
     file_config = copy.deepcopy(config)
     file_config.common.image_axes = "YX"
-    return run_patching_pipeline(folder, config=file_run_config(file_config, folder, axes))
+    return patch_run(folder, config=file_run_config(file_config, folder, axes))
 
 
 @pytest.fixture
@@ -146,7 +146,7 @@ def test_a_plane_over_the_memory_limit_is_an_error(tmp_path, monkeypatch):
     config = file_run_config(_config("YX", t_policy="all"), tmp_path / "exp", "TYX")
     monkeypatch.setattr(RunInputs, "read_plane", too_large)
     with pytest.raises(ValueError, match="needs each plane whole in memory.*2 GiB"):
-        run_patching_pipeline(tmp_path / "exp", config=config)
+        patch_run(tmp_path / "exp", config=config)
 
 
 @needs_zarr

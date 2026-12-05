@@ -8,20 +8,20 @@ when a preprocessing run was read, a ``preprocessing`` section:
 - ``manifest_sha256``: the SHA-256 of its ``run_manifest.json`` when this call opened it, which
   names the run's images, masks, roles and table exactly (a manifest changed since is refused
   when the file is written: :func:`cellpatcher.run_open.refuse_changed_manifest`);
-- for a folder or tree run, ``layout``: the order of the arrays CellPatcher built from the roles
+- for a file run, ``layout``: the order of the arrays CellPatcher built from the roles
   the run recorded (T, Z, C, then Y, X; ``image`` and ``mask``), which delivers exported patches.
   Each image is read in its own roles (audit A-M1); when the images' layouts differ, ``image``
   and ``mask`` are the axes any of them has and ``images`` maps each image's path to its own
   ``image`` and ``mask`` layout (:func:`delivery_config` reads a patch's from there).
 
-A folder or tree run also writes ``mask_conversions`` at the top level (Spec ADR 0005 BM2): the
+A file run also writes ``mask_conversions`` at the top level (Spec ADR 0005 BM2): the
 resolver's ``Provenance.mask_conversions`` records, in its order, with no key added, renamed,
 dropped or converted (``[{"mask_id": ..., "conversion": "connected_components", "connectivity": 8,
 "labeller": "morphobricks_preprocessing.RunInputs.read_objects"}]``, or ``parent_labels_as_area``
 with null ``connectivity`` and ``labeller``); ``[]`` when nothing was converted. It replaces
 ``cell.binary_mask_connectivity`` and ``preprocessing.mask_conversions``.
 
-A folder or tree run does not record ``common.image_axes``, ``mask_axes`` or the labels: they
+A file run does not record ``common.image_axes``, ``mask_axes`` or the labels: they
 are the run's, not settings (each patch's labels are in ``patches.csv``), so the file loads back
 as a config a file run accepts. Config JSON files written before v0.10.0 carry the same version
 (settings files are written by :func:`cellpatcher.settings.save_settings`; ``load_settings`` reads
@@ -54,7 +54,7 @@ from cellpatcher.run_session import recalled, recalled_conversions, recalled_lay
 
 RUN_CONFIG_VERSION = 2
 
-# The common settings a folder or tree run takes from the preprocessing run, not recorded.
+# The common settings a file run takes from the preprocessing run, not recorded.
 _RUN_SETTINGS = ("image_axes", "mask_axes", "condition", "biological_repeat", "technical_repeat")
 
 
@@ -177,7 +177,7 @@ def config_from_dict(data: Mapping, where: str = "The config") -> CellPatcherCon
 def delivery_config(data: Mapping, where: str, source: str | None = None) -> CellPatcherConfig:
     """Return the config of a ``run_config.json`` for delivering its exported patches.
 
-    A folder or tree run's arrays are in its recorded ``preprocessing.layout``, put back into
+    A file run's arrays are in its recorded ``preprocessing.layout``, put back into
     ``common.image_axes``/``mask_axes`` (the axes of its patches): the layout of the image at
     *source* (a patch's ``source_relative_path``) when the run recorded one per image.
 

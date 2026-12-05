@@ -312,9 +312,9 @@ def test_a_valid_config_is_unchanged_by_the_execution_time_checks():
     ids=repr,
 )
 def test_the_folder_route_refuses_an_edited_setting_before_any_file_is_read(tmp_path, name, value):
-    from cellpatcher.orchestration import run_patching_pipeline
+    from cellpatcher.orchestration import patch_run
 
     config = _with_setting(name, value)
     config.common.preprocessing_run = str(tmp_path / "no_such_run")
     with pytest.raises(ValueError, match=name.rpartition(".")[2].split("_")[0]):
-        run_patching_pipeline(tmp_path, config=config)
+        patch_run(tmp_path, config=config)

@@ -1,6 +1,6 @@
 """Read the images and masks of a file run through preprocessing's ``RunInputs`` (layer: io).
 
-Design v0.4 §6 (CP-2a): a folder or tree run reads every image with ``RunInputs.read_plane``,
+Design v0.4 §6 (CP-2a): a file run reads every image with ``RunInputs.read_plane``,
 a cell-mode object set with ``RunInputs.read_objects`` (Spec ADR 0005 BM6) and any other mask
 with ``RunInputs.read_mask``, as the preprocessing run recorded them. Nothing
 here names an axis of a file, pairs a mask or reads a calibration: an image's axes are the

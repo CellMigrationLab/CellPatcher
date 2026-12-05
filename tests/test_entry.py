@@ -21,7 +21,7 @@ import cellpatcher.entry as entry_module
 from cellpatcher import run_folder
 from cellpatcher.cli import main
 from cellpatcher.entry import SETTINGS_FILE, declaration
-from cellpatcher.orchestration import run_patching_condition_repeat_tree
+from cellpatcher.orchestration import patch_run
 from cellpatcher.settings import config_from_settings, default_settings, load_settings
 
 SECTIONS = ("common", "cell", "grid", "random", "whole_fov")
@@ -160,7 +160,7 @@ def test_e3_the_entrys_files_are_the_existing_routes_byte_for_byte(tmp_path, mod
     direct.export.enabled = True
     if mode == "cell":
         assert direct.cell.exclude_border
-    run_patching_condition_repeat_tree(run.experiment, config=direct, mask_root_path=run.masks, combine_metadata=True)
+    patch_run(run.experiment, config=direct, masks_root=run.masks)
     output.rename(tmp_path / "direct")
 
     result = run_folder(run.output, output, settings=settings)
@@ -342,7 +342,7 @@ def test_a_failed_run_leaves_no_output(tmp_path, monkeypatch):
     def broken(*_, **__):
         raise RuntimeError("stopped")
 
-    monkeypatch.setattr("cellpatcher.orchestration.run_patching_condition_repeat_tree", broken)
+    monkeypatch.setattr("cellpatcher.orchestration.patch_run", broken)
     with pytest.raises(RuntimeError):
         run_folder(run.output, settings=GRID)
     assert not list(run.output.parent.glob("*__cellpatcher"))
@@ -484,7 +484,7 @@ def test_the_entry_normalizes_at_a_table_scope_as_the_existing_route(tmp_path, s
     direct = config_from_settings(load_settings(settings))
     direct.common.preprocessing_run, direct.common.output_dir = str(run.output), str(output)
     direct.export.enabled = True
-    run_patching_condition_repeat_tree(run.experiment, config=direct, mask_root_path=run.masks, combine_metadata=True)
+    patch_run(run.experiment, config=direct, masks_root=run.masks)
     output.rename(tmp_path / "direct")
 
     run_folder(run.output, output, settings=settings)

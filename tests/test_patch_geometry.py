@@ -167,7 +167,7 @@ def test_combined_tree_csv_records_each_image_size(tmp_path):
         grid=GridConfig(tile_size=16),
         export=ExportConfig(enabled=True),
     )
-    preprocessed_tree(str(tmp_path / "raw"), config=config, axes="CYX", combine_metadata=True)
+    preprocessed_tree(str(tmp_path / "raw"), config=config, axes="CYX")
 
     with (tmp_path / "out" / "patches.csv").open(newline="", encoding="utf-8") as f:
         rows = list(csv.DictReader(f))

@@ -20,7 +20,7 @@ other bricks, is in the [CHANGELOG](notebooks/CellPatcher/CHANGELOG.md) (v0.2.0r
 
   ```bash
   cellpatcher settings -o cellpatcher.toml
-  cellpatcher run RUN_FOLDER --settings cellpatcher.toml --set mode=grid --set grid.tile_size=64
+  cellpatcher run RUN_FOLDER --settings cellpatcher.toml --set common.mode=grid --set grid.tile_size=64
   ```
 
   In Python: `cellpatcher.run_folder(RUN_FOLDER, settings="cellpatcher.toml")` (see "Settings" below).
@@ -125,8 +125,8 @@ Open the notebook in Colab:
 ## Settings: load, change, run
 
 One settings file drives every route. `defaults.toml` (package data) declares every setting, its
-default, unit and help. The file holds `mode` (`cell`, `grid`, `random` or `whole_fov`), `[common]`
-(what every mode uses, with the sub-tables `filters`, `export`, `extraction`, `matching` and
+default, unit and help. The file holds `[common]` (what every mode uses: `mode`, the patch mode `cell`, `grid`,
+`random` or `whole_fov`, with the sub-tables `filters`, `export`, `extraction`, `matching` and
 `normalization`) and one section per mode with what only that mode uses (cell mode's mask ID,
 object set and `apply_mask` are in `[cell]`). `[common]` plus the mode's section is exactly one
 run's settings; the other sections are kept but not used.
@@ -136,9 +136,8 @@ from cellpatcher import load_settings, run_folder, save_settings, update_setting
 
 settings = load_settings("cellpatcher.toml")  # or load_settings(): every default
 settings = update_settings(settings, {
-    "mode": "grid",
+    "common": {"mode": "grid", "normalization": {"enabled": True, "scope": "fov"}},
     "grid": {"tile_size": 64},
-    "common": {"normalization": {"enabled": True, "scope": "fov"}},
 })
 result = run_folder("./experiment_MorphoBricks_Preprocessing", settings=settings)
 save_settings(settings, "cellpatcher.toml")  # the output also holds settings_used.toml
@@ -151,6 +150,8 @@ A settings file may keep only what it changes (the rest is the default):
 
 ```toml
 settings_version = 1
+
+[common]
 mode = "grid"
 
 [common.normalization]
@@ -164,7 +165,7 @@ tile_size = 64
 Only choices are settings. What the run folder records (each image's condition and repeats, its
 axes, the statistics) and where the output goes (`run_folder`'s `output`) are refused in a settings
 file, naming why. The normalization scope words are `biological_repeat` (default), `fov`, `plane` and
-`patch`. Settings files of one mode section without `mode`, config JSON files written before
+`patch`. Settings files of one mode section without `common.mode`, config JSON files written before
 v0.10.0, and every `run_config.json` stay readable with `load_settings`. See
 [Configuration reference](docs/configuration_reference.md#settings-files).
 

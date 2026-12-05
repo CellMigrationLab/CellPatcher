@@ -16,10 +16,7 @@ import pytest
 import tifffile
 
 from cellpatcher import CellPatcherConfig
-from cellpatcher.orchestration import (
-    run_patching_condition_repeat_tree,
-    run_patching_pipeline,
-)
+from cellpatcher.orchestration import patch_run
 from cellpatcher.statistics import PreprocessingCheckError
 from tests.helpers import passed_on
 
@@ -47,14 +44,14 @@ def test_a_tree_without_a_preprocessing_run_is_refused_with_the_command(tmp_path
     (root / "control").mkdir(parents=True)
     tifffile.imwrite(root / "control" / "c.tif", np.ones((8, 8), np.uint16))
     with pytest.raises(PreprocessingCheckError, match=r"(?s)preprocessing_run is not set.*morphobricks-preprocessing run") as refused:
-        run_patching_condition_repeat_tree(root, config=CellPatcherConfig(mode="whole_fov"))
+        patch_run(root, config=CellPatcherConfig(mode="whole_fov"))
     assert [issue.code for issue in refused.value.issues] == ["no_preprocessing_run"]
     # Since preprocessing rc2 `check` writes a design template, and `run` stops until it is confirmed.
     assert "morphobricks-preprocessing design --output" in refused.value.issues[0].action
 
 
 def _patches(leaves):
-    return {(p.patch_id, p.mask_file): array for leaf in leaves for p, array in zip(leaf.result.patches, leaf.result.patch_arrays)}
+    return {(p.patch_id, p.mask_file): array for p, array in zip(leaves.patches, leaves.patch_arrays)}
 
 
 def _labels_moved(path):
@@ -68,18 +65,18 @@ def test_a_moved_experiment_is_opened_where_it_is_now(tmp_path):
     # Former code (CP-1): the run was opened where it recorded the experiment, so a moved
     # experiment was refused.
     run = _clean_run(tmp_path, axes="YX", shape=(16, 20), mask_types=("Cells",))
-    before = _patches(run_patching_condition_repeat_tree(run.experiment, config=_cell_config(run)))
+    before = _patches(patch_run(run.experiment, config=_cell_config(run)))
     moved, moved_masks = tmp_path / "moved" / "experiment", tmp_path / "moved" / "masks"
     moved.parent.mkdir()
     shutil.move(run.experiment, moved)
     shutil.move(run.masks, moved_masks)
-    after = _patches(run_patching_condition_repeat_tree(moved, mask_root_path=moved_masks, config=_cell_config(run)))
+    after = _patches(patch_run(moved, masks_root=moved_masks, config=_cell_config(run)))
     assert after.keys() == before.keys() and len(after) == 8
     assert all(np.array_equal(after[key], before[key]) for key in before)
     # Without the masks folder's new place the run's masks are missing: refused, never guessed.
     # Spec ADR 0007: none of the recorded masks where the run read them is RUN_FOLDER_MOVED, naming that root.
     with pytest.raises(PreprocessingCheckError) as refused:
-        run_patching_condition_repeat_tree(moved, config=_cell_config(run))
+        patch_run(moved, config=_cell_config(run))
     passed_on(refused, "RUN_FOLDER_MOVED", (str(run.masks),))
 
 
@@ -93,11 +90,11 @@ def test_a_file_runs_patches_are_delivered_lazily_through_the_run_where_it_is_no
     run = _clean_run(tmp_path, axes="YX", shape=(16, 20), mask_types=("Cells",))
     config = _cell_config(run)
     config.extraction.apply_mask = True
-    leaves = run_patching_condition_repeat_tree(run.experiment, config=config)
+    leaves = patch_run(run.experiment, config=config)
     eager = _patches(leaves)
-    patches = [patch for leaf in leaves for patch in leaf.result.patches]
+    patches = [patch for patch in leaves.patches]
     with pytest.raises(TypeError, match=r"path .*a.ome.tif.*iter_run_patch_arrays\(patches, config\)"):
-        next(iter_patch_arrays(leaves[0].result.patches, [run.experiment / "ctrl" / "rep1" / "a.ome.tif"], config))
+        next(iter_patch_arrays(leaves.patches, [run.experiment / "ctrl" / "rep1" / "a.ome.tif"], config))
     moved, moved_masks = tmp_path / "moved" / "experiment", tmp_path / "moved" / "masks"
     moved.parent.mkdir()
     shutil.move(run.experiment, moved)
@@ -145,7 +142,7 @@ def test_run_patching_at_a_csv_scope_opens_a_moved_experiment_where_normalizatio
     file_config = _cell_config(run)
     file_config.normalization.experiment_root = str(moved)
     with pytest.raises(ValueError, match=r"normalization.experiment_root=.*the image folder or root"):
-        run_patching_condition_repeat_tree(moved, mask_root_path=moved_masks, config=file_config)
+        patch_run(moved, masks_root=moved_masks, config=file_config)
 
 
 def test_a_copied_experiment_is_checked_where_it_is_read(tmp_path):
@@ -160,10 +157,10 @@ def test_a_copied_experiment_is_checked_where_it_is_read(tmp_path):
     config.normalization.enabled = True
     config.normalization.scope = "fov"
     config.normalization.plane_histograms = str(run.output / "plane_histograms.parquet")
-    assert run_patching_condition_repeat_tree(copy, mask_root_path=copy_masks, config=config)
+    assert patch_run(copy, masks_root=copy_masks, config=config)
     _labels_moved(copy_masks / "Cells" / "ctrl" / "rep1" / "a.tif")
     with pytest.raises(PreprocessingCheckError) as refused:
-        run_patching_condition_repeat_tree(copy, mask_root_path=copy_masks, config=config)
+        patch_run(copy, masks_root=copy_masks, config=config)
     passed_on(refused, "RUN_FOLDER_STALE", ("Cells/ctrl/rep1/a.tif",))
 
 
@@ -204,7 +201,7 @@ def test_within_one_call_the_run_is_opened_once(tmp_path, monkeypatch):
     monkeypatch.setattr(run_open, "open_run", lambda *args, **kwargs: pytest.fail("the run was opened again"))
     config = _cell_config(run)
     config.normalization.enabled, config.normalization.scope = True, "biological_repeat"
-    assert len(run_patching_condition_repeat_tree(run.experiment, config=config)) == 2
+    assert len({patch.condition for patch in patch_run(run.experiment, config=config).patches}) == 2
     assert opened == [1]
 
 
@@ -228,8 +225,8 @@ def test_file_runs_read_through_run_inputs_only(tmp_path, monkeypatch):
     config.common.preprocessing_run, config.common.extract_arrays = str(run.output), True
     for t_policy in ("keep", "all"):
         config.common.t_policy = t_policy
-        leaves = run_patching_condition_repeat_tree(run.experiment, config=config)
-        patch, array = leaves[0].result.patches[0], leaves[0].result.patch_arrays[0]
+        leaves = patch_run(run.experiment, config=config)
+        patch, array = leaves.patches[0], leaves.patch_arrays[0]
         source = tifffile.imread(run.experiment / patch.source_relative_path)  # T, C, Y, X as written
         expected = source[:, :, :8, :8] if t_policy == "keep" else source[patch.t, :, :8, :8]
         assert np.array_equal(array, expected)
@@ -244,13 +241,7 @@ def test_the_former_file_settings_raise_a_migration_message(tmp_path, monkeypatc
     monkeypatch.setattr(file_runs, "open_run", lambda *args, **kwargs: pytest.fail("opened before the refusal"))
     config = _cell_config(SimpleNamespace(output=tmp_path / "run"), **{setting: value})
     with pytest.raises(ValueError, match=rf"(?s)since CellPatcher v0.2.0.*common.{setting}=.*in-memory arrays"):
-        run_patching_pipeline(tmp_path, config=config)
-
-
-def test_a_folder_run_patches_one_condition_and_repeat(tmp_path):
-    run = _clean_run(tmp_path, axes="YX", shape=(16, 20), mask_types=("Cells",))
-    with pytest.raises(ValueError, match="2 conditions or biological repeats.*run_patching_condition_repeat_tree"):
-        run_patching_pipeline(run.experiment, config=_cell_config(run))
+        patch_run(tmp_path, config=config)
 
 
 def test_the_run_config_records_the_run_and_its_manifest_and_loads_back_for_a_file_run(tmp_path):
@@ -262,8 +253,8 @@ def test_the_run_config_records_the_run_and_its_manifest_and_loads_back_for_a_fi
     run = _clean_run(tmp_path, axes="CYX", shape=(2, 16, 20), mask_types=("Cells",))
     config = _cell_config(run)
     config.export.enabled, config.common.output_dir = True, str(tmp_path / "out")
-    first = run_patching_condition_repeat_tree(run.experiment, config=config)
-    leaf_file = tmp_path / "out" / first[0].relative_folder / "run_config.json"
+    first = patch_run(run.experiment, config=config)
+    leaf_file = tmp_path / "out" / "run_config.json"
     data = json.loads(leaf_file.read_text(encoding="utf-8"))
     assert data["run_config_version"] == 2
     assert data["preprocessing"] == {
@@ -276,9 +267,9 @@ def test_the_run_config_records_the_run_and_its_manifest_and_loads_back_for_a_fi
     saved = load_run_config(leaf_file)
     assert saved.common.preprocessing_run == str(run.output)
     saved.common.output_dir = str(tmp_path / "again")
-    again = run_patching_condition_repeat_tree(run.experiment, config=saved)
-    assert [p.patch_id for leaf in again for p in leaf.result.patches] == [
-        p.patch_id for leaf in first for p in leaf.result.patches
+    again = patch_run(run.experiment, config=saved)
+    assert [p.patch_id for p in again.patches] == [
+        p.patch_id for p in first.patches
     ]
 
 
@@ -331,7 +322,7 @@ def test_a_manifest_changed_while_the_run_is_opened_is_refused(tmp_path, monkeyp
 
     monkeypatch.setattr(RunInputs, "open", classmethod(open_and_touch))
     with pytest.raises(PreprocessingCheckError, match="run_manifest.json changed while it was opened"):
-        run_patching_condition_repeat_tree(run.experiment, config=_cell_config(run))
+        patch_run(run.experiment, config=_cell_config(run))
 
 
 def test_a_manifest_changed_during_the_run_is_refused_before_run_config_is_written(tmp_path, monkeypatch):
@@ -350,7 +341,7 @@ def test_a_manifest_changed_during_the_run_is_refused_before_run_config_is_writt
     config = _cell_config(run)
     config.export.enabled, config.common.output_dir = True, str(tmp_path / "out")
     with pytest.raises(PreprocessingCheckError, match="run_manifest.json changed during this CellPatcher run"):
-        run_patching_condition_repeat_tree(run.experiment, config=config)
+        patch_run(run.experiment, config=config)
     assert not list((tmp_path / "out").rglob("run_config.json"))
     assert not list((tmp_path / "out").rglob("patches.csv"))
 
@@ -376,7 +367,7 @@ def test_a_run_config_of_an_unknown_version_is_refused_by_every_reader(tmp_path,
     run = _clean_run(tmp_path, axes="YX", shape=(16, 20), mask_types=("Cells",))
     config = _cell_config(run)
     config.export.enabled, config.common.output_dir = True, str(tmp_path / "out")
-    run_patching_condition_repeat_tree(run.experiment, config=config, combine_metadata=True)  # files as delivered
+    patch_run(run.experiment, config=config)  # files as delivered
     path = tmp_path / "out" / "run_config.json"
     path.write_text(json.dumps({**json.loads(path.read_text(encoding="utf-8")), "run_config_version": version}))
     refusal = rf"run_config_version {version!r}; this CellPatcher reads version 2 only"
@@ -395,7 +386,7 @@ def test_another_table_than_the_run_s_is_refused(tmp_path):
     config.normalization.enabled, config.normalization.scope = True, "fov"
     config.normalization.plane_histograms = str(other.output / "plane_histograms.parquet")
     with pytest.raises(PreprocessingCheckError) as refused:
-        run_patching_condition_repeat_tree(run.experiment, config=config)
+        patch_run(run.experiment, config=config)
     assert [issue.code for issue in refused.value.issues] == ["not_the_run_output"]
 
 
@@ -416,8 +407,8 @@ def test_masks_with_and_without_depth_are_each_read_in_their_own_layout(tmp_path
     config = CellPatcherConfig(mode="cell")
     config.cell.patch_size, config.cell.exclude_border, config.common.t_policy = 6, False, "all"
     file_run_config(config, root, "TYX", masks=masks, missing_as_singleton=True)
-    (leaf,) = run_patching_condition_repeat_tree(root, mask_root_path=masks, config=config)
-    found = sorted((p.image_file, p.t, p.label_id) for p in leaf.result.patches)
+    leaf = patch_run(root, masks_root=masks, config=config)
+    found = sorted((p.image_file, p.t, p.label_id) for p in leaf.patches)
     assert found == [("a.tif", 0, 1), ("a.tif", 1, 2), ("a.tif", 2, 3), ("b.tif", None, 2)]
 
 
@@ -433,7 +424,7 @@ def test_a_moved_experiment_s_combined_run_config_is_written_from_the_call_s_run
     config = _cell_config(run)
     config.normalization.enabled, config.normalization.scope = True, "fov"
     config.export.enabled, config.common.output_dir = True, str(tmp_path / "out")
-    run_patching_condition_repeat_tree(moved, mask_root_path=moved_masks, config=config, combine_metadata=True)
+    patch_run(moved, masks_root=moved_masks, config=config)
     saved = json.loads((tmp_path / "out" / "run_config.json").read_text())
     from morphobricks_normalization import content_sha256
 

@@ -16,7 +16,7 @@ import pytest
 
 from cellpatcher.config import CellPatcherConfig, CommonConfig, RandomConfig
 from cellpatcher.errors import SamplingExhaustedError
-from cellpatcher.orchestration import run_patching_pipeline
+from cellpatcher.orchestration import patch_run
 from cellpatcher.pipeline import run_patching
 from cellpatcher.strategies.random import ZERO_FRACTION_WARNING, RandomPatchStrategy
 from tests.helpers import preprocess, write_tiff
@@ -189,7 +189,7 @@ def _file_run(root, run, random, masks=None):
     config = CellPatcherConfig(mode="random", random=random)
     config.common.preprocessing_run = str(run)
     config.matching.mask_type = "tissue" if masks is not None else None
-    result = run_patching_pipeline(root, config=config, mask_folder_path=masks)
+    result = patch_run(root, config=config, masks_root=masks)
     return sorted((p.patch_id, (p.y0, p.y1, p.x0, p.x1)) for p in result.patches)
 
 

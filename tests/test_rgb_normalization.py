@@ -13,7 +13,7 @@ import pytest
 
 from cellpatcher.config import CellPatcherConfig, GridConfig, NormalizationConfig
 from cellpatcher.delivery import iter_exported_patches, iter_patch_arrays
-from cellpatcher.orchestration import run_patching_condition_repeat_tree, run_patching_pipeline
+from cellpatcher.orchestration import patch_run
 from cellpatcher.pipeline import RUN_CONFIG_FILENAME, run_patching
 from cellpatcher.run_open import recorded_image_type
 from cellpatcher.statistics import PreprocessingCheckError
@@ -203,7 +203,7 @@ def test_image_scope_pools_r_g_and_b_of_the_whole_image(tmp_path):
         _write_tiff(folder / f"img{index}.tif", image)
     csv_path = _preprocess(folder, tmp_path / "preprocessing")
 
-    result = run_patching_pipeline(folder, config=as_file_run(_config(csv_path, scope="fov")))
+    result = patch_run(folder, config=as_file_run(_config(csv_path, scope="fov")))
 
     by_image = {}
     for patch, array in zip(result.patches, result.patch_arrays):
@@ -227,11 +227,11 @@ def test_biological_repeat_scope_pools_rgb_across_conditions(tmp_path):
         _write_tiff(root / path, image)
     csv_path = _preprocess(root, tmp_path / "preprocessing")
 
-    results = run_patching_condition_repeat_tree(root, config=as_file_run(_config(csv_path, scope="biological_repeat")))
+    results = patch_run(root, config=as_file_run(_config(csv_path, scope="biological_repeat")))
 
     pooled = np.concatenate([image.ravel() for image in images.values()])
     low, high = np.percentile(pooled, (1.0, 99.8))
-    patches = [patch for leaf in results for patch in leaf.result.patches]
+    patches = [patch for patch in results.patches]
     assert {patch.normalization_parameters for patch in patches} == {patches[0].normalization_parameters}
     assert patches[0].normalization_parameters.offset == (low,) * 3
     assert patches[0].normalization_parameters.scale == pytest.approx((high - low,) * 3)
@@ -255,7 +255,7 @@ def test_the_declared_image_type_wins_and_a_contradicting_setting_is_refused(tmp
     else:
         fluorescence = as_file_run(fluorescence)
     with pytest.raises(PreprocessingCheckError) as raised:
-        run_patching_pipeline(folder, config=fluorescence)
+        patch_run(folder, config=fluorescence)
     assert [issue.code for issue in raised.value.issues] == ["image_type_differs"]
     text = str(raised.value)
     assert "declares the image type 'rgb'" in text and "normalization.image_type is 'fluorescence'" in text
@@ -271,7 +271,7 @@ def test_the_declared_image_type_wins_and_a_contradicting_setting_is_refused(tmp
     else:
         rgb = as_file_run(rgb)
     with pytest.raises(PreprocessingCheckError) as raised:
-        run_patching_pipeline(stack, config=rgb)
+        patch_run(stack, config=rgb)
     text = str(raised.value)
     assert "declares the image type 'channels' (normalized as 'fluorescence')" in text
     assert "normalization.image_type is 'rgb'" in text
@@ -287,14 +287,14 @@ def test_the_declared_rgb_type_of_v28_is_read_through_run_inputs(tmp_path):
     run = make_described_run(tmp_path / "v28", _fixture("v28"))
     csv_path = run.output / "plane_histograms.parquet"
     assert recorded_image_type(csv_path) == "rgb"
-    results = run_patching_condition_repeat_tree(run.experiment, config=as_file_run(_config(csv_path, scope="fov")))
-    patches = [patch for leaf in results for patch in leaf.result.patches]
+    results = patch_run(run.experiment, config=as_file_run(_config(csv_path, scope="fov")))
+    patches = [patch for patch in results.patches]
     assert patches and {patch.normalization_parameters.method for patch in patches} == {"rgb percentile 1-99.8"}
 
     fluorescence = as_file_run(_config(csv_path, scope="fov"))
     fluorescence.normalization.image_type = "fluorescence"
     with pytest.raises(PreprocessingCheckError, match="declares the image type 'rgb'"):
-        run_patching_condition_repeat_tree(run.experiment, config=fluorescence)
+        patch_run(run.experiment, config=fluorescence)
 
 
 def test_recorded_image_type_is_read_through_run_inputs(tmp_path):

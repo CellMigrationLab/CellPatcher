@@ -17,7 +17,7 @@ from cellpatcher.io import (
     read_array,
     write_array,
 )
-from cellpatcher.orchestration import run_patching_condition_repeat_tree
+from cellpatcher.orchestration import patch_run
 from cellpatcher.statistics import PreprocessingUnavailableError
 from tests.helpers import (
     preprocess,
@@ -118,7 +118,7 @@ def test_tree_run_patches_ome_zarr_and_tiff_images_alike(tmp_path):
     leaves = preprocessed_tree(root, config=config)
     by_file = {}
     for leaf in leaves:
-        for patch, array in zip(leaf.result.patches, leaf.result.patch_arrays):
+        for patch, array in zip(leaf.patches, leaf.patch_arrays):
             by_file.setdefault(patch.image_file, []).append(array)
             assert patch.source_relative_path == f"{patch.condition}/{patch.image_file}"
     assert set(by_file) == {"a.ome.zarr", "b.tif"}
@@ -137,8 +137,8 @@ def test_cell_mode_matches_tiff_masks_to_stores(tmp_path):
     config = CellPatcherConfig(mode="cell")
     config.cell.patch_size = 8
 
-    (leaf,) = preprocessed_tree(images, config=config, mask_root_path=masks)
-    assert [(p.image_file, p.mask_file, p.label_id) for p in leaf.result.patches] == [
+    leaf = preprocessed_tree(images, config=config, masks_root=masks)
+    assert [(p.image_file, p.mask_file, p.label_id) for p in leaf.patches] == [
         ("a.ome.zarr", "a_mask.tif", 1)
     ]
 
@@ -168,11 +168,11 @@ def test_tiff_masks_are_paired_beside_the_stores_own_label_images(tmp_path, labe
         with pytest.raises(AssertionError, match="two masks of the same type \\(for example a file in the masks folder and a label image"):
             preprocess(images, masks=masks)
     elif outcome.startswith("a"):
-        (leaf,) = preprocessed_tree(images, config=config, mask_root_path=masks)
-        assert [(p.mask_file, p.label_id) for p in leaf.result.patches] == [(outcome, 1)]
+        leaf = preprocessed_tree(images, config=config, masks_root=masks)
+        assert [(p.mask_file, p.label_id) for p in leaf.patches] == [(outcome, 1)]
     else:
         with pytest.raises(ValueError, match=outcome):
-            preprocessed_tree(images, config=config, mask_root_path=masks)
+            preprocessed_tree(images, config=config, masks_root=masks)
 
 
 @needs_zarr
@@ -192,8 +192,8 @@ def test_ome_zarr_planes_link_to_preprocessing_rows(tmp_path):
     config = CellPatcherConfig(mode="whole_fov")
     config.common.t_policy, config.common.preprocessing_run = "all", str(tmp_path / "pre")
     config.extraction.split_channels = True
-    (leaf,) = run_patching_condition_repeat_tree(root, config=config)
-    patches = leaf.result.patches
+    leaf = patch_run(root, config=config)
+    patches = leaf.patches
     assert {p.source_relative_path for p in patches} == {"control/a.ome.zarr"}
 
     check_images(statistics, {"control/a.ome.zarr": "CTYX"}, experiment_root=root)

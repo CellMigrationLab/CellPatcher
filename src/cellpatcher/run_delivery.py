@@ -1,7 +1,7 @@
-"""Deliver the patches of a folder or tree run lazily, read through its preprocessing run (layer: orchestration).
+"""Deliver the patches of a file run lazily, read through its preprocessing run (layer: orchestration).
 
 Lazy delivery of ``run_patching`` takes the images as arrays (:func:`cellpatcher.iter_patch_arrays`).
-The images of a folder or tree run are files, and since v0.2.0 (CP-2b, design v0.4 §6) a file is
+The images of a file run are files, and since v0.2.0 (CP-2b, design v0.4 §6) a file is
 read only through the clean preprocessing run the patches were made from: the run is opened with
 ``RunInputs.open`` (where the experiment and masks folder are now), each patch's image is the run's
 image at its ``source_relative_path`` with its recorded FOV key, and only the patch's plane is read
@@ -37,7 +37,7 @@ def iter_run_patch_arrays(
     experiment_root: str | os.PathLike | None = None,
     masks_root: str | os.PathLike | None = None,
 ) -> Iterator[tuple[PatchRegion, np.ndarray]]:
-    """Yield ``(patch, array)`` for patches of a folder or tree run, one at a time.
+    """Yield ``(patch, array)`` for patches of a file run, one at a time.
 
     Each array equals the one eager delivery gave: the patch's plane is read through the
     preprocessing run, then extracted, normalized with the patch's recorded parameters,
@@ -46,7 +46,7 @@ def iter_run_patch_arrays(
     Parameters
     ----------
     patches
-        ``PatchRegion`` objects of a folder or tree run (its ``result.patches``, any leaves).
+        ``PatchRegion`` objects of a file run (its ``result.patches``, any leaves).
     config
         The run's config (the one it ran, or ``read_patch_table``'s of its
         ``run_config.json``), with ``common.preprocessing_run``.

@@ -395,7 +395,7 @@ def test_an_old_config_of_another_version_is_refused():
 
 @pytest.mark.parametrize("name", [
     "load_config", "save_default_config", "save_config_for_mode", "apply_overrides", "default_config",
-    "run_patching_pipeline", "run_patching_condition_repeat_tree",
+    "patch_run", "patch_run",
 ])
 def test_the_config_functions_are_removed_for_the_settings(name):
     assert not hasattr(cellpatcher, name) and name not in cellpatcher.__all__

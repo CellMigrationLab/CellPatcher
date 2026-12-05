@@ -15,17 +15,16 @@ experiment = base.experiment  # the fixture: three images of two T planes and tw
 def test_plane_scope_gives_each_t_plane_of_an_image_its_own_parameters(experiment):
     root, stacks, csv_path = experiment
 
-    results = base._tree(root, base._config(csv_path, scope="plane"))
+    result = base._tree(root, base._config(csv_path, scope="plane"))
 
     groups = set()
-    for leaf in results:
-        for patch, array in zip(leaf.result.patches, leaf.result.patch_arrays, strict=True):
-            plane = stacks[patch.source_relative_path][patch.t]
-            lows, highs = plane.min(axis=(1, 2)), plane.max(axis=(1, 2))  # per channel, this T only
-            raw = plane[:, patch.y0:patch.y1, patch.x0:patch.x1].astype(np.float64)
-            np.testing.assert_allclose(array, (raw - lows[:, None, None]) / (highs - lows)[:, None, None], rtol=1e-6)
-            assert patch.normalization_scope == "plane"
-            groups.add(patch.normalization_group)
+    for patch, array in zip(result.patches, result.patch_arrays, strict=True):
+        plane = stacks[patch.source_relative_path][patch.t]
+        lows, highs = plane.min(axis=(1, 2)), plane.max(axis=(1, 2))  # per channel, this T only
+        raw = plane[:, patch.y0:patch.y1, patch.x0:patch.x1].astype(np.float64)
+        np.testing.assert_allclose(array, (raw - lows[:, None, None]) / (highs - lows)[:, None, None], rtol=1e-6)
+        assert patch.normalization_scope == "plane"
+        groups.add(patch.normalization_group)
     assert len(groups) == 2 * len(base.IMAGES)  # two time points per image
 
 
@@ -36,4 +35,4 @@ def test_image_is_read_as_fov_in_a_run(experiment):
 
     results = base._tree(root, config)
 
-    assert {patch.normalization_scope for leaf in results for patch in leaf.result.patches} == {"fov"}
+    assert {patch.normalization_scope for patch in results.patches} == {"fov"}

@@ -34,11 +34,11 @@ class CommonConfig:
     mask_axes: str = "YX"
     output_dir: str | None = None
     extract_arrays: bool = False
-    # The output folder of the clean preprocessing run (v0.4) a folder or tree run reads its
+    # The output folder of the clean preprocessing run (v0.4) a file run reads its
     # images, masks and labels through (RunInputs, design v0.4 §6); required for file runs.
     preprocessing_run: str | None = None
     # The shared-CSV-contract labels (AGENTS.md §5) of in-memory run_patching; None is "single",
-    # as for a missing folder level. Folder and tree runs take each image's from the run and
+    # as for a missing folder level. File runs take each image's from the run and
     # refuse other values. technical_repeat (well/dish/coverslip) is overridden per image by
     # image_metadata["technical_repeat"].
     condition: str | None = SINGLE_CONDITION_LABEL
@@ -57,7 +57,7 @@ class CommonConfig:
     t_policy: str = "keep"
     t_index: int | None = None
     # The object set of cell-mode patches (the `object_set` column and a level of patch_id,
-    # cellpatcher.ids). None: folder and tree runs name it with the description's mask ID the
+    # cellpatcher.ids). None: file runs name it with the description's mask ID the
     # resolver bound (issue #145), in-memory run_patching "mask". Set it to name
     # it explicitly; image_metadata["object_set"] overrides it per image.
     object_set: str | None = None
@@ -192,9 +192,8 @@ class ExportConfig:
     enabled: bool = False
     save_metadata_csv: bool = True
     image_format: str = "tif"
-    # Write run_config.json next to the exported patches. Disabled per folder
-    # by the tree run with combine_metadata=True (cellpatcher.run_folder's), which
-    # writes one run_config.json for the whole tree instead.
+    # Write run_config.json next to the exported patches (a file run,
+    # cellpatcher.orchestration.patch_run, writes one for every folder).
     save_run_config: bool = True
 
     def __post_init__(self) -> None:

@@ -17,7 +17,7 @@ import pytest
 import tifffile
 
 from cellpatcher.config import CellPatcherConfig, GridConfig
-from cellpatcher.orchestration import run_patching_condition_repeat_tree
+from cellpatcher.orchestration import patch_run
 from cellpatcher.pipeline import run_patching
 from cellpatcher.statistics import PreprocessingCheckError
 from tests.helpers import named
@@ -35,12 +35,11 @@ def _config(run, output, split_channels):
 
 def _tree(run, output, split_channels):
     """Patch *run*; return ``(rows of patches.csv, {patch_id: array})``."""
-    results = run_patching_condition_repeat_tree(
-        run.experiment, config=_config(run, output, split_channels), combine_metadata=True
+    results = patch_run(
+        run.experiment, config=_config(run, output, split_channels)
     )
     arrays = {
-        patch.patch_id: array for leaf in results
-        for patch, array in zip(leaf.result.patches, leaf.result.patch_arrays, strict=True)
+        patch.patch_id: array for patch, array in zip(results.patches, results.patch_arrays, strict=True)
     }
     with (output / "patches.csv").open(newline="", encoding="utf-8") as handle:
         return list(csv.DictReader(handle)), arrays
@@ -101,7 +100,7 @@ def _normalized_v04(run, output, scope, export_values="normalized"):
     config = _config(run, output, False)
     config.export.image_format = "npy"
     config.normalization = NormalizationConfig(enabled=True, method="minmax", scope=scope, export_values=export_values)
-    return run_patching_condition_repeat_tree(run.experiment, config=config, combine_metadata=True)
+    return patch_run(run.experiment, config=config)
 
 
 @pytest.mark.parametrize("scope", ["image", "patch"])
@@ -112,8 +111,7 @@ def test_v04_normalizes_each_channel_with_the_parameters_of_its_id(tmp_path, sco
     run = _described_run(tmp_path, "v04")
     results = _normalized_v04(run, tmp_path / "out", scope)
     patches = [
-        (patch, array) for leaf in results
-        for patch, array in zip(leaf.result.patches, leaf.result.patch_arrays, strict=True)
+        (patch, array) for patch, array in zip(results.patches, results.patch_arrays, strict=True)
     ]
     assert {patch.condition for patch, _ in patches} == {"CTRL", "DrugA"}
     for patch, array in patches:
@@ -147,8 +145,7 @@ def test_v04_raw_patches_normalize_on_load_by_their_recorded_order(tmp_path):
     run = _described_run(tmp_path, "v04")
     results = _normalized_v04(run, tmp_path / "out", "image", export_values="raw")
     delivered = {
-        patch.patch_id: array for leaf in results
-        for patch, array in zip(leaf.result.patches, leaf.result.patch_arrays, strict=True)
+        patch.patch_id: array for patch, array in zip(results.patches, results.patch_arrays, strict=True)
     }
     loaded = list(iter_exported_patches(tmp_path / "out" / "patches.csv"))
     assert {row["condition"] for row, _ in loaded} == {"CTRL", "DrugA"}
@@ -334,8 +331,8 @@ def test_v04_every_scope_pools_and_applies_each_channel_by_its_id(v04_distinct, 
     run = v04_distinct
     config = _config(run, tmp_path / "out", split)
     config.normalization = NormalizationConfig(enabled=True, method="minmax", scope=scope)
-    results = run_patching_condition_repeat_tree(run.experiment, config=config, combine_metadata=True)
-    pairs = [(p, a) for leaf in results for p, a in zip(leaf.result.patches, leaf.result.patch_arrays, strict=True)]
+    results = patch_run(run.experiment, config=config)
+    pairs = [(p, a) for p, a in zip(results.patches, results.patch_arrays, strict=True)]
     images = {p.source_relative_path: tifffile.imread(run.experiment / p.source_relative_path).astype(np.float64)
               for p, _ in pairs}
     ids = {path: ("DNA", "ACTIN") if path.startswith("CTRL") else ("ACTIN", "DNA") for path in images}

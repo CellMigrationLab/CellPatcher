@@ -298,7 +298,7 @@ def test_split_channels_in_combined_tree_run(tmp_path):
     config.export.enabled = True
     config.export.image_format = "npy"
     config.common.output_dir = str(tmp_path / "out")
-    preprocessed_tree(image_root, config=config, axes="CYX", combine_metadata=True)
+    preprocessed_tree(image_root, config=config, axes="CYX")
 
     with (tmp_path / "out" / "patches.csv").open("r", encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
@@ -318,7 +318,7 @@ def test_same_file_name_in_two_wells_gives_two_positions(tmp_path):
     config.export.enabled = True
     config.export.image_format = "npy"
     config.common.output_dir = str(tmp_path / "out")
-    preprocessed_tree(image_root, config=config, axes="CYX", combine_metadata=True)
+    preprocessed_tree(image_root, config=config, axes="CYX")
 
     with (tmp_path / "out" / "patches.csv").open("r", encoding="utf-8") as f:
         rows = list(csv.DictReader(f))

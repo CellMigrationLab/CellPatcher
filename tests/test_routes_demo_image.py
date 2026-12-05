@@ -3,7 +3,7 @@
 The demo pair in ``tests/fixtures`` (a 1024 x 1024 image and its 10-object instance mask) is
 preprocessed once, then patched with the same settings through every route:
 
-- the file run the others end in, from a config built by hand (``run_patching_condition_repeat_tree``);
+- the file run the others end in, from a config built by hand (``patch_run``);
 - Python, ``cellpatcher.run_folder`` with the settings loaded and changed (``load_settings``,
   ``update_settings``);
 - the command line, ``cellpatcher settings -o FILE`` then ``cellpatcher run --settings FILE --set ...``;
@@ -27,7 +27,7 @@ import tifffile
 
 from cellpatcher import CellPatcherConfig, load_settings, read_patch_table, run_folder, update_settings
 from cellpatcher.cli import main
-from cellpatcher.orchestration import run_patching_condition_repeat_tree
+from cellpatcher.orchestration import patch_run
 from cellpatcher.settings import config_from_settings
 from tests.fixtures.helpers import REAL_TIFF_IMAGE_PATH, REAL_TIFF_LABELS_PATH
 from tests.helpers import preprocess
@@ -178,8 +178,8 @@ def test_every_route_gives_bit_identical_patches_on_the_demo_image(demo_run, tmp
     fitted = _fitted(demo, settings) if mode == "cell" and settings["cell"]["patch_size"] == "auto" else None
 
     tree = tmp_path / "tree"  # the file run, from a config built by hand
-    run_patching_condition_repeat_tree(
-        root / "experiment", config=_tree_config(settings, demo, tree, fitted), combine_metadata=True
+    patch_run(
+        root / "experiment", config=_tree_config(settings, demo, tree, fitted)
     )
     entry = run_folder(demo, tmp_path / "run_folder", settings=settings).output  # Python: the entry
     file = tmp_path / "cellpatcher.toml"

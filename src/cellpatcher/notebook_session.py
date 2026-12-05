@@ -210,7 +210,7 @@ class Preview:
 
 
 def preview_image(config: CellPatcherConfig, summary: RunSummary, image: str) -> Preview:
-    """Patch one image of the run in memory, through the run, as a tree run would.
+    """Patch one image of the run in memory, through the run, as a file run would.
 
     Parameters
     ----------

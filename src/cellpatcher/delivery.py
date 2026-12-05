@@ -8,7 +8,7 @@ exported files, patches can be delivered:
   steps (plane, extract, normalize with the patch's recorded parameters, mask,
   resize, channel), so only one patch, and one image or plane, is in memory at
   a time; ``cellpatcher.torch_dataset.PatchTorchDataset`` is built on it. The
-  images are arrays (``run_patching``); a folder or tree run's patches are read
+  images are arrays (``run_patching``); a file run's patches are read
   through their preprocessing run with :func:`cellpatcher.iter_run_patch_arrays`;
 - **from exported files**, with :func:`iter_exported_patches` (or
   :func:`load_exported_patch`): files exported with
@@ -72,7 +72,7 @@ def patch_array(
         ``label_id`` and ``normalization_*`` fields are used).
     image
         Its source image, in ``config.common.image_axes``, as an array. A file
-        path is refused: the patches of a folder or tree run are delivered with
+        path is refused: the patches of a file run are delivered with
         :func:`cellpatcher.iter_run_patch_arrays`, through their preprocessing run.
     config
         The run's ``CellPatcherConfig``.
@@ -106,7 +106,7 @@ def iter_patch_arrays(
     ----------
     patches
         ``PatchRegion`` objects of one run (``run_patching`` or one leaf of a
-        folder/tree run); their ``image_id`` (``image_<index>``) indexes
+        file run); their ``image_id`` (``image_<index>``) indexes
         *images*. A run with ``extract_arrays=False`` and no export gives
         them, with their normalization recorded, without holding any array.
     images
@@ -301,7 +301,7 @@ def _refuse_file(source: object, what: str) -> None:
         raise TypeError(
             f"Lazy delivery takes the {what}s of run_patching as arrays; got the path {source}. Since CellPatcher "
             "v0.2.0 an image or mask file is read only through its preprocessing run (design v0.4 §6): deliver "
-            "the patches of a folder or tree run with cellpatcher.iter_run_patch_arrays(patches, config)."
+            "the patches of a file run with cellpatcher.iter_run_patch_arrays(patches, config)."
         )
 
 

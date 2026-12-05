@@ -33,7 +33,7 @@ print(result.output)  # ./experiment_MorphoBricks_Preprocessing__cellpatcher
 
 ```bash
 cellpatcher settings -o cellpatcher.toml          # every setting, its default and help
-cellpatcher run ./experiment_MorphoBricks_Preprocessing --settings cellpatcher.toml --set mode=grid
+cellpatcher run ./experiment_MorphoBricks_Preprocessing --settings cellpatcher.toml --set common.mode=grid
 ```
 
 The output holds the patches, `patches.csv`, `images.csv`, `positions.csv`, `run_config.json`, the
@@ -84,7 +84,7 @@ Once you have a 2D image (and labels for cell mode), choose a patching mode.
 | Deterministic full-image tiling | `grid` | `GridConfig(tile_size=128, overlap=0.0)` |
 | One patch per full field of view | `whole_fov` | `ExtractionConfig(output_size=...)` for a fixed resize |
 
-**Cell mode sizing tip:** use `scan_cell_patch_size(...)` to get a dataset-wide recommended fixed patch size. `patch_size="auto"` gives each cell its own adaptive size based on its bounding box — not a single shared size — in `run_patching` and `run_patching_condition_repeat_tree`. Through the run folder (`cellpatcher.run_folder`, `cellpatcher run` and the notebook) `"auto"` is one size for every object, fitted to the run's largest kept object (Spec ADR 0012 FP3).
+**Cell mode sizing tip:** use `scan_cell_patch_size(...)` to get a dataset-wide recommended fixed patch size. `patch_size="auto"` gives each cell its own adaptive size based on its bounding box — not a single shared size — in `run_patching` (in memory). Through the run folder (`cellpatcher.run_folder`, `cellpatcher run` and the notebook) `"auto"` is one size for every object, fitted to the run's largest kept object (Spec ADR 0012 FP3).
 
 See [Patching modes](patching_modes.md) for mode details, figures, and common pitfalls.
 

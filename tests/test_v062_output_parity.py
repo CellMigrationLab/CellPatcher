@@ -21,6 +21,12 @@ are unchanged, and in ``patches.csv`` only ``object_set``, ``patch_id``, ``patch
 patch-scope ``normalization_group`` (the patch_id) differ, by the mask type becoming the mask ID
 (``cells`` -> ``Cells``, ``nuclei`` -> ``Nuclei``, ``tumor_region`` -> ``TumorRegion``).
 
+One file run (``orchestration.patch_run``, the route of ``run_folder``) replaced the per-folder
+tables: each case's ``patches.csv``, ``images.csv`` and ``positions.csv`` are now one set at the
+output root (``patch_file`` relative to it), the 171 per-folder table digests became 75, regenerated
+with this module. The 736 patch files and their digests are unchanged, and the tables are
+byte-identical to those the former tree run wrote with ``combine_metadata=True``.
+
 The fixtures' images and masks are made by preprocessing's ``make_described_run``. The cases are
 file runs in every mode: cell mode on each ``instances`` mask (plain, ``apply_mask``, patch-scope
 normalization over the mask), random mode inside each mask, grid (with and without image-scope
@@ -100,7 +106,7 @@ def output_digests(valid: Path, work: Path) -> dict[str, dict[str, str]]:
     """Run every case on the fixtures in *valid*, in *work*, and return each case's output digests."""
     from morphobricks_preprocessing.testing_described import make_described_run
 
-    from cellpatcher.orchestration import run_patching_condition_repeat_tree
+    from cellpatcher.orchestration import patch_run
 
     digests = {}
     for name, (toml, masks) in FIXTURES.items():
@@ -109,7 +115,7 @@ def output_digests(valid: Path, work: Path) -> dict[str, dict[str, str]]:
             target = work / name / "patches" / case
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore", UserWarning)
-                run_patching_condition_repeat_tree(run.experiment, config=_config(run.output, mode, target, settings))
+                patch_run(run.experiment, config=_config(run.output, mode, target, settings))
             digests[f"{name}/{case}"] = {
                 path.relative_to(target).as_posix(): _digest(path)
                 for path in sorted(target.rglob("*")) if path.is_file() and path.name != "run_config.json"
@@ -124,7 +130,7 @@ def test_outputs_are_v062s_on_v07_v08_v13(tmp_path):
     assert sorted(found) == sorted(expected)
     for case in expected:
         assert found[case] == expected[case], case
-    assert sum(len(files) for files in found.values()) == 907  # every patch, patches.csv, images.csv, positions.csv
+    assert sum(len(files) for files in found.values()) == 811  # every patch, patches.csv, images.csv, positions.csv
 
 
 if __name__ == "__main__":  # the golden's generator (see the module docstring)

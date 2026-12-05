@@ -22,7 +22,7 @@ import pytest
 
 from cellpatcher.config import CellPatcherConfig, GridConfig, NormalizationConfig
 from cellpatcher.file_runs import fov_metadata, open_file_run
-from cellpatcher.orchestration import run_patching_condition_repeat_tree
+from cellpatcher.orchestration import patch_run
 from cellpatcher.statistics import PreprocessingCheckError
 
 VALID = Path(__file__).parent / "spec_fixtures" / "fixtures" / "valid"
@@ -50,7 +50,7 @@ def _config(run, output):
 
 def _positions(run, output):
     """Run the tree run on *run* and return the rows of its ``positions.csv``."""
-    run_patching_condition_repeat_tree(run.experiment, config=_config(run, output), combine_metadata=True)
+    patch_run(run.experiment, config=_config(run, output))
     with (output / "positions.csv").open(newline="", encoding="utf-8") as handle:
         return list(csv.DictReader(handle))
 
@@ -143,8 +143,8 @@ def _repeat_scope(run, tmp_path):
     config.normalization = NormalizationConfig(
         enabled=True, plane_histograms=str(run.output / "plane_histograms.parquet"), scope="biological_repeat"
     )
-    results = run_patching_condition_repeat_tree(run.experiment, config=config)
-    patches = [patch for leaf in results for patch in leaf.result.patches]
+    results = patch_run(run.experiment, config=config)
+    patches = [patch for patch in results.patches]
     assert patches
     return {(patch.condition, patch.biological_repeat): patch.normalization_group for patch in patches}
 
@@ -291,7 +291,7 @@ def test_a_tree_run_on_an_undescribed_run_is_refused_before_anything_is_written(
     config = _config(SimpleRun(output, experiment), tmp_path / "out")
 
     with pytest.raises(PreprocessingCheckError) as raised:
-        run_patching_condition_repeat_tree(experiment, config=config, combine_metadata=True)
+        patch_run(experiment, config=config)
     _assert_description_required(raised, output)
     assert not (tmp_path / "out").exists()
 
@@ -310,10 +310,10 @@ def _undescribed_routes(experiment, output, out):
     """Every other route that opens a run: the folder run, the folder check, the notebook's step 1."""
     from cellpatcher.file_runs import validate_image_and_mask_folders
     from cellpatcher.notebook_session import summarize_run
-    from cellpatcher.orchestration import run_patching_pipeline
+    from cellpatcher.orchestration import patch_run
 
     return {
-        "folder run": lambda: run_patching_pipeline(experiment, config=_config(SimpleRun(output, experiment), out)),
+        "folder run": lambda: patch_run(experiment, config=_config(SimpleRun(output, experiment), out)),
         "validate": lambda: validate_image_and_mask_folders(experiment, None, preprocessing_run=output),
         "notebook": lambda: summarize_run(output),
     }

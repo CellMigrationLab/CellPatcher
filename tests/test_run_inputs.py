@@ -13,7 +13,7 @@ import shutil
 import pytest
 
 from cellpatcher.config import CellPatcherConfig, GridConfig
-from cellpatcher.orchestration import run_patching_condition_repeat_tree
+from cellpatcher.orchestration import patch_run
 from cellpatcher.run_open import load_plane_statistics
 from cellpatcher.statistics import PreprocessingCheckError
 from tests.helpers import passed_on, run_described
@@ -192,8 +192,8 @@ def test_a_clean_run_normalizes_a_tree_run_through_run_inputs(tmp_path):
     # A described run writes manifest version 5 (preprocessing v0.5.2).
     assert statistics.manifest.manifest_version == "6"
     config.common.preprocessing_run = str(run.output)  # a file run reads through the run (CP-2a)
-    results = run_patching_condition_repeat_tree(run.experiment, config=config)
-    patches = [patch for leaf in results for patch in leaf.result.patches]
+    results = patch_run(run.experiment, config=config)
+    patches = [patch for patch in results.patches]
     assert patches
     assert {patch.normalization_scope for patch in patches} == {"biological_repeat"}
     assert {patch.source_relative_path for patch in patches} == {
@@ -224,11 +224,10 @@ def test_a_strict_run_patches_as_a_fingerprint_run(stack_experiment, tmp_path):
         config.export.enabled = True
         table = str(output / "plane_histograms.parquet")
         config.normalization = NormalizationConfig(enabled=True, plane_histograms=table)
-        results = run_patching_condition_repeat_tree(root, config=config, combine_metadata=True)
+        results = patch_run(root, config=config)
         delivered[name] = {
             (patch.source_relative_path, patch.patch_id): array
-            for leaf in results
-            for patch, array in zip(leaf.result.patches, leaf.result.patch_arrays, strict=True)
+            for patch, array in zip(results.patches, results.patch_arrays, strict=True)
         }
         saved = json.loads((tmp_path / f"{name}_patches" / "run_config.json").read_text(encoding="utf-8"))
         recorded[name] = saved["normalization_inputs"]["manifest_version"]

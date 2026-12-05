@@ -1,4 +1,5 @@
 import csv
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -10,7 +11,7 @@ from cellpatcher.io import (
     SINGLE_TECHNICAL_REPEAT_LABEL,
     write_array,
 )
-from cellpatcher.orchestration import run_patching_condition_repeat_tree
+from cellpatcher.orchestration import patch_run
 from cellpatcher.pipeline import RUN_CONFIG_FILENAME, run_patching
 from tests.helpers import load_run_config, make_synthetic_cell_image_and_labels, named
 from tests.helpers import preprocessed_tree as _tree
@@ -20,8 +21,21 @@ def _write_image(path, shape=(16, 16)):
     write_array(path, np.ones(shape, dtype=np.float32), axes="YX")
 
 
+def _leaves(result):
+    """The result's patches by leaf: ``(condition, biological_repeat, technical_repeat)``."""
+    found = {}
+    for patch in result.patches:
+        found.setdefault((patch.condition, patch.biological_repeat, patch.technical_repeat), []).append(patch)
+    return found
+
+
+def _rows(path):
+    with path.open("r", encoding="utf-8") as handle:
+        return list(csv.DictReader(handle))
+
+
 # ---------------------------------------------------------------------------
-# run_patching_condition_repeat_tree
+# patch_run
 # ---------------------------------------------------------------------------
 
 
@@ -35,21 +49,14 @@ def test_tree_whole_fov_stamps_condition_repeat_and_mirrors_output(tmp_path):
     cfg.export.image_format = "npy"
     cfg.common.output_dir = str(tmp_path / "out")
 
-    results = _tree(image_root, config=cfg)
-    assert len(results) == 2
-
-    by_condition = {r.condition: r for r in results}
-    treated = by_condition["treated"]
-    assert treated.biological_repeat == "2026_01_01"
-    assert treated.result.patches[0].condition == "treated"
-    assert treated.result.patches[0].biological_repeat == "2026_01_01"
-    assert (tmp_path / "out" / "treated" / "2026_01_01" / "patches.csv").exists()
-
-    control = by_condition["control"]
-    assert control.biological_repeat == SINGLE_BIOLOGICAL_REPEAT_LABEL
-    assert control.result.patches[0].condition == "control"
-    assert control.result.patches[0].biological_repeat == SINGLE_BIOLOGICAL_REPEAT_LABEL
-    assert (tmp_path / "out" / "control" / SINGLE_BIOLOGICAL_REPEAT_LABEL / "patches.csv").exists()
+    result = _tree(image_root, config=cfg)
+    assert set(_leaves(result)) == {
+        ("control", SINGLE_BIOLOGICAL_REPEAT_LABEL, SINGLE_TECHNICAL_REPEAT_LABEL),
+        ("treated", "2026_01_01", SINGLE_TECHNICAL_REPEAT_LABEL),
+    }
+    files = {row["condition"]: row["patch_file"] for row in _rows(tmp_path / "out" / "patches.csv")}
+    assert files["treated"].startswith("treated/2026_01_01/")  # the patch files mirror the input layout
+    assert files["control"].startswith(f"control/{SINGLE_BIOLOGICAL_REPEAT_LABEL}/")
 
     # original config passed in must not be mutated
     assert cfg.common.condition == SINGLE_CONDITION_LABEL
@@ -65,11 +72,9 @@ def test_tree_flat_root_stamps_single_condition_and_repeat(tmp_path):
     cfg.export.image_format = "npy"
     cfg.common.output_dir = str(tmp_path / "out")
 
-    results = _tree(image_root, config=cfg)
-    assert len(results) == 1
-    patch = results[0].result.patches[0]
+    (patch,) = _tree(image_root, config=cfg).patches
     assert (patch.condition, patch.biological_repeat) == (SINGLE_CONDITION_LABEL, SINGLE_BIOLOGICAL_REPEAT_LABEL)
-    assert (tmp_path / "out" / SINGLE_CONDITION_LABEL / SINGLE_BIOLOGICAL_REPEAT_LABEL / "patches.csv").exists()
+    assert patch.patch_file.startswith(f"{SINGLE_CONDITION_LABEL}/{SINGLE_BIOLOGICAL_REPEAT_LABEL}/")
 
 
 def test_tree_cell_mode_explicit_and_single_repeat_with_mirrored_masks(tmp_path):
@@ -86,15 +91,9 @@ def test_tree_cell_mode_explicit_and_single_repeat_with_mirrored_masks(tmp_path)
     cfg.cell.patch_size = 24
     cfg.cell.exclude_border = True
 
-    results = _tree(image_root, config=cfg, mask_root_path=mask_root)
-    assert len(results) == 2
-    for r in results:
-        assert len(r.result.patches) > 0
-        for patch in r.result.patches:
-            assert patch.condition == r.condition
-            assert patch.biological_repeat == r.biological_repeat
-            assert patch.image_file == "img.tif"
-            assert patch.mask_file == "img_mask.tif"
+    result = _tree(image_root, config=cfg, masks_root=mask_root)
+    assert {leaf[:2] for leaf in _leaves(result)} == {("treated", "2026_01_01"), ("control", "single")}
+    assert {(patch.image_file, patch.mask_file) for patch in result.patches} == {("img.tif", "img_mask.tif")}
 
 
 def test_tree_cell_mode_mask_folder_with_several_masks_per_image(tmp_path):
@@ -112,17 +111,17 @@ def test_tree_cell_mode_mask_folder_with_several_masks_per_image(tmp_path):
     cfg = CellPatcherConfig(mode="cell")
     cfg.cell.patch_size = 24
     with pytest.raises(ValueError, match="4 mask types .cells, mito, nuclei, nucleoli.; set matching.mask_type"):
-        _tree(image_root, config=cfg, mask_root_path=mask_root)
+        _tree(image_root, config=cfg, masks_root=mask_root)
 
     cfg.matching.mask_type = "cells"
     cfg.export.enabled = True
     cfg.common.output_dir = str(tmp_path / "out")
-    results = _tree(image_root, config=cfg, mask_root_path=mask_root)
-    assert len(results) == 2
-    assert {patch.mask_file for r in results for patch in r.result.patches} == {"img_cells.tif"}
-    assert {patch.object_set for r in results for patch in r.result.patches} == {"cells"}
+    result = _tree(image_root, config=cfg, masks_root=mask_root)
+    assert len(_leaves(result)) == 2
+    assert {patch.mask_file for patch in result.patches} == {"img_cells.tif"}
+    assert {patch.object_set for patch in result.patches} == {"cells"}
     # The setting is recorded with the run.
-    restored = load_run_config(tmp_path / "out" / "control" / "2026_01_01" / RUN_CONFIG_FILENAME)
+    restored = load_run_config(tmp_path / "out" / RUN_CONFIG_FILENAME)
     assert restored.matching.mask_type == "cells"
 
 
@@ -137,7 +136,7 @@ def test_tree_cell_mode_missing_mask_folder_raises_per_leaf(tmp_path):
 
     cfg = CellPatcherConfig(mode="cell")
     with pytest.raises(ValueError, match="reads masks, but the preprocessing run .* recorded none"):
-        _tree(image_root, config=cfg, mask_root_path=mask_root)
+        _tree(image_root, config=cfg, masks_root=mask_root)
 
 
 def test_tree_grid_mode_ignores_mask_root_path(tmp_path):
@@ -148,9 +147,7 @@ def test_tree_grid_mode_ignores_mask_root_path(tmp_path):
     mask_root.mkdir(parents=True)
 
     cfg = CellPatcherConfig(mode="grid", grid=GridConfig(tile_size=8))
-    results = _tree(image_root, config=cfg, mask_root_path=mask_root)
-    assert len(results) == 1
-    assert len(results[0].result.patches) > 0
+    assert _tree(image_root, config=cfg, masks_root=mask_root).patches
 
 
 def test_tree_random_mode_mask_root_needs_a_mask_for_every_image(tmp_path):
@@ -169,36 +166,14 @@ def test_tree_random_mode_mask_root_needs_a_mask_for_every_image(tmp_path):
     cfg.random.n_patches = 3
     cfg.random.patch_size = 8
     with pytest.raises(ValueError, match=r"(?s)present in 1 of 2 images.*control/img.tif.*A_SCOPE_INCOMPLETE"):
-        _tree(image_root, config=cfg, mask_root_path=mask_root, representations={"mask": "binary"})
+        _tree(image_root, config=cfg, masks_root=mask_root, representations={"mask": "binary"})
 
     write_array(mask_root / "control" / "img_mask.tif", np.ones((64, 64), dtype=np.uint8), axes="YX")
-    results = _tree(image_root, config=cfg, mask_root_path=mask_root, representations={"mask": "binary"})
-    assert {r.condition: len(r.result.patches) for r in results} == {"control": 3, "treated": 3}
+    result = _tree(image_root, config=cfg, masks_root=mask_root, representations={"mask": "binary"})
+    assert {leaf[0]: len(patches) for leaf, patches in _leaves(result).items()} == {"control": 3, "treated": 3}
 
-    results = _tree(image_root, config=cfg)
-    assert {r.condition: len(r.result.patches) for r in results} == {"control": 3, "treated": 3}
-
-
-def test_tree_aggregated_patch_counts_match_per_leaf_csv_rows(tmp_path):
-    image_root = tmp_path / "raw_data"
-    _write_image(image_root / "a" / "2026_01_01" / "x.tif")
-    _write_image(image_root / "a" / "2026_01_02" / "y.tif")
-    _write_image(image_root / "b" / "z.tif")
-
-    cfg = CellPatcherConfig(mode="whole_fov")
-    cfg.export.enabled = True
-    cfg.export.image_format = "npy"
-    cfg.common.output_dir = str(tmp_path / "out")
-
-    results = _tree(image_root, config=cfg)
-    assert len(results) == 3
-    for r in results:
-        csv_path = tmp_path / "out" / r.condition / r.biological_repeat / "patches.csv"
-        with csv_path.open("r", encoding="utf-8") as f:
-            rows = list(csv.DictReader(f))
-        assert len(rows) == len(r.result.patches)
-        assert all(row["condition"] == r.condition for row in rows)
-        assert all(row["biological_repeat"] == r.biological_repeat for row in rows)
+    result = _tree(image_root, config=cfg)
+    assert {leaf[0]: len(patches) for leaf, patches in _leaves(result).items()} == {"control": 3, "treated": 3}
 
 
 def _combined_tree_config(tmp_path):
@@ -210,22 +185,21 @@ def _combined_tree_config(tmp_path):
     return cfg
 
 
-def test_tree_combine_metadata_writes_single_csv_and_config_at_output_root(tmp_path):
+def test_one_csv_and_config_at_the_output_root_cover_every_leaf(tmp_path):
     image_root = tmp_path / "raw_data"
     _write_image(image_root / "treated" / "2026_01_01" / "a.tif")
     _write_image(image_root / "control" / "c.tif")
     out = tmp_path / "out"
 
-    results = _tree(image_root, config=_combined_tree_config(tmp_path), combine_metadata=True)
+    result = _tree(image_root, config=_combined_tree_config(tmp_path))
 
     assert (out / "patches.csv").exists()
     assert (out / RUN_CONFIG_FILENAME).exists()
     assert not list(out.rglob("*/patches.csv"))
     assert not list(out.rglob(f"*/{RUN_CONFIG_FILENAME}"))
 
-    with (out / "patches.csv").open("r", encoding="utf-8") as f:
-        rows = list(csv.DictReader(f))
-    assert len(rows) == sum(len(r.result.patches) for r in results) == 8
+    rows = _rows(out / "patches.csv")
+    assert len(rows) == len(result.patches) == 8
     assert {(row["condition"], row["biological_repeat"]) for row in rows} == {
         ("treated", "2026_01_01"),
         ("control", SINGLE_BIOLOGICAL_REPEAT_LABEL),
@@ -235,18 +209,18 @@ def test_tree_combine_metadata_writes_single_csv_and_config_at_output_root(tmp_p
         assert row["patch_file"].startswith(f"{row['condition']}/{row['biological_repeat']}/")
         assert (out / row["patch_file"]).exists()
         assert row["config_file"] == RUN_CONFIG_FILENAME
-    assert all(r.result.metadata_file == str(out / "patches.csv") for r in results)
+    assert result.metadata_file == str(out / "patches.csv")
 
     restored = load_run_config(out / RUN_CONFIG_FILENAME)
     assert restored.grid.tile_size == 8
     assert restored.common.output_dir == str(out)
 
 
-def test_tree_combine_metadata_requires_export(tmp_path):
-    image_root = tmp_path / "raw_data"
-    _write_image(image_root / "control" / "c.tif")
-    with pytest.raises(ValueError, match="combine_metadata=True requires"):
-        run_patching_condition_repeat_tree(image_root, config=CellPatcherConfig(mode="grid"), combine_metadata=True)
+def test_export_requires_an_output_folder(tmp_path):
+    config = CellPatcherConfig(mode="grid")
+    config.export.enabled = True
+    with pytest.raises(ValueError, match="export.enabled=True requires common.output_dir"):
+        patch_run(tmp_path, config=config)
 
 
 def test_tree_progress_callback_reports_each_leaf_then_completion(tmp_path):
@@ -258,7 +232,7 @@ def test_tree_progress_callback_reports_each_leaf_then_completion(tmp_path):
     _tree(
         image_root,
         config=CellPatcherConfig(mode="whole_fov"),
-        progress_callback=lambda done, total, leaf: calls.append((done, total, leaf.condition if leaf else None)),
+        progress=lambda done, total, leaf: calls.append((done, total, leaf.condition if leaf else None)),
     )
     assert calls == [(0, 2, "a"), (1, 2, "b"), (2, 2, None)]
 
@@ -293,21 +267,18 @@ def test_tree_stamps_technical_repeat_and_mirrors_it_in_the_output(tmp_path):
     cfg.export.image_format = "npy"
     cfg.common.output_dir = str(tmp_path / "out")
 
-    results = _tree(image_root, config=cfg)
-    stamped = {
-        (r.condition, r.biological_repeat, r.technical_repeat): {p.technical_repeat for p in r.result.patches}
-        for r in results
-    }
-    assert stamped == {
-        ("control", "2026_01_01", SINGLE_TECHNICAL_REPEAT_LABEL): {SINGLE_TECHNICAL_REPEAT_LABEL},
-        ("treated", "2026_01_01", "B02"): {"B02"},
-        ("treated", "2026_01_01", "B03"): {"B03"},
+    result = _tree(image_root, config=cfg)
+    assert set(_leaves(result)) == {
+        ("control", "2026_01_01", SINGLE_TECHNICAL_REPEAT_LABEL),
+        ("treated", "2026_01_01", "B02"),
+        ("treated", "2026_01_01", "B03"),
     }
     out = tmp_path / "out"
     # Same image name in two wells: each leaf keeps its own folder, no overwrite.
-    assert (out / "treated" / "2026_01_01" / "B02" / "patches.csv").exists()
-    assert (out / "treated" / "2026_01_01" / "B03" / "patches.csv").exists()
-    assert (out / "control" / "2026_01_01" / "patches.csv").exists()
+    assert {Path(patch.patch_file).parent.as_posix() for patch in result.patches} == {
+        "treated/2026_01_01/B02", "treated/2026_01_01/B03", "control/2026_01_01"
+    }
+    assert all((out / patch.patch_file).exists() for patch in result.patches)
     assert cfg.common.technical_repeat == SINGLE_TECHNICAL_REPEAT_LABEL  # the base config is not mutated
 
 
@@ -318,12 +289,9 @@ def test_tree_combined_csv_keeps_technical_repeats_apart(tmp_path):
     _write_image(image_root / "control" / "c.tif")
     out = tmp_path / "out"
 
-    results = _tree(
-        image_root, config=_combined_tree_config(tmp_path), combine_metadata=True
-    )
-    with (out / "patches.csv").open("r", encoding="utf-8") as f:
-        rows = list(csv.DictReader(f))
-    assert len(rows) == sum(len(r.result.patches) for r in results)
+    result = _tree(image_root, config=_combined_tree_config(tmp_path))
+    rows = _rows(out / "patches.csv")
+    assert len(rows) == len(result.patches)
     assert {(row["condition"], row["biological_repeat"], row["technical_repeat"]) for row in rows} == {
         ("treated", "2026_01_01", "B02"),
         ("treated", "2026_01_01", "B03"),
@@ -348,12 +316,9 @@ def test_tree_cell_mode_finds_masks_in_mirrored_technical_repeat_folders(tmp_pat
 
     cfg = CellPatcherConfig(mode="cell")
     cfg.cell.patch_size = 16
-    results = _tree(image_root, config=cfg, mask_root_path=mask_root)
-    assert [r.technical_repeat for r in results] == ["B02", "B03"]
-    for r in results:
-        assert r.result.patches
-        assert {p.mask_file for p in r.result.patches} == {"img_mask.tif"}
-        assert {p.technical_repeat for p in r.result.patches} == {r.technical_repeat}
+    result = _tree(image_root, config=cfg, masks_root=mask_root)
+    assert [leaf[2] for leaf in _leaves(result)] == ["B02", "B03"]
+    assert {p.mask_file for p in result.patches} == {"img_mask.tif"}
 
 
 def test_tree_runs_wells_inside_a_biological_repeat_folder_named_single(tmp_path):
@@ -361,11 +326,8 @@ def test_tree_runs_wells_inside_a_biological_repeat_folder_named_single(tmp_path
     _write_image(image_root / "ctrl" / "single" / "wellA" / "img1.tif")
     _write_image(image_root / "ctrl" / "single" / "wellB" / "img2.tif")
 
-    results = _tree(image_root, config=CellPatcherConfig(mode="whole_fov"))
-    stamped = {
-        (r.condition, r.biological_repeat, r.technical_repeat): {p.image_file for p in r.result.patches}
-        for r in results
-    }
+    result = _tree(image_root, config=CellPatcherConfig(mode="whole_fov"))
+    stamped = {leaf: {p.image_file for p in patches} for leaf, patches in _leaves(result).items()}
     assert stamped == {
         ("ctrl", "single", "wellA"): {"img1.tif"},
         ("ctrl", "single", "wellB"): {"img2.tif"},
