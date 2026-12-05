@@ -14,21 +14,20 @@ other bricks, is in the [CHANGELOG](notebooks/CellPatcher/CHANGELOG.md) (v0.2.0r
 - **Normal user / manual workflow:** open `notebooks/CellPatcher/CellPatcher.ipynb` and give it the preprocessing run's output folder.
 - **Choosing a patching strategy:** open `notebooks/CellPatcher_Strategy_Examples/CellPatcher_Strategy_Examples.ipynb`: each strategy on one image of your preprocessing run, nothing written.
 - **Training or feature extraction in PyTorch:** open `notebooks/CellPatcher_Pytorch/CellPatcher_Pytorch.ipynb`: the patches of an export as a batch of tensors.
-- **From the command line, on a validated run folder** (Spec ADR 0007): write a settings file for the
-  folder, fill in its `<CHOOSE: ...>` values, then run; the output is `<run folder>__cellpatcher` next
-  to the run folder, and running again with the same inputs reuses it:
+- **From the command line, on a validated run folder** (Spec ADR 0007): write the settings file
+  (every setting with its default and help), change what you need, then run. The output is
+  `<run folder>__cellpatcher` next to the run folder, and running again with the same inputs reuses it:
 
   ```bash
-  cellpatcher settings -o grid.toml --mode grid --run-folder RUN_FOLDER
-  cellpatcher run RUN_FOLDER --settings grid.toml      # or: cellpatcher check ...
+  cellpatcher settings -o cellpatcher.toml
+  cellpatcher run RUN_FOLDER --settings cellpatcher.toml --set mode=grid --set grid.tile_size=64
   ```
 
-  In Python: `cellpatcher.run_folder(RUN_FOLDER, settings="grid.toml")`. The notebook's export is the
-  same route: the same settings give the same files from the notebook, the command line and
-  `run_folder` (`tests/test_routes_demo_image.py` checks it on the demo image). Without
-  `--run-folder`, `settings -o` writes the defaults with nothing to choose from the folder. In
-  `cell` mode, `patch_size = "auto"` (written by `settings -o`) is the run's crop extent (Spec ADR
-  0012 FP3), one side for every object, recorded next to `"auto"`; or give a side in pixels.
+  In Python: `cellpatcher.run_folder(RUN_FOLDER, settings="cellpatcher.toml")` (see "Settings" below).
+  The notebook's export is the same route: the same settings give the same files from the notebook,
+  the command line and `run_folder` (`tests/test_routes_demo_image.py` checks it on the demo image).
+  In `cell` mode, `patch_size = "auto"` (the default) is the run's crop extent (Spec ADR 0012 FP3),
+  one side for every object, recorded next to `"auto"`; or give a side in pixels.
 - **Patch sets and the run-level crop extent** for other bricks (Spec ADR 0012): `cellpatcher.PatchSet`,
   `cut_patch_set`, `cut_run_patch_sets`, `max_object_extent` and `fit_max_object_extent`.
 - **API copy-paste examples:** read `docs/api_examples.md`.
@@ -80,10 +79,14 @@ Every region also records:
 ## Workflow at a glance
 
 ```text
-images/masks → CellPatcherConfig → run_patching → PatchRegion metadata + patch arrays and/or exported files
+load the settings → change what you need → run_folder(preprocessing run)  → patches/ (files + tables)
+                                          → run_patching(arrays in memory) → PatchRegion metadata + patch arrays
 ```
 
-All four modes use the same orchestration function: `run_patching` in memory, and on a preprocessing run `run_patching_condition_repeat_tree`, which `cellpatcher.run_folder` calls. The command line and the notebook are thin wrappers of `run_folder`: they parse arguments or show widgets, and run the same steps with the same defaults.
+Every route takes the same steps with the same settings file: Python (`run_folder`, `run_patching`),
+the command line (`cellpatcher settings`, `cellpatcher run`), the notebook (its widgets change the
+settings) and a brick that patches with CellPatcher. The command line and the notebook are thin
+wrappers: they parse arguments or show widgets, and call the Python.
 
 ## Quick start: notebooks
 
@@ -100,8 +103,9 @@ Open the notebook in Colab:
 ## Common user-facing APIs vs advanced helpers
 
 **Common user-facing APIs**
-- `CellPatcherConfig` and config dataclasses
-- `run_patching` and `run_patching_pipeline`
+- `load_settings`, `update_settings`, `save_settings`, `default_settings` (`cellpatcher.settings`)
+- `run_folder` (a preprocessing run) and `run_patching` (arrays in memory)
+- `CellPatcherConfig` and config dataclasses (what the settings make, for advanced use)
 - `read_array` and `validate_image_and_mask_folders`
 - `scan_cell_patch_size`
 - `prepare_image_for_patching` and `iter_image_planes_for_patching`
@@ -118,41 +122,34 @@ Open the notebook in Colab:
 - More usage patterns: [API examples](docs/api_examples.md)
 - Full options and fields: [Configuration reference](docs/configuration_reference.md)
 
-## Settings: load, modify, run
+## Settings: load, change, run
 
-CellPatcher follows the MorphoBricks settings contract (Spec ADR 0011): the same three verbs as
-every brick, with `cellpatcher.settings`. Every setting, its default, unit and help are declared
-in the package's `defaults.toml`; the sections are `common` (shared by every mode, with the
-sub-tables `filters`, `export`, `extraction`, `matching` and `normalization`) and one per patch
-mode (`cell`, `grid`, `random`, `whole_fov`). The mode selects the section; it is not a key.
+One settings file drives every route. `defaults.toml` (package data) declares every setting, its
+default, unit and help. The file holds `mode` (`cell`, `grid`, `random` or `whole_fov`), `[common]`
+(shared by every mode, with the sub-tables `filters`, `export`, `extraction`, `matching` and
+`normalization`) and one section per mode; only the sections of `mode` and `[common]` are used.
 
 ```python
-from cellpatcher import run_patching_pipeline
-from cellpatcher import settings as cp_settings
+from cellpatcher import load_settings, run_folder, save_settings, update_settings
 
-# Load: the defaults of grid mode, or a settings file merged onto them.
-settings = cp_settings.load_settings("my_settings.toml", mode="grid")  # or load_settings(mode="grid")
-
-# Modify: only what changes, checked at once (an unknown key is refused, naming it).
-settings = cp_settings.update_settings(settings, {
+settings = load_settings("cellpatcher.toml")  # or load_settings(): every default
+settings = update_settings(settings, {
+    "mode": "grid",
     "grid": {"tile_size": 64},
-    "common": {
-        "preprocessing_run": "./experiment_MorphoBricks_Preprocessing",
-        "output_dir": "./patches",
-        "export": {"enabled": True},
-        "normalization": {"enabled": True, "scope": "fov"},
-    },
+    "common": {"normalization": {"enabled": True, "scope": "fov"}},
 })
-cp_settings.save_settings(settings, "./patches/settings_used.toml")  # what this run used
-
-# Run.
-result = run_patching_pipeline("./experiment", config=cp_settings.config_from_settings(settings, "grid"))
+result = run_folder("./experiment_MorphoBricks_Preprocessing", settings=settings)
+save_settings(settings, "cellpatcher.toml")  # the output also holds settings_used.toml
 ```
 
-A settings file keeps only what it changes:
+In memory, the same settings: `run_patching(images, masks, settings=settings, image_metadata=[...])`
+gives the patch arrays (each image's `position_id` and labels in `image_metadata`).
+
+A settings file may keep only what it changes (the rest is the default):
 
 ```toml
 settings_version = 1
+mode = "grid"
 
 [common.normalization]
 enabled = true
@@ -162,11 +159,12 @@ scope = "fov"
 tile_size = 64
 ```
 
-Since v0.10.0 the normalization scope words are those of every brick, `biological_repeat`
-(default), `fov`, `plane` and `patch`; `image` is read as `fov`. Config JSON files written
-before, and every `run_config.json`, stay readable with `load_settings`. `save_default_config`,
-`save_config_for_mode`, `load_config` and `apply_overrides` are deprecated (removed in v0.11.0).
-See [Configuration reference](docs/configuration_reference.md#settings-files-spec-adr-0011-v0100).
+Only choices are settings. What the run folder records (each image's condition and repeats, its
+axes, the statistics) and where the output goes (`run_folder`'s `output`) are refused in a settings
+file, naming why. The normalization scope words are `biological_repeat` (default), `fov`, `plane` and
+`patch`. Settings files of one mode section without `mode`, config JSON files written before
+v0.10.0, and every `run_config.json` stay readable with `load_settings`. See
+[Configuration reference](docs/configuration_reference.md#settings-files).
 
 ## Installation / local development
 

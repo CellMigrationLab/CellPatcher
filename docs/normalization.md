@@ -22,8 +22,8 @@ before.
    channels), then run. It writes `plane_histograms.parquet` and `run_manifest.json` to an output folder
    next to the experiment. Every run needs a published description: CellPatcher refuses a run
    without one (`A_DESCRIPTION_REQUIRED`, Spec ADR 0002 AR10).
-3. **Run CellPatcher on that preprocessing run** (`common.preprocessing_run`, its output folder)
-   with normalization enabled. Since v0.2.0 a folder or tree run reads every image, and the CSV
+3. **Run CellPatcher on that preprocessing run** (`run_folder`, `cellpatcher run` or the notebook,
+   given its output folder) with normalization enabled. Since v0.2.0 a folder or tree run reads every image, and the CSV
    scopes read the run's own table, through the run (`RunInputs`): `plane_histograms` may be left
    unset. Before any patch is normalized, CellPatcher checks that every image still matches the
    statistics (see [Checks](#checks-and-messages)).
@@ -46,23 +46,27 @@ normalization brick's `compute_plane_histogram`).
 In Python:
 
 ```python
-from cellpatcher import CellPatcherConfig, NormalizationConfig, run_patching_condition_repeat_tree
+from cellpatcher import load_settings, run_folder, update_settings
 
-config = CellPatcherConfig(mode="grid")
-config.grid.tile_size = 128
+settings = update_settings(load_settings(), {
+    "mode": "grid",
+    "grid": {"tile_size": 128},
+    "common": {
+        "t_policy": "all",               # one patch per T frame (needed for time series)
+        "normalization": {
+            "enabled": True,             # the CSV scopes read the run's own plane_histograms.parquet
+            "method": "percentile",      # 1st-99.8th percentile range (default)
+            "scope": "fov",              # the default is "biological_repeat" since v0.10.0
+        },
+    },
+})
 # The preprocessing run: every image is read through it, in the roles it recorded (no axes here).
-config.common.preprocessing_run = "./experiment_MorphoBricks_Preprocessing"
-config.common.t_policy = "all"          # one patch per T frame (needed for time series)
-config.common.output_dir = "./patches"
-config.export.enabled = True
-config.normalization = NormalizationConfig(
-    enabled=True,                        # the CSV scopes read the run's own plane_histograms.parquet
-    method="percentile",                 # 1st-99.8th percentile range (default)
-    scope="fov",                         # the default is "biological_repeat" since v0.10.0
-)
-
-results = run_patching_condition_repeat_tree("./experiment", config=config, combine_metadata=True)
+result = run_folder("./experiment_MorphoBricks_Preprocessing", settings=settings)
 ```
+
+The same on the command line: `cellpatcher run ./experiment_MorphoBricks_Preprocessing --set mode=grid
+--set grid.tile_size=128 --set common.t_policy=all --set common.normalization.enabled=true --set
+common.normalization.scope=fov`.
 
 ## What normalization does
 

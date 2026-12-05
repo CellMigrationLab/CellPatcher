@@ -69,8 +69,8 @@ These rules override other implementation preferences.
   (`CellPatcherConfig` and friends), function arguments, or environment
   variables.
 * **Never break public interfaces** without explicit user approval:
-  `run_patching`, `run_patching_pipeline`, `run_patching_condition_repeat_tree`,
-  config dataclasses, `read_array`, `validate_image_and_mask_folders`, `scan_cell_patch_size`,
+  `run_patching`, `run_folder`, the settings functions (`default_settings`, `load_settings`,
+  `update_settings`, `save_settings`), config dataclasses, `read_array`, `validate_image_and_mask_folders`, `scan_cell_patch_size`,
   `prepare_image_for_patching`, `iter_image_planes_for_patching`. Other
   repos (and notebooks) import these.
 * **Keep public pipeline functionality usable from three contexts:** Jupyter
@@ -217,7 +217,7 @@ CellPatcher-specific conventions:
   `preprocessing` section (the run, its manifest's SHA-256, a file run's array
   layout); a file run records no `image_axes`/`mask_axes`/labels; readers
   refuse other versions and a file without one (config JSON files written before v0.10.0 carry
-  version 2; since v0.10.0 `save_default_config`/`save_config_for_mode` write ADR 0011 settings files). Grid/whole-FOV folder runs accept `mask_folder_path`
+  version 2; settings files are TOML, see "Settings" below). Grid/whole-FOV folder runs accept `mask_folder_path`
   (where the run's masks folder is now), and `normalization.experiment_root`/
   `masks_root` say where a moved experiment is for `run_patching` at a CSV
   scope (owner decisions of 2026-11-02).
@@ -243,11 +243,16 @@ CellPatcher-specific conventions:
   `src/cellpatcher/defaults.toml` (package data; `tests/test_settings.py` holds it equal to the config
   dataclasses, and the percentile and scope words equal to normalization's). Sections: `common`
   (`CommonConfig`'s fields plus the sub-tables `filters`, `export`, `extraction`, `matching`,
-  `normalization`) and one per mode (`cell`, `grid`, `random`, `whole_fov`); the mode is the selector,
-  never a key. `src/cellpatcher/_brick_settings.py` and its `.PIN` are the Spec's vendored module:
+  `normalization`) and all four mode sections (`cell`, `grid`, `random`, `whole_fov`), with the mode
+  as the top-level key `mode` (default `cell`; owner decision of 2026-12-05: one file, every
+  setting). **Every route is the same: load the settings, change what is needed, patch a
+  registered run folder** (`run_folder`; `cellpatcher run --settings FILE --set KEY=VALUE` and the
+  notebook are wrappers; `run_patching(settings=...)` in memory). Facts of the run
+  (`settings.NOT_SETTINGS`: axes, labels, paths, `extract_arrays`, `export.enabled`) are refused in
+  a settings file; the border choice is `cell.keep_border_objects`. `src/cellpatcher/_brick_settings.py` and its `.PIN` are the Spec's vendored module:
   never edit them, re-vendor with the Spec's `tools/vendor_settings.py`
   (`tests/test_brick_settings_pin.py`). `save_default_config`, `save_config_for_mode`, `load_config`
-  and `apply_overrides` are deprecated wrappers, removed in v0.11.0; old config JSON files and every
+  and `apply_overrides` were removed (owner decision of 2026-12-05); old config JSON files and every
   `run_config.json` stay readable by `load_settings` forever. `run_config.json` is a run record, not
   a settings file: its format is out of scope of the settings contract.
 * `ExtractionConfig.apply_mask` is cell-mode oriented and clears pixels

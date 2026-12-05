@@ -5,7 +5,7 @@
 These examples are designed for quick copy/paste experimentation.
 Assume `image` and `labels` are already loaded NumPy arrays.
 If you're reading from disk, use `read_array(...)` for TIFF/NPY inputs.
-All examples call `run_patching(...)`. An in-memory image needs an identity: pass `image_metadata=[{"position_id": ...}]`, one entry per image (an image without a `position_id` or `image_file` is refused; see "Patch identity" in `configuration_reference.md`).
+All examples call `run_patching(...)` with a config (the settings file every route reads works too: `run_patching(images, settings=load_settings(...), image_metadata=...)`; for a preprocessing run use `run_folder`, see [Quick start](quick_start.md)). An in-memory image needs an identity: pass `image_metadata=[{"position_id": ...}]`, one entry per image (an image without a `position_id` or `image_file` is refused; see "Patch identity" in `configuration_reference.md`).
 
 These examples assume:
 
@@ -39,9 +39,9 @@ from cellpatcher import (
 
 Start with these for almost everything:
 
+- `load_settings` / `update_settings` / `save_settings` and `run_folder` (a preprocessing run)
 - `CellPatcherConfig` and config dataclasses
 - `run_patching`
-- `run_patching_pipeline`
 - `read_array` / `validate_image_and_mask_folders`
 - `scan_cell_patch_size`
 - `prepare_image_for_patching` / `iter_image_planes_for_patching`
@@ -145,7 +145,7 @@ image = read_array(first_image_path)
 labels = read_array(first_mask_path)
 ```
 
-When using `run_patching_pipeline`, set `config.matching.mask_type` instead (`None` when the mask folder holds a single type).
+When patching the run with `run_folder`, set the setting `common.matching.mask_type` instead (off: the run's only type).
 
 ## Example 6 — Filtering background patches
 

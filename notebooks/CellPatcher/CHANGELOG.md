@@ -28,21 +28,48 @@ defaults: the notebook's export is `run_folder`, and the same settings give the 
 - Removed: `notebook_session.file_run_config` (now `run_config`, the entry's config) and
   `refuse_output_inside_inputs` (the entry's `ENTRY_OUTPUT_PLACE`).
 
+### One settings file for every route
+Every route loads the settings, changes what it needs and patches a registered (preprocessed) run
+folder: `run_folder` in Python, `cellpatcher run` and the notebook are the same call, and a brick
+using CellPatcher does the same.
+- **Breaking:** one settings file (TOML) holds every setting: `settings_version`, the top-level
+  `mode` (`cell`, `grid`, `random` or `whole_fov`; default `cell`), `[common]` with its sub-tables and
+  all four mode sections. `load_settings(path_or_mapping=None, mode=None)` merges what is given onto
+  `defaults.toml` (None: every default); a file without `mode` holding one mode section takes that
+  mode. `default_settings`, `load_settings`, `update_settings` and `save_settings` are exported from
+  `cellpatcher`.
+- **Breaking:** facts of the run are not settings and are refused in a settings file, naming why:
+  `common.image_axes`, `mask_axes`, `output_dir`, `extract_arrays`, `preprocessing_run`,
+  `condition`, `biological_repeat`, `technical_repeat`, `common.export.enabled` and
+  `common.normalization.plane_histograms`/`manifest`/`experiment_root`/`masks_root`
+  (`settings.NOT_SETTINGS`). Old config JSON files and every `run_config.json` stay readable.
+- **Breaking:** `cell.exclude_border` is `cell.keep_border_objects` in the settings (default false:
+  objects touching the border are left out, as before). `CellConfig.exclude_border` is unchanged.
+- **Breaking, removed:** `save_default_config`, `save_config_for_mode`, `load_config`,
+  `apply_overrides`, `default_config`, the `overrides` parameters, `entry.settings_for` (use
+  `settings_from_config`) and the exports of `run_patching_pipeline`,
+  `run_patching_condition_repeat_tree` and `ConditionRepeatResult` from `cellpatcher` (internal now:
+  `cellpatcher.orchestration`).
+- **Breaking, command line:** `cellpatcher settings -o FILE [--mode MODE]` writes every setting with
+  its default and help (an existing file is never replaced); `cellpatcher run|check RUN [--settings
+  FILE | earlier output] [--set KEY=VALUE ...]` changes settings by dotted path (`--set
+  grid.tile_size=128`; a value is TOML, or the bare text). `--set` with an earlier output is refused.
+- **Added:** `run_patching(images, masks, *, settings=..., mode=...)` takes the same settings in
+  memory (`config=` stays, for arrays other than YX; giving both is a `TypeError`), and
+  `image_metadata` may set `condition`, `biological_repeat` and `technical_repeat` per image.
+- `settings_used.toml` in an output is a settings file of this format: run it again with
+  `--settings`.
+
 ### Python
-- **Added:** `run_folder(..., progress=None)`, called as each output folder is patched;
-  `entry.config_for(run_folder, settings, ...)`, the config `run_folder` runs, nothing written; and
-  `entry.settings_for(config)`, a `CellPatcherConfig` as the entry's settings.
+- **Added:** `run_folder(..., progress=None)`, called as each output folder is patched; and
+  `entry.config_for(run_folder, settings, ...)`, the config `run_folder` runs, nothing written.
 - **Fixed:** `run_folder` and `cellpatcher run` refused every normalization at the `fov`, `plane` or
   `biological_repeat` scope (`normalization.experiment_root=...: leave it unset`). The entry now sets
   no normalization path: the file run reads the run's table and folders.
-- **Fixed:** `cellpatcher settings -o FILE --mode MODE` without `--run-folder` wrote recorded facts
-  (`common.image_axes`, `condition`, `extract_arrays`, `cell.exclude_border`, ...), so `cellpatcher
-  run` refused the file it had written. It now writes the same template as with `--run-folder`,
-  without the folder's choices.
 - Tests: `tests/test_routes_demo_image.py` patches the repository's demo image through every route
   (the tree run, `run_folder`, `cellpatcher run`, the notebook, and `run_patching` in memory) in every
   patch mode and checks the patches are bit-identical.
-- `CellConfig(patch_size="auto")` in memory (`run_patching`, `run_patching_condition_repeat_tree`) is
+- `CellConfig(patch_size="auto")` in memory (`run_patching`) is
   unchanged: each patch covers its own object. The run-folder route fits one size instead.
 - Internal: one object rule (`object_geometry.kept_objects`, with `object_centroids`) for the cell
   strategy, the object scan and the crop-extent fit; the cell strategy takes boxes from

@@ -50,7 +50,7 @@ integer NumPy array, used as stored: a boolean, float or other array, a list or 
 Key parameters to know:
 
 - `patch_size`
-- `exclude_border`
+- `keep_border_objects` (settings file; the config's `exclude_border` is its inverse)
 - `center_on`
 - `min_area` / `max_area`
 - `binary_mask_policy` (file runs only: the request field passed to the resolver)
@@ -62,7 +62,7 @@ Key parameters to know:
 
 Notes:
 
-- `patch_size="auto"` is per-object adaptive sizing in `run_patching` and `run_patching_condition_repeat_tree`; through the run folder (`cellpatcher.run_folder`, `cellpatcher run`, the notebook) it is one size fitted to the run's largest kept object (Spec ADR 0012 FP3).
+- `patch_size="auto"` is per-object adaptive sizing in `run_patching`; through the run folder (`cellpatcher.run_folder`, `cellpatcher run`, the notebook) it is one size fitted to the run's largest kept object (Spec ADR 0012 FP3).
 - `scan_cell_patch_size(...)` gives dataset-level recommendations for a fixed patch size.
 - `recommended_size("max")` returns the largest included bounding-box square size across the dataset — closest to legacy fixed-size behavior.
 - `recommended_size("p95")` returns the 95th-percentile square size — often a practical compromise for model workflows.
@@ -74,7 +74,7 @@ Common pitfalls:
 - Wrong `image_axes` / `mask_axes`.
 - Passing a binary mask: give instance labels in memory (a 0/1 integer array is one object, D47); in a file run declare it `binary` and set `binary_mask_policy="connected_components"` (whose computed labels are not the mask's values).
 - Picking a global patch size without scanning first.
-- Expecting border-touching objects when `exclude_border=True` (default): it skips objects whose *bounding boxes* touch the image border, not patches.
+- Expecting border-touching objects with `keep_border_objects = false` (default; `exclude_border=True` in a config): it skips objects whose *bounding boxes* touch the image border, not patches.
 
 ### Cell mode figure
 

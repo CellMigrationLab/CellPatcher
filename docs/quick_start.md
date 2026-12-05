@@ -18,25 +18,29 @@ Since v0.2.0 CellPatcher reads image and mask files only through a clean run of 
 preprocessing brick (v0.5) with a published experiment description: describe the experiment and
 run preprocessing in its notebook first (a run without a description is refused,
 `A_DESCRIPTION_REQUIRED`). CellPatcher then takes the run's images, labels, IDs, axis roles and
-mask pairing; no axes are given. The notebook (`notebooks/CellPatcher/CellPatcher.ipynb`) and
-`cellpatcher run` do the same through `cellpatcher.run_folder`, which also writes the run's record
-(`morphobricks_entry.json`) and settings (`settings_used.toml`), and fits `cell.patch_size = "auto"`
-to the run (see below).
+mask pairing; no axes are given. Load the settings, change what you need, and patch the run
+folder; the notebook (`notebooks/CellPatcher/CellPatcher.ipynb`) and `cellpatcher run` take the
+same steps:
 
 ```python
-from cellpatcher import CellPatcherConfig, run_patching_condition_repeat_tree
+from cellpatcher import load_settings, run_folder, update_settings
 
-config = CellPatcherConfig(mode="cell")
-config.common.preprocessing_run = "./experiment_MorphoBricks_Preprocessing"
-config.common.output_dir = "./experiment_CellPatcher"
-config.export.enabled = True
-config.matching.mask_type = "cells"   # None: the run's only mask type
-
-results = run_patching_condition_repeat_tree("./experiment", config=config, combine_metadata=True)
+settings = load_settings()  # every default (cell mode), or load_settings("cellpatcher.toml")
+settings = update_settings(settings, {"common": {"matching": {"mask_type": "cells"}}})  # None: the only type
+result = run_folder("./experiment_MorphoBricks_Preprocessing", settings=settings)
+print(result.output)  # ./experiment_MorphoBricks_Preprocessing__cellpatcher
 ```
 
-`./experiment` is where the experiment is now (a moved or copied experiment is checked there;
-copy it with its file times). Images or masks the run did not record (added after it) are
+```bash
+cellpatcher settings -o cellpatcher.toml          # every setting, its default and help
+cellpatcher run ./experiment_MorphoBricks_Preprocessing --settings cellpatcher.toml --set mode=grid
+```
+
+The output holds the patches, `patches.csv`, `images.csv`, `positions.csv`, `run_config.json`, the
+settings used (`settings_used.toml`) and the run's record (`morphobricks_entry.json`); running again
+with the same inputs reuses it. `cell.patch_size = "auto"` is fitted to the run (see below). The
+experiment is read where the run recorded it; give `experiment_root=` (`--experiment-root`) when it
+moved (a moved or copied experiment is checked there; copy it with its file times). Images or masks the run did not record (added after it) are
 refused (`RUN_FOLDER_UNRECORDED`): run preprocessing again. The examples below use in-memory arrays
 with `run_patching`, where you declare the axes (Y before X).
 
@@ -255,7 +259,7 @@ sample = torch_ds[0]  # CHW tensor compatible with common DINO pipelines
 Notes:
 
 - `scan_cell_patch_size` reports dataset-wide `max_bbox_height` and `max_bbox_width`.
-- `CellConfig(patch_size="auto")` is per-object/per-image (each cell gets its own square size), not dataset-wide fixed sizing, in memory and in `run_patching_condition_repeat_tree`; through `run_folder`, the command line and the notebook it is one size fitted to the run.
+- `CellConfig(patch_size="auto")` is per-object/per-image (each cell gets its own square size), not dataset-wide fixed sizing, in memory (`run_patching`); through `run_folder`, the command line and the notebook it is one size fitted to the run.
 - For one fixed size across the whole dataset, use `summary.recommended_size("max")`.
 - Cell mode uses square patches, so dataset-wide fixed sizing should be a single int.
 - `apply_mask=True` clears pixels outside each selected label before resize/export.
