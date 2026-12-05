@@ -18,7 +18,11 @@ C/Z/T handling is explicit preprocessing (`prepare_*` helpers and iterators). Co
 
 - The CellPatcher notebook only creates `cellpatcher.notebook_ui.CellPatcherNotebook` and calls
   one step per cell; its actions are `cellpatcher.notebook_session` (no widgets, tested
-  without them) and its pages `cellpatcher.notebook_ui`/`notebook_form`. The strategy examples
+  without them) and its pages `cellpatcher.notebook_ui`/`notebook_form`. One route: the export
+  is `cellpatcher.run_folder`, the command line's, and the preview, object scan and parameters
+  table patch with `cellpatcher.entry.config_for`, the config the export runs; a notebook module
+  sequences no core step of its own (`tests/test_notebook_session.py` checks the notebook's files
+  are the command line's). The strategy examples
   notebook is `cellpatcher.notebook_examples.StrategyExamplesNotebook` (the same actions, one
   page per strategy) and the PyTorch notebook `cellpatcher.notebook_torch.TorchNotebook`
   (its action is `cellpatcher.torch_session.load_exported_batch`). The before/after views of the

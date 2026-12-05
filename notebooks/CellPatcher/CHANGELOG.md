@@ -4,6 +4,44 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [Unreleased] - One route for the notebook, the command line and Python
+
+The notebook, `cellpatcher run` and `cellpatcher.run_folder` now run the same steps with the same
+defaults: the notebook's export is `run_folder`, and the same settings give the same files.
+
+### Notebook
+- **Breaking:** the export is `cellpatcher.run_folder`, the command line's route (Spec ADR 0007). The
+  default output folder is `<preprocessing output>__cellpatcher` (before: `<experiment>_CellPatcher`),
+  and the output also holds `settings_used.toml` and the record `morphobricks_entry.json`. A folder
+  holding an output of the same settings is reused; any other existing folder is refused, never
+  written into (before: written into). `notebook_session.export_patches_of_run` returns the entry's
+  `EntryResult` (before: the tree run's list of leaves); its `output_dir` may be left out.
+- **Breaking:** the cell patch size *Auto* is the command line's `"auto"`: one size fitted to the run's
+  largest kept object (Spec ADR 0012 FP3), recorded as `cell.patch_size_fitted` and in
+  `run_config.json`'s `patch_size_fit`. Before, *Per object* sized each patch to its own object; that
+  choice and *Largest object of the dataset* (the same as *Auto*) are removed. Fixed sizes and the
+  dataset's median, 90th and 95th percentiles (from the object scan) stay.
+- **Breaking:** a run with several mask types has none chosen; a run without one is refused, as in
+  Python and on the command line (before: the first type was chosen silently).
+- The preview, the object scan and *Show parameters per group* patch with the config the export runs
+  (`entry.config_for`). The form starts at `defaults.toml`'s values.
+- Removed: `notebook_session.file_run_config` (now `run_config`, the entry's config) and
+  `refuse_output_inside_inputs` (the entry's `ENTRY_OUTPUT_PLACE`).
+
+### Python
+- **Added:** `run_folder(..., progress=None)`, called as each output folder is patched;
+  `entry.config_for(run_folder, settings, ...)`, the config `run_folder` runs, nothing written; and
+  `entry.settings_for(config)`, a `CellPatcherConfig` as the entry's settings.
+- **Fixed:** `run_folder` and `cellpatcher run` refused every normalization at the `fov`, `plane` or
+  `biological_repeat` scope (`normalization.experiment_root=...: leave it unset`). The entry now sets
+  no normalization path: the file run reads the run's table and folders.
+- `CellConfig(patch_size="auto")` in memory (`run_patching`, `run_patching_condition_repeat_tree`) is
+  unchanged: each patch covers its own object. The run-folder route fits one size instead.
+- Internal: one object rule (`object_geometry.kept_objects`, with `object_centroids`) for the cell
+  strategy, the object scan and the crop-extent fit; the cell strategy takes boxes from
+  `object_boxes` in one pass. One request to the resolver (`run_request.request_for`, `ask`,
+  `raise_refusals`), used by file runs, the entry and the fit. No output changes.
+
 ## [0.10.0] - 2026-12-03 - The v0.10.0 wave: settings (Spec ADR 0011), plane histograms schema 6 (ADR 0008), run-level fits and patch sets (ADR 0012), the run-folder entry (ADR 0007)
 
 Pins preprocessing `v0.10.0` and normalization `v0.10.0` (core and `zarr` extra); while the wave was

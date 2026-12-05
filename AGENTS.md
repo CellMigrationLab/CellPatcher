@@ -387,7 +387,8 @@ Two ways to point CellPatcher at input data:
   `run_config.json` pair per
   `<condition>/<biological_repeat>[/<technical_repeat>]/` output folder by
   default, or with `combine_metadata=True` a single pair directly in
-  `output_dir` (used by the CellPatcher notebook). In the combined CSV,
+  `output_dir` (used by `cellpatcher.run_folder`, so by `cellpatcher run` and the CellPatcher
+  notebook, whose export is `run_folder`: one route, the same files). In the combined CSV,
   `patch_file` is the path relative to the CSV
   (`<condition>/<biological_repeat>[/<technical_repeat>]/<file>`); in both
   layouts it is relative to the CSV's folder.

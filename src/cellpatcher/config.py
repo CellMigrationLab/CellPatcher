@@ -88,6 +88,11 @@ class CellConfig:
     names it is refused as an unknown key. Labels are checked with the
     preprocessing brick's ``check_labels`` (decision D-b): negative labels and
     labels above the int32 maximum are refused.
+
+    ``patch_size="auto"`` here (``run_patching``, ``run_patching_condition_repeat_tree``) sizes each
+    patch to its own object's bounding box. Through the run folder (``cellpatcher.run_folder``,
+    ``cellpatcher run`` and the notebook) ``"auto"`` is one size fitted to the run's largest kept
+    object (Spec ADR 0012 FP3), and the config holds that fitted integer.
     """
 
     patch_size: int | str = "auto"
