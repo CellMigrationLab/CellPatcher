@@ -35,13 +35,35 @@ def test_compute_threshold_unknown_string_raises():
         compute_threshold(np.arange(10), "unknown")
 
 
-def test_compute_threshold_otsu_optional_dependency_behavior():
-    arr = np.array([0, 0, 1, 1], dtype=float)
-    try:
-        val = compute_threshold(arr, "otsu")
-        assert isinstance(val, float)
-    except ImportError as exc:
-        assert "scikit-image" in str(exc)
+def _exact_otsu(values):
+    """Otsu over the distinct values: the highest value of the class below the best split."""
+    levels, counts = np.unique(values.ravel(), return_counts=True)
+    counts = counts.astype(float)
+    weight = np.cumsum(counts)[:-1] / counts.sum()
+    moment = np.cumsum(counts * levels)[:-1] / counts.sum()
+    mean = (counts * levels).sum() / counts.sum()
+    return float(levels[np.argmax((mean * weight - moment) ** 2 / (weight * (1 - weight)))])
+
+
+@pytest.mark.parametrize("dtype", [np.uint8, np.uint16])
+def test_compute_threshold_otsu_is_the_preprocessing_bricks_and_exact_for_integers(dtype):
+    from morphobricks_normalization import compute_plane_histogram
+    from morphobricks_preprocessing.image_qc import histogram_metrics
+
+    rng = np.random.default_rng(0)
+    image = np.concatenate([rng.normal(60, 8, 600), rng.normal(180, 12, 400)]).astype(dtype).reshape(2, 20, 25)
+    threshold = compute_threshold(image, "otsu")
+    assert threshold == histogram_metrics(compute_plane_histogram(image))["otsu_threshold"]
+    assert threshold == _exact_otsu(image)
+    assert foreground_fraction(image, threshold) == pytest.approx(0.4, abs=0.01)
+
+
+def test_compute_threshold_otsu_of_floats_and_of_one_value():
+    image = np.array([0.0, 0.0, 1.0, 1.0, np.nan])
+    assert 0.0 <= compute_threshold(image, "otsu") < 1.0  # NaN is not a pixel
+    assert compute_threshold(np.full((3, 3), 7, np.uint8), "otsu") == 7.0  # no split: nothing above it
+    with pytest.raises(ValueError, match="finite value"):
+        compute_threshold(np.full(3, np.nan), "otsu")
 
 
 def test_foreground_fraction_expected():

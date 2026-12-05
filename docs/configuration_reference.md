@@ -183,8 +183,10 @@ Filters run after the regions are generated, on raw values, in every mode. All a
 | `min_mean_intensity` | off | a number | Least mean intensity of a patch |
 
 The threshold words are computed over the whole image array (all channels and planes): `mean`,
-`median`, `otsu` (needs `scikit-image`) and `percentile:<N>` (the N-th percentile, e.g.
-`percentile:75`).
+`median`, `otsu` and `percentile:<N>` (the N-th percentile, e.g. `percentile:75`). `otsu` is the
+preprocessing brick's, the one its image check reports: computed on the normalization brick's
+histogram, exact for 8- and 16-bit images, and the threshold is the highest value of the darker
+class, so foreground is the pixels above it.
 
 ---
 
