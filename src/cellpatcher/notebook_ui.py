@@ -30,7 +30,7 @@ from cellpatcher.cell_scan import CellPatchSizeSummary
 from cellpatcher.config import CellPatcherConfig
 from cellpatcher.entry import BRICK_ID
 from cellpatcher.export import IMAGE_TABLE_FILENAME
-from cellpatcher.normalization_review import BeforeAfter
+from cellpatcher.normalization_review import BeforeAfter, display_range
 from cellpatcher.notebook_form import SettingsForm
 from cellpatcher.notebook_session import (
     GroupParameters,
@@ -415,17 +415,12 @@ def export_html(result: EntryResult) -> str:
     ]) + style.table(rows, numeric_from=3)
 
 
-def _display_range(plane: np.ndarray) -> tuple[float, float]:
-    """Return the 1st and 99.8th percentiles of a plane, for display only."""
-    low, high = np.percentile(plane, (1.0, 99.8))
-    return float(low), float(max(high, low + 1e-9))
-
-
 def draw_preview(preview: Preview) -> None:
     """Draw the image's first plane with the patch rectangles, then a gallery of patches."""
     plane = preview.plane[0]
     figure, axis = plt.subplots(figsize=(7, 7))
-    axis.imshow(plane, cmap="gray", vmin=_display_range(plane)[0], vmax=_display_range(plane)[1])
+    low, high = display_range(plane)
+    axis.imshow(plane, cmap="gray", vmin=low, vmax=high)
     for patch in preview.result.patches:
         axis.add_patch(Rectangle((patch.x0 - 0.5, patch.y0 - 0.5), patch.x1 - patch.x0, patch.y1 - patch.y0,
                                  fill=False, edgecolor="#F59E0B", linewidth=1))

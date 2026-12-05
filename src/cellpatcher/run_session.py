@@ -1,4 +1,4 @@
-"""One opened preprocessing run per CellPatcher call (layer: orchestration).
+"""One opened preprocessing run per CellPatcher call (layer: io: it keeps what a call read).
 
 A CellPatcher call (``run_patching``, a file run) opens the
 preprocessing run it reads with ``RunInputs.open`` once, and every step of

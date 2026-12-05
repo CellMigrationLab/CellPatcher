@@ -10,6 +10,14 @@ Every class derives from :class:`CellPatcherRefusal`, which derives from
 ``ValueError``, so existing ``except ValueError`` handlers keep working.
 """
 
+from __future__ import annotations
+
+from collections.abc import Iterable
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from morphobricks_preprocessing import ValidationIssue
+
 
 class CellPatcherRefusal(ValueError):
     """Base class of CellPatcher's typed, per-plane data refusals.
@@ -73,3 +81,19 @@ class ZStackNotSupportedError(CellPatcherRefusal):
         super().__init__(message)
         self.axis = axis
         self.length = length
+
+
+class PreprocessingCheckError(ValueError):
+    """A check of the preprocessing outputs failed, so the run is blocked (not a per-plane refusal).
+
+    Attributes
+    ----------
+    issues
+        The errors found, as ``morphobricks_preprocessing.ValidationIssue``
+        objects: what happened, the affected paths or planes, and a suggested
+        action. The message lists all of them.
+    """
+
+    def __init__(self, issues: Iterable[ValidationIssue]) -> None:
+        self.issues = tuple(issues)
+        super().__init__("\n".join(str(issue) for issue in self.issues))

@@ -1,16 +1,12 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
+from morphobricks_normalization.records import SINGLE
 from morphobricks_normalization.settings import DEFAULT_PERCENTILE
 
 from cellpatcher.fractions import check_choice
-from cellpatcher.io import (
-    SINGLE_BIOLOGICAL_REPEAT_LABEL,
-    SINGLE_CONDITION_LABEL,
-    SINGLE_TECHNICAL_REPEAT_LABEL,
-)
 from cellpatcher.setting_checks import (
     MODES,
     check_cell_settings,
@@ -43,9 +39,9 @@ class CommonConfig:
     # as for a missing folder level. File runs take each image's from the run and
     # refuse other values. technical_repeat (well/dish/coverslip) is overridden per image by
     # image_metadata["technical_repeat"].
-    condition: str | None = SINGLE_CONDITION_LABEL
-    biological_repeat: str | None = SINGLE_BIOLOGICAL_REPEAT_LABEL
-    technical_repeat: str | None = SINGLE_TECHNICAL_REPEAT_LABEL
+    condition: str | None = SINGLE  # "single": the label of an absent folder level (cellpatcher.io)
+    biological_repeat: str | None = SINGLE
+    technical_repeat: str | None = SINGLE
     # How a Z or T axis of the images becomes 2D planes before patching
     # (cellpatcher.planes). "keep": every patch keeps all planes along the
     # axis (the behaviour before these options existed). "all": one patch
@@ -462,3 +458,87 @@ class CellPatcherConfig:
 
     def __post_init__(self) -> None:
         check_choice(self.mode, MODES, "mode")
+
+
+RUN_CONFIG_VERSION = 2
+"""The ``run_config_version`` this CellPatcher writes and reads (:mod:`cellpatcher.run_config_file`)."""
+
+
+def run_config_version(data: Mapping, where: str) -> int:
+    """Return the version of a config or ``run_config.json`` content, refusing one this CellPatcher cannot read.
+
+    Raises
+    ------
+    ValueError
+        For a ``run_config_version`` other than 2, or none.
+    """
+    if "run_config_version" not in data:
+        raise ValueError(
+            f"{where} has no run_config_version; this CellPatcher reads version {RUN_CONFIG_VERSION} only. "
+            f"Add \"run_config_version\": {RUN_CONFIG_VERSION} to a config file you wrote, or write a settings "
+            "file instead (cellpatcher.settings.save_settings); run the patching again for an older run."
+        )
+    version = data["run_config_version"]
+    if type(version) is not int or version != RUN_CONFIG_VERSION:
+        raise ValueError(
+            f"{where} has run_config_version {version!r}; this CellPatcher reads version {RUN_CONFIG_VERSION} "
+            "only. It was written by another CellPatcher version: read it with that version, or run the "
+            "patching again."
+        )
+    return version
+
+
+def config_from_dict(data: Mapping, where: str = "The config") -> CellPatcherConfig:
+    """Build a config from the content of a config or ``run_config.json`` file (other keys are ignored).
+
+    Each section is built only when present (a mode-specific save leaves others out), otherwise
+    from its defaults. A key a section does not have is refused (``TypeError``).
+
+    Raises
+    ------
+    ValueError
+        For a version this CellPatcher cannot read (:func:`run_config_version`).
+    """
+    run_config_version(data, where)
+    sections = {
+        "common": CommonConfig,
+        "cell": CellConfig,
+        "random": RandomConfig,
+        "grid": GridConfig,
+        "whole_fov": WholeFOVConfig,
+        "filters": FilterConfig,
+        "export": ExportConfig,
+        "extraction": ExtractionConfig,
+        "matching": MatchConfig,
+        "normalization": NormalizationConfig,
+    }
+    built = {name: kind(**data[name]) if name in data else kind() for name, kind in sections.items()}
+    return CellPatcherConfig(mode=data.get("mode", "cell"), **built)
+
+
+def delivery_config(data: Mapping, where: str, source: str | None = None) -> CellPatcherConfig:
+    """Return the config of a ``run_config.json`` for delivering its exported patches.
+
+    A file run's arrays are in its recorded ``preprocessing.layout``, put back into
+    ``common.image_axes``/``mask_axes`` (the axes of its patches): the layout of the image at
+    *source* (a patch's ``source_relative_path``) when the run recorded one per image.
+
+    Raises
+    ------
+    ValueError
+        If the run recorded a layout per image and *source* is not one of its images: the run's
+        union of axes is not that patch's layout, so none is guessed.
+    """
+    config = config_from_dict(data, where)
+    layout = (data.get("preprocessing") or {}).get("layout")
+    if layout is not None:
+        images = layout.get("images")
+        if images is not None:
+            if source not in images:
+                raise ValueError(
+                    f"{where} records each image's layout, and {source!r} is not one of its images: "
+                    "the patch's axes are unknown (is its source_relative_path missing or edited?)."
+                )
+            layout = images[source]
+        config.common.image_axes, config.common.mask_axes = layout["image"], layout["mask"]
+    return config

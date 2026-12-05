@@ -120,6 +120,12 @@ using CellPatcher does the same.
   strategy, the object scan and the crop-extent fit; the cell strategy takes boxes from
   `object_boxes` in one pass. One request to the resolver (`run_request.request_for`, `ask`,
   `raise_refusals`), used by file runs, the entry and the fit. No output changes.
+- Internal (Spec ADR 0014 S1, S2): no module imports one of a higher layer. The `run_config.json`
+  readers (`run_config_version`, `config_from_dict`, `delivery_config`) moved to `cellpatcher.config`,
+  the row readers (`parameters_from_row`, `normalization_fields`) to `cellpatcher.patch_normalization`,
+  `PreprocessingCheckError` to `cellpatcher.errors`; the old names still import. The default
+  percentile is the normalization brick's `DEFAULT_PERCENTILE`, also for the notebook preview's
+  contrast (`normalization_review.display_range`). No output changes.
 
 ## [0.10.0] - 2026-12-03 - The v0.10.0 wave: settings (Spec ADR 0011), plane histograms schema 6 (ADR 0008), run-level fits and patch sets (ADR 0012), the run-folder entry (ADR 0007)
 

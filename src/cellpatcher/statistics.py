@@ -32,6 +32,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from cellpatcher.axes import normalize_axes
+from cellpatcher.errors import PreprocessingCheckError as PreprocessingCheckError
 from cellpatcher.io import SINGLE_CONDITION_LABEL as SINGLE_LABEL
 
 if TYPE_CHECKING:
@@ -51,22 +52,6 @@ _RERUN_ACTION = "Run the preprocessing brick again so its statistics describe th
 
 class PreprocessingUnavailableError(ImportError):
     """The ``zarr`` extra is missing for an OME-Zarr image."""
-
-
-class PreprocessingCheckError(ValueError):
-    """A check of the preprocessing outputs failed, so the run is blocked.
-
-    Attributes
-    ----------
-    issues
-        The errors found, as ``morphobricks_preprocessing.ValidationIssue``
-        objects: what happened, the affected paths or planes, and a suggested
-        action. The message lists all of them.
-    """
-
-    def __init__(self, issues: Iterable[ValidationIssue]):
-        self.issues = tuple(issues)
-        super().__init__("\n".join(str(issue) for issue in self.issues))
 
 
 def _preprocessing() -> ModuleType:

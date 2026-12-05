@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import numpy as np
+from morphobricks_normalization import NormalizationSettings, Parameters
 from morphobricks_normalization.channels import check_channel_ids
 from morphobricks_normalization.rgb import RGB_CHANNELS
 
@@ -236,3 +237,31 @@ def image_channel_ids(meta: Mapping, count: int, has_channels: bool, rgb: bool) 
     if not 0 <= index < len(ids):
         raise ValueError(f'{where}: image_metadata["channel_ids"] names {len(ids)} channels, none for c={index}.')
     return (ids[index],)
+
+
+def parameters_from_row(row: Mapping, settings: Mapping) -> object | None:
+    """Read the brick ``Parameters`` of a ``patches.csv`` row, at its run's scope (brick #37); None if it has none.
+
+    *settings*: the row's ``run_config.json`` ``normalization``. Rows written before normalization v0.5.0
+    (``Normalization_*_C<i>`` columns without ``normalization_parameters_version``) are refused, never converted
+    (Spec ADR 0002 AR10): run CellPatcher again.
+
+    Raises
+    ------
+    ValueError
+        If the row's scope is not its run's, or its parameters cannot be read.
+    """
+    if not refuse_earlier_parameter_row(row):  # no parameters; a row of an earlier table is refused
+        return None
+    # A missing key is the brick's default (CellPatcher's, tests/test_settings.py); a missing scope was "image": fov.
+    keys = [key for key in ("image_type", "method", "percentile", "partial_channels") if key in settings]
+    brick = NormalizationSettings(**{key: settings[key] for key in keys}, scope=settings.get("scope", "fov"))
+    return Parameters.from_columns(row, brick)
+
+
+def normalization_fields(row: Mapping, settings: Mapping) -> dict:
+    """Return a ``patches.csv`` row's ``normalization_parameters`` and ``normalization_channels`` (its C order)."""
+    return {
+        "normalization_parameters": parameters_from_row(row, settings),
+        "normalization_channels": channel_order_from_row(row),
+    }
