@@ -165,7 +165,8 @@ def test_grid_clipped_partial_through_the_pipeline():
     from cellpatcher.pipeline import run_patching
     from tests.helpers import named
 
-    settings = {"mode": "grid", "grid": {"tile_size": 16, "include_partial": True, "partial_mode": "clipped"}}
+    grid = {"tile_size": 16, "include_partial": True, "partial_mode": "clipped"}
+    settings = {"common": {"mode": "grid"}, "grid": grid}
     image = np.zeros((40, 50), dtype=np.uint8)
     result = run_patching(images=[image], settings=settings, image_metadata=named([image]))
     assert (_coverage(result.patches, (40, 50)) == 1).all()

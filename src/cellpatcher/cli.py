@@ -11,7 +11,7 @@ A wrapper of the Python steps (:mod:`cellpatcher.settings`, :func:`cellpatcher.r
 -o`` writes every setting with its default and help (``save_settings(default_settings(mode), FILE)``);
 ``run`` loads ``--settings`` (default: every default), applies each ``--set`` (``update_settings``)
 and patches the run folder. ``--set`` names a setting by its path, the value in TOML or a bare word:
-``--set mode=grid``, ``--set grid.tile_size=64``, ``--set common.normalization.scope=fov``.
+``--set common.mode=grid``, ``--set grid.tile_size=64``, ``--set common.normalization.scope=fov``.
 ``--settings`` may also be an earlier output folder (its recorded settings, without ``--set``). An
 existing settings file is never replaced.
 
@@ -53,7 +53,7 @@ def _parser() -> argparse.ArgumentParser:
 def changes_of(changes: Sequence[str]) -> dict:
     """Return ``--set KEY=VALUE`` arguments as a change of :func:`~cellpatcher.settings.update_settings`.
 
-    ``KEY`` is ``mode`` or a dotted path (``grid.tile_size``, ``common.normalization.scope``); the value
+    ``KEY`` is a dotted path (``common.mode``, ``grid.tile_size``, ``common.normalization.scope``); the value
     is TOML (``64``, ``true``, ``[1.0, 99.8]``, ``"fov"``), or else taken as the text given (``fov``).
     """
     found: dict = {}

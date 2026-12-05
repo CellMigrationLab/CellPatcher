@@ -6,7 +6,7 @@ Every route takes the same steps: load the settings, change what is needed, then
     from cellpatcher.settings import load_settings, save_settings, update_settings
 
     settings = load_settings("cellpatcher.toml")   # or load_settings(): every default
-    settings = update_settings(settings, {"mode": "grid", "grid": {"tile_size": 64}})
+    settings = update_settings(settings, {"common": {"mode": "grid"}, "grid": {"tile_size": 64}})
     run_folder("experiment__preprocessing", settings=settings)
     save_settings(settings, "cellpatcher.toml")
 
@@ -17,8 +17,8 @@ A brick that patches with CellPatcher does the same.
 
 The file (``defaults.toml`` declares every setting, its default, unit and help):
 
-- ``mode``: the patch mode, ``cell``, ``grid``, ``random`` or ``whole_fov``;
-- ``[common]``: what every mode uses, with the sub-tables ``filters``, ``export``,
+- ``[common]``: what every mode uses: ``mode`` (the patch mode, ``cell``, ``grid``, ``random`` or
+  ``whole_fov``), the plane settings and the sub-tables ``filters``, ``export``,
   ``extraction``, ``matching`` and ``normalization``;
 - ``[cell]``, ``[grid]``, ``[random]``, ``[whole_fov]``: what only that mode uses. A file holds
   every section; the sections of the other modes are kept, checked, and not used.
@@ -38,7 +38,7 @@ fields stay at their defaults (the run folder or the in-memory call sets them).
 A setting that is None by default is *off*: it is absent until set, and setting it back to None
 removes it (TOML has no null). The old scope word ``image`` is read as ``fov`` and never written.
 
-**Old files stay readable:** a settings file without ``mode`` (its one mode section is the mode),
+**Old files stay readable:** a settings file without ``common.mode`` (its one mode section is the mode),
 a JSON config of CellPatcher before v0.10.0, and a ``run_config.json`` are read as settings; what
 in them is not a setting is left out, ``cell.exclude_border`` becomes
 ``cell.keep_border_objects``, and the cell-only fields move to ``[cell]``.
@@ -50,8 +50,6 @@ import copy
 import functools
 import json
 import os
-import tempfile
-import tomllib
 from collections.abc import Mapping
 from dataclasses import MISSING, asdict, fields
 from importlib import resources
@@ -80,7 +78,7 @@ DEFAULTS_FILE = "defaults.toml"
 """The package-data file that declares every setting, its default, unit and help."""
 COMMON = _brick_settings.COMMON
 MODE = "mode"
-"""The top-level key that picks the patch mode."""
+"""The ``common`` setting that picks the patch mode."""
 SUB_TABLES: dict[str, type] = {
     "filters": FilterConfig,
     "export": ExportConfig,
@@ -155,8 +153,9 @@ def default_settings(mode: str | None = None) -> dict[str, Any]:
         For a mode other than ``cell``, ``grid``, ``random`` or ``whole_fov``.
     """
     settings = _brick_settings.default_settings(_defaults())
-    settings[MODE] = _checked_mode(_default_mode() if mode is None else mode)
-    return _ordered(settings)
+    if mode is not None:
+        settings[COMMON][MODE] = _checked_mode(mode)
+    return settings
 
 
 def load_settings(
@@ -168,15 +167,15 @@ def load_settings(
     ----------
     path_or_mapping
         A TOML settings file (JSON by its ``.json`` suffix) or a mapping of the same shape; it may
-        set only what it changes (``{"mode": "grid", "grid": {"tile_size": 64}}``). Old files are
+        set only what it changes (``{"common": {"mode": "grid"}, "grid": {"tile_size": 64}}``). Old files are
         read too (see the module). None gives :func:`default_settings`.
     mode
-        The patch mode, replacing the file's (None: the file's ``mode``, else ``cell``).
+        The patch mode, replacing the file's (None: the file's ``common.mode``, else ``cell``).
 
     Returns
     -------
     dict
-        Every setting: ``mode``, ``common`` and every mode section.
+        Every setting: ``common`` and every mode section.
 
     Raises
     ------
@@ -190,82 +189,62 @@ def load_settings(
     if _is_config_file(data):
         data = _from_config_file(data, None if isinstance(path_or_mapping, Mapping) else str(path_or_mapping))
     _brick_settings._version(data, "settings")
-    if MODE not in data:  # a file of one mode section (before the mode key) is that mode
+    common = data.setdefault(COMMON, {})
+    if isinstance(common, dict) and MODE not in common:  # a file of one mode section is that mode
         found = [section for section in data if section in MODE_SECTIONS]
-        data[MODE] = found[0] if len(found) == 1 else _default_mode()
+        if len(found) == 1:
+            common[MODE] = found[0]
     if mode is not None:
-        data[MODE] = mode
+        common[MODE] = mode
     return update_settings(default_settings(), data)
 
 
 def update_settings(settings: Mapping, changes: Mapping) -> dict[str, Any]:
     """Return ``settings`` with ``changes`` merged in (the "change" step), every value checked.
 
-    ``changes`` has the shape of a settings file: ``{"mode": "grid"}``, ``{"grid": {"tile_size":
+    ``changes`` has the shape of a settings file: ``{"common": {"mode": "grid"}}``, ``{"grid": {"tile_size":
     64}}``, or ``{"common": {"normalization": {"enabled": True, "scope": "fov"}}}`` (a sub-table is
     merged key by key). Setting an off-by-default setting to None turns it off again. The same
     refusals as :func:`load_settings`; ``settings`` itself is left unchanged.
     """
     changes = copy.deepcopy(dict(changes))
-    mode = changes.pop(MODE, settings.get(MODE, _default_mode()))
+    if MODE in changes:
+        raise SettingsError(f"the patch mode is a setting of [common]: write common.mode = {changes[MODE]!r}")
     _refuse_not_settings(changes)
     off = _pop_off_sub_table_keys(changes)
-    base = {key: value for key, value in settings.items() if key != MODE}
-    merged = _brick_settings.update_settings(base, changes, _defaults())
+    merged = _brick_settings.update_settings(settings, changes, _defaults())
     for name, values in off.items():
         merged[COMMON].setdefault(name, {}).update(values)
-    merged[MODE] = _checked_mode(mode)
-    return _checked(_ordered(merged))
+    return _checked(merged)
 
 
 def save_settings(settings: Mapping, path: str | os.PathLike) -> Path:
-    """Write the settings to ``path`` (TOML with each setting's help, or JSON by suffix); return it.
+    """Write the settings to ``path`` (TOML, or JSON by suffix), atomically; return the path.
 
-    The sections ``settings`` holds are written whole (a setting they lack with its default),
-    every value checked; the file reads back as ``settings`` before it replaces anything. A value
+    The sections ``settings`` holds are written whole (a setting they lack with its default), every
+    value checked; the vendored module reads the text back before it replaces anything. A value
     None that is not a default (``random.seed = None``) cannot be written to TOML: save it as
     ``.json``.
     """
-    sections = [key for key in settings if key not in ("settings_version", MODE)]
-    base = _brick_settings.default_settings(_defaults(), sections)
-    whole = update_settings({**base, MODE: settings.get(MODE, _default_mode())}, settings)
-    whole = {key: value for key, value in whole.items() if key in ("settings_version", MODE, *sections)}
-    path = Path(path)
-    plain = _brick_settings._plain(whole)
-    if path.suffix.lower() == ".json":
-        text = json.dumps(plain, indent=2) + "\n"
-        back = json.loads(text)
-    else:
-        text = settings_text(whole)
-        back = tomllib.loads(text)
-    if back != plain:
-        raise SettingsError("the settings do not read back as written; nothing was saved")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    handle, temporary = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
-    try:
-        with os.fdopen(handle, "w", encoding="utf-8", newline="\n") as stream:
-            stream.write(text)
-        os.replace(temporary, path)
-    except BaseException:
-        Path(temporary).unlink(missing_ok=True)
-        raise
-    return path
+    sections = [section for section in settings if section != "settings_version"]
+    whole = update_settings(_brick_settings.default_settings(_defaults(), sections), settings)
+    return _brick_settings.save_settings(whole, path)
 
 
 def settings_text(settings: Mapping) -> str:
     """Return ``settings`` as the text of a TOML settings file, each setting with its help.
 
-    An off setting is written as a comment, so the file lists every setting there is.
+    The template ``cellpatcher settings -o`` writes: an off setting is written as a comment, so the
+    file lists every setting there is.
     """
     defaults = _defaults()
     lines = [
         "# CellPatcher settings: change what you need, then `cellpatcher run RUN_FOLDER --settings FILE`.",
-        f"# {MODE}: the patch mode ({', '.join(MODES)}); only its section and [common] are used.",
+        "# Only [common] and the section of common.mode are used.",
         f"settings_version = {_brick_settings.SETTINGS_VERSION}",
-        f"{MODE} = {json.dumps(settings.get(MODE, _default_mode()))}",
     ]
     for section, table in settings.items():
-        if section in ("settings_version", MODE):
+        if section == "settings_version":
             continue
         lines += ["", f"[{section}]"]
         for key, entry in defaults[section].items():
@@ -281,16 +260,16 @@ def settings_text(settings: Mapping) -> str:
 def request_parameters(settings: Mapping, mode: str | None = None) -> dict[str, Any]:
     """Return the flat parameters of one run: ``common`` overlaid with the mode's section.
 
-    ``mode`` None: the settings' ``mode``.
+    ``mode`` None: the settings' ``common.mode``.
     """
-    mode = _checked_mode(mode if mode is not None else settings.get(MODE, _default_mode()))
+    mode = _mode_of(settings, mode)
     return _brick_settings.request_parameters(settings, mode if mode in settings else None)
 
 
 def config_from_settings(settings: Mapping, mode: str | None = None) -> CellPatcherConfig:
     """Return the :class:`~cellpatcher.CellPatcherConfig` the settings make.
 
-    ``mode`` None: the settings' ``mode``. Every mode section the settings hold is kept in its
+    ``mode`` None: the settings' ``common.mode``. Every mode section the settings hold is kept in its
     field of the config, and a section they lack is at its defaults; the fields that are not
     settings (:data:`NOT_SETTINGS`) are at theirs, and those of :data:`CELL_ONLY` outside cell
     mode too. Every value is checked by the dataclasses.
@@ -300,7 +279,7 @@ def config_from_settings(settings: Mapping, mode: str | None = None) -> CellPatc
     ValueError
         For an unknown mode, or a value the config refuses (``TypeError`` for an unknown key).
     """
-    mode = _checked_mode(mode if mode is not None else settings.get(MODE, _default_mode()))
+    mode = _mode_of(settings, mode)
     parameters = request_parameters(settings, mode)
     common = {field.name: parameters[field.name] for field in fields(CommonConfig) if field.name in parameters}
     tables = {name: dict(parameters.get(name, {})) for name in SUB_TABLES}
@@ -347,45 +326,36 @@ def settings_from_config(config: CellPatcherConfig) -> dict[str, Any]:
     common = {key: data["common"][key] for key in _defaults()[COMMON] if key in data["common"]}
     for name in SUB_TABLES:
         common[name] = {k: v for k, v in data[name].items() if f"{COMMON}.{name}.{k}" not in NOT_SETTINGS}
-    settings: dict[str, Any] = {"settings_version": _brick_settings.SETTINGS_VERSION, MODE: config.mode}
-    settings[COMMON] = common
+    common = {MODE: config.mode, **common}
+    settings: dict[str, Any] = {"settings_version": _brick_settings.SETTINGS_VERSION, COMMON: common}
     for name in MODE_SECTIONS:
         settings[name] = {k: v for k, v in data[name].items() if f"{name}.{k}" not in NOT_SETTINGS}
     settings["cell"].update(_cell_only(data["common"], data))
     settings["cell"]["keep_border_objects"] = not config.cell.exclude_border
-    return _without_off_values(_ordered(settings))
+    return _without_off_values(settings)
 
 
 # Internals.
 
 
 @functools.cache
-def _declared() -> tuple[dict[str, dict[str, _brick_settings.Entry]], str]:
-    """Return the declared settings of the package's ``defaults.toml`` and its default mode (read once)."""
-    with resources.as_file(resources.files(__package__) / DEFAULTS_FILE) as path:
-        data = tomllib.loads(path.read_text(encoding="utf-8"))
-    mode = data.pop(MODE)
-    return _brick_settings.read_defaults(data), mode
-
-
 def _defaults() -> dict[str, dict[str, _brick_settings.Entry]]:
-    return _declared()[0]
-
-
-def _default_mode() -> str:
-    return _declared()[1]
+    """Return the declared settings of the package's ``defaults.toml`` (read once)."""
+    with resources.as_file(resources.files(__package__) / DEFAULTS_FILE) as path:
+        return _brick_settings.read_defaults(path)
 
 
 def _checked_mode(mode: object) -> str:
     if mode not in MODES:
-        raise SettingsError(f"mode must be one of {', '.join(MODES)}; got {mode!r}.")
+        raise SettingsError(f"common.mode must be one of {', '.join(MODES)}; got {mode!r}.")
     return str(mode)
 
 
-def _ordered(settings: Mapping) -> dict[str, Any]:
-    """Return ``settings`` in file order: version, mode, ``common``, then the mode sections."""
-    order = ["settings_version", MODE, COMMON, *MODE_SECTIONS]
-    return {key: settings[key] for key in sorted(settings, key=lambda k: order.index(k) if k in order else 99)}
+def _mode_of(settings: Mapping, mode: str | None) -> str:
+    """Return ``mode``, or the settings' ``common.mode`` (default ``cell``), checked."""
+    if mode is None:
+        mode = settings.get(COMMON, {}).get(MODE, _defaults()[COMMON][MODE].default)
+    return _checked_mode(mode)
 
 
 def _refuse_not_settings(changes: Mapping) -> None:
@@ -447,7 +417,7 @@ def _pop_off_sub_table_keys(changes: dict) -> dict[str, dict]:
 def _without_off_values(settings: dict) -> dict:
     """Return ``settings`` without the None values of off-by-default settings (they are the default)."""
     for section, table in settings.items():
-        if section in ("settings_version", MODE) or not isinstance(table, dict):
+        if section == "settings_version" or not isinstance(table, dict):
             continue
         for key in [key for key, value in table.items() if value is None]:
             entry = _defaults()[section].get(key)
@@ -472,7 +442,8 @@ def _checked(settings: dict) -> dict[str, Any]:
     normalization = settings.get(COMMON, {}).get("normalization")
     if isinstance(normalization, dict) and "scope" in normalization:  # "image" is read as "fov", never kept
         normalization["scope"] = canonical_scope(normalization["scope"], "The settings", stacklevel=5)
-    for mode in [section for section in settings if section in MODE_SECTIONS] or [settings[MODE]]:
+    _mode_of(settings, None)
+    for mode in [section for section in settings if section in MODE_SECTIONS] or [_mode_of(settings, None)]:
         config_from_settings(settings, mode)
     return settings
 
@@ -501,9 +472,9 @@ def _from_config_file(data: Mapping, where: str | None) -> dict[str, Any]:
     for name in SUB_TABLES:
         if name in data:
             common[name] = {k: v for k, v in data[name].items() if f"{COMMON}.{name}.{k}" not in NOT_SETTINGS}
-    settings: dict[str, Any] = {"settings_version": _brick_settings.SETTINGS_VERSION, COMMON: common}
     if data.get(MODE) is not None:
-        settings[MODE] = data[MODE]
+        common[MODE] = data[MODE]
+    settings: dict[str, Any] = {"settings_version": _brick_settings.SETTINGS_VERSION, COMMON: common}
     for name in MODE_SECTIONS:
         if name in data:
             settings[name] = {k: v for k, v in data[name].items() if f"{name}.{k}" not in NOT_SETTINGS}

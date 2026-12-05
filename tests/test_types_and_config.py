@@ -289,8 +289,8 @@ def test_run_patching_rejects_non_config_instance():
 def test_the_settings_file_holds_the_mode_common_and_every_mode_section(tmp_path, mode):
     out = cp_settings.save_settings(cp_settings.default_settings(mode), tmp_path / f"{mode}.json")
     data = json.loads(out.read_text())
-    assert list(data) == ["settings_version", "mode", "common", "cell", "grid", "random", "whole_fov"]
-    assert data["mode"] == mode
+    assert list(data) == ["settings_version", "common", "cell", "grid", "random", "whole_fov"]
+    assert data["common"]["mode"] == mode
     for sub_table in ("filters", "export", "extraction", "matching", "normalization"):
         assert sub_table in data["common"]
 
@@ -299,14 +299,14 @@ def test_an_unknown_mode_is_refused(tmp_path):
     with pytest.raises(ValueError, match="mode must be one of"):
         cp_settings.default_settings("bad_mode")
     with pytest.raises(ValueError, match="mode must be one of"):
-        cp_settings.update_settings(cp_settings.default_settings(), {"mode": "bad_mode"})
+        cp_settings.update_settings(cp_settings.default_settings(), {"common": {"mode": "bad_mode"}})
 
 
 def test_changes_leave_the_settings_given_unchanged():
     settings = cp_settings.default_settings()
-    changed = cp_settings.update_settings(settings, {"mode": "grid", "grid": {"tile_size": 64}})
-    assert (changed["mode"], changed["grid"]["tile_size"]) == ("grid", 64)
-    assert (settings["mode"], settings["grid"]["tile_size"]) == ("cell", 128)
+    changed = cp_settings.update_settings(settings, {"common": {"mode": "grid"}, "grid": {"tile_size": 64}})
+    assert (changed["common"]["mode"], changed["grid"]["tile_size"]) == ("grid", 64)
+    assert (settings["common"]["mode"], settings["grid"]["tile_size"]) == ("cell", 128)
 
 
 def test_the_settings_config_has_the_dataclass_defaults(tmp_path):
@@ -350,5 +350,5 @@ def test_settings_files_and_old_config_files(tmp_path):
     path.write_text(json.dumps({"run_config_version": 1, "mode": "grid"}))
     with pytest.raises(ValueError, match="run_config_version 1; this CellPatcher reads version 2 only"):
         load_run_config(path)
-    path.write_text(json.dumps({"mode": "grid", "grid": {"tile_size": 64}}))  # settings that set only these
+    path.write_text(json.dumps({"common": {"mode": "grid"}, "grid": {"tile_size": 64}}))  # settings that set only these
     assert cp_settings.load_settings(path)["grid"]["tile_size"] == 64

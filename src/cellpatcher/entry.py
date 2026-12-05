@@ -129,7 +129,7 @@ def given_settings(settings: str | os.PathLike | Mapping | None) -> dict:
 
 def _run_sections(settings: Mapping) -> dict:
     """Return the sections a run of ``settings`` uses: ``common`` and its mode's section."""
-    mode = settings["mode"]
+    mode = settings["common"]["mode"]
     return {"settings_version": 1, "common": settings["common"], mode: settings[mode]}
 
 
@@ -323,7 +323,7 @@ def _prepare(
         mode = _recorded_mode(recorded)
     else:
         loaded = given_settings(settings)
-        mode, data = loaded["mode"], _run_sections(loaded)
+        mode, data = loaded["common"]["mode"], _run_sections(loaded)
     entry = resolve_settings(with_patch_size(declaration(mode), data), data, inputs=inputs, recorded=recorded)  # step 3
     target = check_output_place(
         output if output is not None else default_output(inputs.output_folder, BRICK_ID),
@@ -368,8 +368,8 @@ def config_for(
 
 
 def _recorded_mode(recorded: Mapping[str, object]) -> str:
-    """Return the patch mode of an earlier output's settings: its one mode section."""
-    return next(key.split(".", 1)[0] for key in recorded if key.split(".", 1)[0] in MODES)
+    """Return the patch mode of an earlier output's settings: its ``common.mode``."""
+    return str(recorded["common.mode"])
 
 
 def _text(path: Path | None) -> str | None:
@@ -407,7 +407,7 @@ def _compute(prepared: _Prepared, progress: Callable | None) -> EntryResult:
         )
         if fit is not None:
             _record_fit(target / RUN_CONFIG_FILENAME, fit)
-        save_settings({"settings_version": 1, "mode": config.mode, **entry.as_settings()}, target / SETTINGS_FILE)
+        save_settings(entry.as_settings(), target / SETTINGS_FILE)
         final = build_record(
             brick=record["brick"],
             run_folder=record["run_folder"],

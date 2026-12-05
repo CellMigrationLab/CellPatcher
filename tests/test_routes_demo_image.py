@@ -72,12 +72,12 @@ def _settings(mode, changes):
     changes = json.loads(json.dumps(changes))
     if mode in ("cell", "random"):
         changes.setdefault("common", {})["matching"] = {"mask_type": "cells"}
-    return update_settings(load_settings(), {"mode": mode, **changes})
+    return update_settings(load_settings(), {**changes, "common": {**changes.get("common", {}), "mode": mode}})
 
 
 def _set_arguments(changes, mode):
     """Return the ``--set KEY=VALUE`` arguments of a case (each leaf of the changes, by its path)."""
-    found = ["--set", f"mode={mode}"]
+    found = ["--set", f"common.mode={mode}"]
 
     def walk(prefix, value):
         if isinstance(value, dict):
@@ -209,7 +209,7 @@ def _check_in_memory(settings, tree, fitted):
     """``run_patching(settings=...)`` on the arrays read from the files: the exported files' arrays."""
     if settings["common"]["normalization"]["enabled"] and settings["common"]["normalization"]["scope"] != "patch":
         return  # a table scope reads the run's statistics: in memory there is no run (only the patch scope)
-    mode = settings["mode"]
+    mode = settings["common"]["mode"]
     changes = {"common": {"matching": {"mask_type": None}}}  # in memory the mask is given, not chosen by type
     if fitted is not None:
         changes["cell"] = {"patch_size": fitted}

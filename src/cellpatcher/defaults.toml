@@ -7,7 +7,7 @@
 # notebook's widgets), then patch a preprocessing run folder (cellpatcher.run_folder,
 # `cellpatcher run`, the notebook's export) or arrays in memory (cellpatcher.run_patching).
 #
-# `mode` picks the patch mode: cell, grid, random or whole_fov. [common] is what every mode uses
+# common.mode picks the patch mode: cell, grid, random or whole_fov. [common] is what every mode uses
 # (with the sub-tables filters, export, extraction, matching and normalization); each mode section
 # holds what only that mode uses, so [common] plus the mode's section is exactly one run's settings.
 # A file holds every section; the sections of the other modes are kept but not used.
@@ -18,7 +18,11 @@
 # the run's statistics and folders) and where the outputs go (the output folder of run_folder) are
 # never settings.
 settings_version = 1
-mode = "cell"
+
+[common.mode]
+default = "cell"
+unit = ""
+help = "The patch mode: cell, grid, random or whole_fov. [common] and this mode's section are used; the other sections are kept but not used."
 
 [common.z_policy]
 default = "keep"

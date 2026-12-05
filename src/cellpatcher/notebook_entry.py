@@ -24,7 +24,7 @@ def entry_card(mode: str, *, notebook_device: str | None = None) -> object:
     from morphobricks_preprocessing.notebook_entry_card import entry_card as card
 
     def run(folder: Path, output: Path, settings: Mapping, check: bool) -> object:
-        given = {"settings_version": 1, **settings, "mode": mode}
+        given = {**settings, "common": {**settings.get("common", {}), "mode": mode}}
         return run_folder(folder, output, settings=given, check=check)
 
     return card(declaration(mode), run, notebook_device=notebook_device)

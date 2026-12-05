@@ -50,7 +50,7 @@ def test_the_config_is_a_file_run_of_the_checked_run(clean):
     notebook.form.mode.value = "grid"
     config = notebook.config()
     assert config.common.preprocessing_run is None  # the run folder is the export's argument, not a setting
-    assert notebook.form.settings(notebook.summary, lambda _: "auto")["mode"] == "grid"
+    assert notebook.form.settings(notebook.summary, lambda _: "auto")["common"]["mode"] == "grid"
     assert config.matching.mask_type is None  # grid reads no masks
     from cellpatcher.notebook_session import run_config
 

@@ -50,6 +50,15 @@
  "common.matching": {
   "type": "table"
  },
+ "common.mode": {
+  "allowed": [
+   "cell",
+   "grid",
+   "random",
+   "whole_fov"
+  ],
+  "type": "string"
+ },
  "common.normalization": {
   "type": "table"
  },

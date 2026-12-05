@@ -28,14 +28,14 @@ SECTIONS = ("common", "cell", "grid", "random", "whole_fov")
 
 CELLS = {"mask_id": "Cells"}
 VALID = Path(__file__).parent / "spec_fixtures" / "fixtures" / "valid"
-GRID = {"settings_version": 1, "mode": "grid", "grid": {"tile_size": 8}}
+GRID = {"settings_version": 1, "common": {"mode": "grid"}, "grid": {"tile_size": 8}}
 """A run's settings as a person writes them: what differs from the defaults (and the mode)."""
 
 
 def _cell(**cell):
     """Cell settings on the run's Cells mask; a 9 px side unless *cell* says otherwise."""
     values = {"patch_size": 9, "center_on": "bbox_center", "min_area": 1, **CELLS, **cell}
-    return {"settings_version": 1, "mode": "cell", "cell": values}
+    return {"settings_version": 1, "common": {"mode": "cell"}, "cell": values}
 
 
 def _run(tmp_path, name="v07", masks=("Nuclei", "Cells")):
@@ -212,14 +212,14 @@ def test_e3_an_auto_patch_size_cuts_at_the_runs_fitted_crop_extent(tmp_path):
 
 def test_e4_the_settings_left_out_are_the_defaults_and_a_missing_conditional_one_is_named(tmp_path):
     run = _run(tmp_path)
-    result = run_folder(run.output, settings={"mode": "grid"}, check=True)
+    result = run_folder(run.output, settings={"common": {"mode": "grid"}}, check=True)
     tile = result.record["settings"]["grid.tile_size"]
     assert tile["value"] == default_settings()["grid"]["tile_size"] and tile["equals_default"]
     with pytest.raises(EntryError) as error:
-        run_folder(run.output, settings={"mode": "grid", "common": {"t_policy": "select"}}, check=True)
+        run_folder(run.output, settings={"common": {"mode": "grid", "t_policy": "select"}}, check=True)
     assert error.value.code == "ENTRY_SETTING_INVALID" and "needs t_index" in str(error.value)
     with pytest.raises(EntryError) as error:
-        run_folder(run.output, settings={"mode": "tiles"}, check=True)
+        run_folder(run.output, settings={"common": {"mode": "tiles"}}, check=True)
     assert error.value.code == "ENTRY_SETTING_INVALID" and "mode must be one of" in str(error.value)
 
 
@@ -251,7 +251,9 @@ def test_set_changes_the_settings_file_and_the_mode(tmp_path):
     run = _run(tmp_path)
     path = tmp_path / "settings.toml"
     assert main(["settings", "-o", str(path)]) == 0
-    changes = ["mode=grid", "grid.tile_size=8", "common.normalization.enabled=true", "common.normalization.scope=fov"]
+    changes = [
+        "common.mode=grid", "grid.tile_size=8", "common.normalization.enabled=true", "common.normalization.scope=fov"
+    ]
     arguments = [a for change in changes for a in ("--set", change)]
     assert main(["run", str(run.output), "--settings", str(path), "--output", str(tmp_path / "a"), *arguments]) == 0
     settings = _with(GRID, "common", normalization={"enabled": True, "scope": "fov"})

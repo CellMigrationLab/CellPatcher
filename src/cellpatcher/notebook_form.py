@@ -319,8 +319,8 @@ class SettingsForm:
 
         mode = self.mode.value
         changes = {
-            "mode": mode,
             "common": {
+                "mode": mode,
                 **self.planes.settings(summary),
                 "filters": {"min_mean_intensity": self.min_mean.value or None},
                 "extraction": {

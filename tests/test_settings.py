@@ -47,14 +47,15 @@ def _settable(section, kind):
 
 def test_the_defaults_file_has_the_mode_common_and_one_section_per_mode():
     data = _declared()
-    assert data["settings_version"] == 1 and data["mode"] == CellPatcherConfig().mode
+    assert data["settings_version"] == 1 and data["common"]["mode"]["default"] == CellPatcherConfig().mode
     assert set(data) - {"settings_version", "mode"} == {"common", *MODES}
     assert set(cp_settings.MODE_SECTIONS) == set(MODES)
 
 
 def test_every_common_setting_is_a_commonconfig_field_with_its_default():
     common = _declared()["common"]
-    flat = {key: entry for key, entry in common.items() if key not in cp_settings.SUB_TABLES}
+    flat = {key: entry for key, entry in common.items() if key not in (*cp_settings.SUB_TABLES, cp_settings.MODE)}
+    assert common[cp_settings.MODE]["default"] == CellPatcherConfig().mode  # the mode is CellPatcherConfig's
     assert list(flat) == _settable("common", CommonConfig)
     for field in fields(CommonConfig):
         if field.name not in flat:
@@ -191,8 +192,8 @@ def test_an_unknown_scope_names_the_shared_words():
 
 def test_default_settings_hold_the_mode_and_every_section():
     settings = cp_settings.default_settings("grid")
-    assert list(settings) == ["settings_version", "mode", "common", "cell", "grid", "random", "whole_fov"]
-    assert settings["mode"] == "grid" and cp_settings.default_settings()["mode"] == "cell"
+    assert list(settings) == ["settings_version", "common", "cell", "grid", "random", "whole_fov"]
+    assert settings["common"]["mode"] == "grid" and cp_settings.default_settings()["common"]["mode"] == "cell"
     with pytest.raises(ValueError, match="mode must be one of"):
         cp_settings.default_settings("tiles")
 
@@ -222,15 +223,16 @@ def test_the_settings_text_lists_every_setting_and_reads_back(tmp_path):
         for key in table:
             assert f"\n{key} = " in text or f"\n# {key} = " in text, (section, key)
     assert "# max_area =   (off" in text  # an off setting: a comment, set by uncommenting it
-    path = cp_settings.save_settings(settings, tmp_path / "s.toml")
-    assert path.read_text(encoding="utf-8") == text
+    path = tmp_path / "s.toml"
+    path.write_text(text, encoding="utf-8")
     assert cp_settings.load_settings(path) == settings
+    assert cp_settings.load_settings(cp_settings.save_settings(settings, tmp_path / "saved.toml")) == settings
 
 
 def test_a_settings_file_of_one_mode_section_without_the_mode_key_is_that_mode():
-    assert cp_settings.load_settings({"settings_version": 1, "grid": {"tile_size": 64}})["mode"] == "grid"
-    assert cp_settings.load_settings({"grid": {}, "cell": {}})["mode"] == "cell"
-    assert cp_settings.load_settings({"grid": {}}, mode="random")["mode"] == "random"
+    assert cp_settings.load_settings({"settings_version": 1, "grid": {"tile_size": 64}})["common"]["mode"] == "grid"
+    assert cp_settings.load_settings({"grid": {}, "cell": {}})["common"]["mode"] == "cell"
+    assert cp_settings.load_settings({"grid": {}}, mode="random")["common"]["mode"] == "random"
 
 
 def test_request_parameters_overlay_common_with_the_modes_section():
@@ -364,7 +366,7 @@ def test_a_config_json_written_before_v0_10_is_read_as_settings(tmp_path):
     config = cp_settings.config_from_settings(settings, "grid")
     assert config.grid.tile_size == 64
     assert config.normalization.enabled and config.normalization.scope == "fov"
-    assert settings["mode"] == "grid" and "run_config_version" not in settings
+    assert settings["common"]["mode"] == "grid" and "run_config_version" not in settings
 
 
 def test_a_run_config_json_record_is_read_as_settings_ignoring_its_records(tmp_path):
@@ -378,7 +380,7 @@ def test_a_run_config_json_record_is_read_as_settings_ignoring_its_records(tmp_p
         data["common"].pop(name)
     data["cell"]["exclude_border"] = False
     settings = cp_settings.load_settings(data)
-    assert settings["mode"] == "cell" and settings["cell"]["keep_border_objects"] is True
+    assert settings["common"]["mode"] == "cell" and settings["cell"]["keep_border_objects"] is True
     assert "preprocessing_run" not in settings["common"]  # a run record, not a setting: left out
     assert cp_settings.config_from_settings(settings).cell.exclude_border is False
 
