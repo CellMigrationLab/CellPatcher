@@ -4,6 +4,123 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [Unreleased] - One route for the notebook, the command line and Python
+
+**A major, breaking release.** The notebook, `cellpatcher run` and `cellpatcher.run_folder` now run
+the same steps with the same defaults: the notebook's export is `run_folder`, and the same settings
+give the same files.
+
+### Upgrading
+1. **Make a new settings file** with `cellpatcher settings -o cellpatcher.toml [--mode MODE]` and copy
+   your values over. Settings files of v0.10.0 (its template and `settings_used.toml`) and v0.10.0
+   outputs given as `--settings` are refused. Old config JSON files and `run_config.json` still load
+   with `load_settings`.
+2. **The cell-only settings moved to `[cell]`:** `cell.object_set`, `cell.mask_id`, `cell.apply_mask`
+   and `cell.mask_fill_value` (before: `common.object_set`, `common.matching.mask_id`,
+   `common.extraction.apply_mask`/`mask_fill_value`), and the border choice is
+   `cell.keep_border_objects` (default false).
+3. **The patch mode is `common.mode`**; a top-level `mode` is refused.
+4. **Removed functions and what to use instead:** `run_patching_pipeline` and
+   `run_patching_condition_repeat_tree` → `run_folder(run_folder, settings=...)` (or `cellpatcher
+   run`); `save_default_config`, `save_config_for_mode`, `load_config`, `apply_overrides`,
+   `default_config` and `overrides=` → `load_settings`, `update_settings` and `save_settings`
+   (`cellpatcher settings -o` and `--set` on the command line).
+
+### Notebook
+- **Breaking:** the export is `cellpatcher.run_folder`, the command line's route (Spec ADR 0007). The
+  default output folder is `<preprocessing output>__cellpatcher` (before: `<experiment>_CellPatcher`),
+  and the output also holds `settings_used.toml` and the record `morphobricks_entry.json`. A folder
+  holding an output of the same settings is reused; any other existing folder is refused, never
+  written into (before: written into). `notebook_session.export_patches_of_run` returns the entry's
+  `EntryResult` (before: the tree run's list of leaves); its `output_dir` may be left out.
+- **Breaking:** the cell patch size *Auto* is the command line's `"auto"`: one size fitted to the run's
+  largest kept object (Spec ADR 0012 FP3), recorded as `cell.patch_size_fitted` and in
+  `run_config.json`'s `patch_size_fit`. Before, *Per object* sized each patch to its own object; that
+  choice and *Largest object of the dataset* (the same as *Auto*) are removed. Fixed sizes and the
+  dataset's median, 90th and 95th percentiles (from the object scan) stay.
+- **Breaking:** a run with several mask types needs `common.matching.mask_type`, and is refused
+  without it, as in Python and on the command line (before: the first type was chosen silently).
+- The preview, the object scan and *Show parameters per group* patch with the config the export runs
+  (`entry.config_for`). The form starts at `defaults.toml`'s values.
+- Removed: `notebook_session.file_run_config` (now `run_config`, the entry's config) and
+  `refuse_output_inside_inputs` (the entry's `ENTRY_OUTPUT_PLACE`).
+
+### One settings file for every route
+Every route loads the settings, changes what it needs and patches a registered (preprocessed) run
+folder: `run_folder` in Python, `cellpatcher run` and the notebook are the same call, and a brick
+using CellPatcher does the same.
+- **Breaking:** one settings file (TOML) holds every setting: `settings_version`, `[common]` with
+  the patch mode `common.mode` (`cell`, `grid`, `random` or `whole_fov`; default `cell`) and its
+  sub-tables, and all four mode sections. The mode is a declared setting, so the vendored settings
+  module reads, merges and writes the whole file (`save_settings` is its save; only the commented
+  template of `cellpatcher settings -o` is CellPatcher's own text). `load_settings(path_or_mapping=None,
+  mode=None)` merges what is given onto `defaults.toml` (None: every default); a file without
+  `common.mode` holding one mode section takes that mode. A top-level `mode` is refused, naming
+  `common.mode`. `default_settings`, `load_settings`, `update_settings` and `save_settings` are exported from
+  `cellpatcher`.
+- **Breaking:** facts of the run are not settings and are refused in a settings file, naming why:
+  `common.image_axes`, `mask_axes`, `output_dir`, `extract_arrays`, `preprocessing_run`,
+  `condition`, `biological_repeat`, `technical_repeat`, `common.export.enabled` and
+  `common.normalization.plane_histograms`/`manifest`/`experiment_root`/`masks_root`
+  (`settings.NOT_SETTINGS`). Old config JSON files and every `run_config.json` stay readable.
+- **Breaking:** `[common]` holds only what every mode uses and each mode section only what that mode
+  uses, so `[common]` plus the mode's section is exactly one run's settings. The cell-only settings
+  are written in `[cell]`: `cell.object_set`, `cell.mask_id`, `cell.apply_mask` and
+  `cell.mask_fill_value` (before: `common.object_set`, `common.matching.mask_id`,
+  `common.extraction.apply_mask`/`mask_fill_value`, now refused there naming `[cell]`). They reach
+  the config (`CommonConfig.object_set`, `MatchConfig.mask_id`, `ExtractionConfig`, unchanged) in
+  cell mode only. Old config JSON files and `run_config.json` are read with them moved.
+- **Breaking:** `cell.exclude_border` is `cell.keep_border_objects` in the settings (default false:
+  objects touching the border are left out, as before). `CellConfig.exclude_border` is unchanged.
+- **Breaking, removed:** `save_default_config`, `save_config_for_mode`, `load_config`,
+  `apply_overrides`, `default_config`, the `overrides` parameters, `entry.settings_for` (use
+  `settings_from_config`), and `run_patching_pipeline`, `run_patching_condition_repeat_tree` and
+  `ConditionRepeatResult`. One internal file run, `cellpatcher.orchestration.patch_run(experiment_root,
+  config=, masks_root=, progress=)`, replaces both: it patches every leaf of the run and returns one
+  `PatchingResult`; `run_folder` calls it. Its outputs are those `run_folder` wrote before (byte for
+  byte on the Spec fixtures): one `patches.csv`, `images.csv`, `positions.csv` and `run_config.json`
+  at the output root, each leaf's patch files in its own subfolder. The per-leaf tables of the former
+  tree run (its default without `combine_metadata=True`) and the one-leaf refusal of
+  `run_patching_pipeline` are gone.
+- **Breaking, removed:** `list_supported_files` (and `cellpatcher.io.UNSUPPORTED_IMAGE_EXTENSIONS`):
+  CellPatcher discovers no file, the preprocessing run lists its images. The tests that only
+  re-checked preprocessing's folder rules (links, flat roots, wells in `single`, label images that do
+  not fit, header axes, multi-series files, duplicate positions) are left to preprocessing; CellPatcher
+  keeps the tests of its own behaviour and one test that a refusal of the run is passed on.
+- **Breaking:** settings files of v0.10.0 (its template, `settings_used.toml`) and v0.10.0 outputs
+  given as `--settings` are not read: write a new file with `cellpatcher settings -o FILE` and copy the
+  values over (an earlier output is refused with `ENTRY_SETTING_INVALID`, naming `common.mode`).
+- The notebook card refuses a `common.mode` other than its own, and `--set` refuses a key given both
+  as a value and as a table (before: ignored, and an `AttributeError`).
+- **Breaking, command line:** `cellpatcher settings -o FILE [--mode MODE]` writes every setting with
+  its default and help (an existing file is never replaced); `cellpatcher run|check RUN [--settings
+  FILE | earlier output] [--set KEY=VALUE ...]` changes settings by dotted path (`--set
+  common.mode=grid --set grid.tile_size=128`; a value is TOML, or the bare text). `--set` with an earlier output is refused.
+- **Added:** `run_patching(images, masks, *, settings=..., mode=...)` takes the same settings in
+  memory (`config=` stays, for arrays other than YX; giving both is a `TypeError`), and
+  `image_metadata` may set `condition`, `biological_repeat` and `technical_repeat` per image.
+- `settings_used.toml` in an output is a settings file of this format: run it again with
+  `--settings`.
+
+### Python
+- **Added:** `run_folder(..., progress=None)`, called as each output folder is patched; and
+  `entry.config_for(run_folder, settings, ...)`, the config `run_folder` runs, nothing written.
+- **Fixed:** `run_folder` and `cellpatcher run` refused every normalization at the `fov`, `plane` or
+  `biological_repeat` scope (`normalization.experiment_root=...: leave it unset`). The entry now sets
+  no normalization path: the file run reads the run's table and folders.
+- Tests: `tests/test_routes_demo_image.py` patches the repository's demo image through every route
+  (`orchestration.patch_run`, `run_folder`, `cellpatcher run`, the notebook, and `run_patching` in memory) in every
+  patch mode and checks the patches are bit-identical.
+- `CellConfig(patch_size="auto")` in memory (`run_patching`) is
+  unchanged: each patch covers its own object. The run-folder route fits one size instead.
+- Internal: patch finishing (crop, normalize, mask, resize) has one implementation,
+  `delivery.finish_patch`, used by every delivery (eager arrays, exported files, `iter_patch_arrays`,
+  `iter_run_patch_arrays` and the Torch datasets). The files are unchanged.
+- Internal: one object rule (`object_geometry.kept_objects`, with `object_centroids`) for the cell
+  strategy, the object scan and the crop-extent fit; the cell strategy takes boxes from
+  `object_boxes` in one pass. One request to the resolver (`run_request.request_for`, `ask`,
+  `raise_refusals`), used by file runs, the entry and the fit. No output changes.
+
 ## [0.10.0] - 2026-12-03 - The v0.10.0 wave: settings (Spec ADR 0011), plane histograms schema 6 (ADR 0008), run-level fits and patch sets (ADR 0012), the run-folder entry (ADR 0007)
 
 Pins preprocessing `v0.10.0` and normalization `v0.10.0` (core and `zarr` extra); while the wave was

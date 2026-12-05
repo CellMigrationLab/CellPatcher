@@ -59,7 +59,7 @@ These rules override other implementation preferences.
   §5. Its meaning, the patch's unique identifier, is unchanged.)
 * **The MorphoBricks-wide `condition`/`biological_repeat`/`technical_repeat`/
   `image_file`/`mask_file`/`patch_file` CSV contract in §5 is now
-  implemented** — `run_patching`/`run_patching_pipeline` populate these
+  implemented** — `run_patching`/`run_folder` populate these
   columns (see §5 for exactly how
   and what still requires explicit caller input). Any further change to
   these columns' meaning, or to how they're populated, is still a
@@ -69,8 +69,8 @@ These rules override other implementation preferences.
   (`CellPatcherConfig` and friends), function arguments, or environment
   variables.
 * **Never break public interfaces** without explicit user approval:
-  `run_patching`, `run_patching_pipeline`, `run_patching_condition_repeat_tree`,
-  config dataclasses, `read_array`, `validate_image_and_mask_folders`, `scan_cell_patch_size`,
+  `run_patching`, `run_folder`, the settings functions (`default_settings`, `load_settings`,
+  `update_settings`, `save_settings`), config dataclasses, `read_array`, `validate_image_and_mask_folders`, `scan_cell_patch_size`,
   `prepare_image_for_patching`, `iter_image_planes_for_patching`. Other
   repos (and notebooks) import these.
 * **Keep public pipeline functionality usable from three contexts:** Jupyter
@@ -184,8 +184,8 @@ environment.yaml
 CellPatcher-specific conventions:
 
 * **File runs read through a clean preprocessing run** (v0.2.0, CP-2a; design
-  v0.4 §6): `run_patching_pipeline` and `run_patching_condition_repeat_tree`
-  need `common.preprocessing_run` (else
+  v0.4 §6): `run_folder` (its file run, `orchestration.patch_run`)
+  needs `common.preprocessing_run` (else
   `no_preprocessing_run` with the preprocessing command). Every run must have a
   published experiment description (Spec ADR 0002 AR10, owner policy of
   2026-11-10): `cellpatcher.run_open.open_run` refuses one without
@@ -217,8 +217,8 @@ CellPatcher-specific conventions:
   `preprocessing` section (the run, its manifest's SHA-256, a file run's array
   layout); a file run records no `image_axes`/`mask_axes`/labels; readers
   refuse other versions and a file without one (config JSON files written before v0.10.0 carry
-  version 2; since v0.10.0 `save_default_config`/`save_config_for_mode` write ADR 0011 settings files). Grid/whole-FOV folder runs accept `mask_folder_path`
-  (where the run's masks folder is now), and `normalization.experiment_root`/
+  version 2; settings files are TOML, see "Settings" below). `run_folder(experiment_root=, masks_root=)` say
+  where a moved experiment and masks folder are now, and `normalization.experiment_root`/
   `masks_root` say where a moved experiment is for `run_patching` at a CSV
   scope (owner decisions of 2026-11-02).
 * `image_axes`/`mask_axes` are explicit and axis-aware (see `axes.py`) for
@@ -243,11 +243,19 @@ CellPatcher-specific conventions:
   `src/cellpatcher/defaults.toml` (package data; `tests/test_settings.py` holds it equal to the config
   dataclasses, and the percentile and scope words equal to normalization's). Sections: `common`
   (`CommonConfig`'s fields plus the sub-tables `filters`, `export`, `extraction`, `matching`,
-  `normalization`) and one per mode (`cell`, `grid`, `random`, `whole_fov`); the mode is the selector,
-  never a key. `src/cellpatcher/_brick_settings.py` and its `.PIN` are the Spec's vendored module:
+  `normalization`: only what every mode uses) and all four mode sections (`cell`, `grid`, `random`,
+  `whole_fov`: only what that mode uses; the cell-only config fields `common.object_set`,
+  `matching.mask_id`, `extraction.apply_mask`/`mask_fill_value` are written `cell.<name>`,
+  `settings.CELL_ONLY`, and reach the config in cell mode only), with the mode
+  as the setting `common.mode` (default `cell`; owner decision of 2026-12-05: one file, every
+  setting; a declared setting, so the vendored module reads and writes the whole file). **Every route is the same: load the settings, change what is needed, patch a
+  registered run folder** (`run_folder`; `cellpatcher run --settings FILE --set KEY=VALUE` and the
+  notebook are wrappers; `run_patching(settings=...)` in memory). Facts of the run
+  (`settings.NOT_SETTINGS`: axes, labels, paths, `extract_arrays`, `export.enabled`) are refused in
+  a settings file; the border choice is `cell.keep_border_objects`. `src/cellpatcher/_brick_settings.py` and its `.PIN` are the Spec's vendored module:
   never edit them, re-vendor with the Spec's `tools/vendor_settings.py`
   (`tests/test_brick_settings_pin.py`). `save_default_config`, `save_config_for_mode`, `load_config`
-  and `apply_overrides` are deprecated wrappers, removed in v0.11.0; old config JSON files and every
+  and `apply_overrides` were removed (owner decision of 2026-12-05); old config JSON files and every
   `run_config.json` stay readable by `load_settings` forever. `run_config.json` is a run record, not
   a settings file: its format is out of scope of the settings contract.
 * `ExtractionConfig.apply_mask` is cell-mode oriented and clears pixels
@@ -297,7 +305,7 @@ CellPatcher-specific conventions:
   (`config_file` column) plus that file (see §5).
 * Every `patches.csv` has the per-image table `images.csv`
   (`cellpatcher.export.IMAGE_TABLE_FILENAME`) beside it, written by
-  `export_patches` and by the combined tree output; it lists every input
+  `export_patches` and by `run_folder`'s file run; it lists every input
   image, including those without patches (see §5).
 
 Reusable pipeline logic should live in importable modules rather than only
@@ -338,15 +346,12 @@ file holding them, at any value, is refused as `TypeError`), `io.read_image`/`co
 
 Two ways to point CellPatcher at input data:
 
-- `run_patching_pipeline(image_folder_path, ...)` — the images of a
-  preprocessing run of one condition and biological repeat (optionally with
-  its masks folder). Since v0.2.0 their labels are the run's; before, they
-  were set with `CellPatcherConfig.common.condition`/`.biological_repeat`.
-- `run_patching_condition_repeat_tree(image_root_path, ...)` — the
+- `run_folder(run_folder, settings=...)` — the one file route (owner decision of 2026-12-05:
+  the former `run_patching_pipeline` and `run_patching_condition_repeat_tree` are one internal
+  file run, `cellpatcher.orchestration.patch_run`, which tests call with a config) — patches the
   `<condition>/<biological_repeat_YYYY_MM_DD>[/<technical_repeat>]/` layout
   from §6, as the preprocessing run recorded it (its FOV keys; since CP-2a
-  nothing is walked by CellPatcher; the function keeps its historical
-  `condition_repeat` name; the level below each condition is the biological repeat). Also accepts a
+  nothing is walked by CellPatcher; the level below each condition is the biological repeat). Also accepts a
   condition folder holding images directly with **no biological-repeat
   subfolder**; that case is treated as a single implicit biological repeat,
   labeled `cellpatcher.SINGLE_BIOLOGICAL_REPEAT_LABEL` (`"single"`), consistently
@@ -371,7 +376,7 @@ Two ways to point CellPatcher at input data:
 
 - Patch coordinate/region metadata (`PatchRegion` fields, including the
   shared CSV contract columns below) as a CSV (`save_metadata_csv`, default
-  filename `patches.csv`) via `export_patches` / `run_patching_pipeline`.
+  filename `patches.csv`) via `export_patches` / `run_folder`.
 - Whenever export is enabled, a companion `run_config.json`
   (`cellpatcher.RUN_CONFIG_FILENAME`) with the full run config — every CSV
   row's `config_file` column names it — so a row plus that file fully
@@ -383,16 +388,13 @@ Two ways to point CellPatcher at input data:
   `common.image_axes`/`mask_axes`/labels (MorphoRelate's `common.image_axes`
   check then reports "not checked"). Readers refuse any other version, and a
   file without one.
-- For `run_patching_condition_repeat_tree`, one `patches.csv` +
-  `run_config.json` pair per
-  `<condition>/<biological_repeat>[/<technical_repeat>]/` output folder by
-  default, or with `combine_metadata=True` a single pair directly in
-  `output_dir` (used by the CellPatcher notebook). In the combined CSV,
-  `patch_file` is the path relative to the CSV
-  (`<condition>/<biological_repeat>[/<technical_repeat>]/<file>`); in both
-  layouts it is relative to the CSV's folder.
+- For a file run (`run_folder`, so `cellpatcher run` and the notebook: one route, the same
+  files), one `patches.csv` + `run_config.json` pair directly in the output folder, each leaf's
+  patch files in `<condition>/<biological_repeat>[/<technical_repeat>]/` below it; `patch_file`
+  is the path relative to the CSV (`<condition>/<biological_repeat>[/<technical_repeat>]/<file>`).
+  The per-leaf tables of the former tree run were removed (owner decision of 2026-12-05).
 - Beside every `patches.csv` (same folder, same `save_metadata_csv`
-  switch; per leaf, or once in `output_dir` with `combine_metadata=True`),
+  switch; once in the output folder for a file run),
   a per-image table `images.csv` with **one row per input image the run
   considered, including images that gave no patch**: `condition`,
   `biological_repeat`, `technical_repeat`, `image_id`, `image_file`,
@@ -527,8 +529,7 @@ run's description by `statistics.recorded_image_type` (follow-up C4; `Fov.image_
 - **Inputs:** CellPatcher reads
   `plane_histograms.parquet` from
   [morphobricks-preprocessing](https://github.com/CellMigrationLab/morphobricks-preprocessing)
-(needed for the biological-repeat, fov and plane scopes), read through the brick's `RunInputs` with its `run_manifest.json` (required since v0.2.0). It still
-  discovers images with its own folder rules. OME-Zarr images and their
+(needed for the biological-repeat, fov and plane scopes), read through the brick's `RunInputs` with its `run_manifest.json` (required since v0.2.0). It discovers no image itself: the run lists them. OME-Zarr images and their
   OME-NGFF `labels/` masks become readable.
 - **Outputs:** optional columns appended to `patches.csv` —
   `source_relative_path`, four `normalization_*` columns and one
@@ -580,8 +581,7 @@ from its position, not its name; a missing level is the value `"single"`
 
 **Renamed column (`repeat` → `biological_repeat`):** owner-approved rename
 of the `PatchRegion` field, the `CommonConfig` field, the `patches.csv`
-column and the `run_config.json` key (also the `ConditionRepeatFolder`/
-`ConditionRepeatResult` attribute); values and folder behaviour are
+column and the `run_config.json` key (also the `ConditionRepeatFolder` attribute); values and folder behaviour are
 unchanged. The transition alias was removed in the compatibility sweep
 (Spec ADR 0002 AR11 (6)): `repeat=` is a `TypeError`, a `repeat` attribute
 or override key is refused, and a `patches.csv` with a `repeat` column is
@@ -601,17 +601,16 @@ columns: `patch_id`, `image_id`, `mode`, `y0`/`y1`/`x0`/`x1`, `height`/
 `docs/configuration_reference.md`). How each contract column is populated:
 
 - `condition`/`biological_repeat` — either set
-  `CellPatcherConfig.common.condition`/`.biological_repeat` explicitly and
-  call `run_patching_pipeline`, or call `run_patching_condition_repeat_tree`
-  on a `<condition>/<biological_repeat>/` root and let it derive both from
-  the folder path per leaf (condition folders without a biological-repeat
+  `image_metadata` labels for `run_patching` in memory, or call `run_folder`
+  on the run of a `<condition>/<biological_repeat>/` root and let it take both from
+  the run per leaf (condition folders without a biological-repeat
   subfolder get `SINGLE_BIOLOGICAL_REPEAT_LABEL`; a flat root gets
   `SINGLE_CONDITION_LABEL` too). Never inferred from paths by
   `run_patching()` itself; a label not given (or `None`) is `"single"`
   in every entry point, as for a missing folder level, so these columns
   are never empty.
 - `technical_repeat` — the well, dish or coverslip within the biological
-  repeat. `run_patching_condition_repeat_tree` derives it from an optional
+  repeat. A file run (`run_folder`) derives it from an optional
   `<condition>/<biological_repeat>/<technical_repeat>/` level (a
   biological-repeat folder that holds only subfolders) and stamps
   `SINGLE_TECHNICAL_REPEAT_LABEL` (`"single"`) when a biological-repeat
@@ -623,8 +622,7 @@ columns: `patch_id`, `image_id`, `mode`, `y0`/`y1`/`x0`/`x1`, `height`/
   technical repeat as a sampling unit (it resamples wells before fields),
   so a well must never be written into `biological_repeat`.
 - `image_file`/`mask_file` — populated automatically by
-  `run_patching_pipeline` (and therefore `run_patching_condition_repeat_tree`,
-  which calls it per leaf) from the folders it read. `None` for direct
+  `run_folder` (its file run) from the images and masks the run recorded. `None` for direct
   `run_patching()` calls unless the caller supplies them via
   `image_metadata=[{"image_file": ..., "mask_file": ...}, ...]`.
 - `patch_file` — populated automatically by `export_patches`
@@ -725,7 +723,7 @@ masks/                                 # optional
         <mask_file>.tif
 ```
 
-CellPatcher's `run_patching_condition_repeat_tree` (§5) walks exactly this
+CellPatcher's `run_folder` (§5) patches exactly this
 layout, including the no-biological-repeat-subfolder, no-condition-subfolder
 and technical-repeat-subfolder cases.
 
@@ -749,10 +747,10 @@ here as new feature-extraction/analysis repos are created.
 
 | Term            | Definition                                                                                       |
 | --------------- | ------------------------------------------------------------------------------------------------- |
-| Condition       | An experimental group (e.g. `treated`, `control`). A `PatchRegion`/CSV column in CellPatcher, set via `CellPatcherConfig.common.condition` or discovered per folder by `run_patching_condition_repeat_tree` (§5) |
+| Condition       | An experimental group (e.g. `treated`, `control`). A `PatchRegion`/CSV column in CellPatcher, set via `CellPatcherConfig.common.condition` or taken per folder from the run by `run_folder` (§5) |
 | Biological repeat | A biological replicate, identified by date: the shared column `biological_repeat` (formerly `repeat`, now refused). Same status as Condition above (`common.biological_repeat`); see also Single repeat |
 | Technical repeat | A well, dish or coverslip within a biological repeat: the optional shared column `technical_repeat` of the MorphoBricks contract (§5), derived from a `<condition>/<biological_repeat>/<technical_repeat>/` folder level or set via `common.technical_repeat`/`image_metadata`; `"single"` when a biological repeat has no such level |
-| Single repeat    | A condition with no biological-repeat subfolder — `<condition>/<image files>` instead of `<condition>/<biological_repeat>/<image files>`. `run_patching_condition_repeat_tree` treats it as one implicit biological repeat, labeled `cellpatcher.SINGLE_BIOLOGICAL_REPEAT_LABEL` (`"single"`) (§5, §6). Likewise, images directly in the root folder are one condition labeled `cellpatcher.SINGLE_CONDITION_LABEL` (`"single"`) with a single biological repeat |
+| Single repeat    | A condition with no biological-repeat subfolder — `<condition>/<image files>` instead of `<condition>/<biological_repeat>/<image files>`. `run_folder` treats it as one implicit biological repeat, labeled `cellpatcher.SINGLE_BIOLOGICAL_REPEAT_LABEL` (`"single"`) (§5, §6). Likewise, images directly in the root folder are one condition labeled `cellpatcher.SINGLE_CONDITION_LABEL` (`"single"`) with a single biological repeat |
 | Patch           | A sub-region cropped from a microscopy image                                                      |
 | Mask            | Instance-label image marking objects (each non-zero integer value one object), used in `cell` mode; `binary` masks need the explicit `binary_mask_policy="connected_components"` in a file run (applied by preprocessing's `RunInputs.read_objects`) |
 | Feature         | A numeric descriptor extracted from a patch or image (produced downstream, e.g. by fiberfeatures)  |

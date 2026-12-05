@@ -7,6 +7,7 @@ from cellpatcher.axes import axis_index, normalize_axes, refuse_transposed_mask_
 from cellpatcher.config import CellConfig
 from cellpatcher.errors import LabelRangeError
 from cellpatcher.mask_policy import refuse_in_memory_policy
+from cellpatcher.object_geometry import kept_objects, object_boxes, object_centroids
 from cellpatcher.setting_checks import check_cell_settings
 from cellpatcher.strategies.base import BasePatchStrategy, _spatial_shape_from_axes
 from cellpatcher.types import PatchRegion
@@ -139,43 +140,35 @@ class CellSegmentationStrategy(BasePatchStrategy):
 
         labeled = self.object_labels(selected, image_id=image_id)
 
-        # The objects on the border: the one border rule, preprocessing's (Spec ADR 0012 FP9).
-        object_ids, border_objects = [int(v) for v in np.unique(labeled) if int(v) != 0], border_labels(labeled)
+        # Every object's box and area in one pass; which objects are kept is the one object rule
+        # (kept_objects), with preprocessing's border rule (Spec ADR 0012 FP9).
+        boxes = object_boxes(labeled)
+        border_objects = border_labels(labeled)
+        rule = {"exclude_border": self.config.exclude_border, "min_area": self.config.min_area,
+                "max_area": self.config.max_area}
+        kept = kept_objects(boxes, border_objects, **rule)
+        centroids = object_centroids(labeled, boxes) if self.config.center_on == "centroid" else None
         patches: list[PatchRegion] = []
 
-        # One patch per labeled object; objects are skipped (not raised on)
-        # when they fail the size/border criteria below, since a dataset
-        # naturally mixes objects that should and shouldn't be patched.
-        for label_id in sorted(object_ids):
-            ys, xs = np.where(labeled == label_id)
-            if ys.size == 0:
-                continue
-
-            area_px = int(ys.size)
-            if area_px < self.config.min_area:
-                continue
-            if self.config.max_area is not None and area_px > self.config.max_area:
-                continue
-
-            y_min, y_max = int(ys.min()), int(ys.max())
-            x_min, x_max = int(xs.min()), int(xs.max())
-            obj_h = y_max - y_min + 1
-            obj_w = x_max - x_min + 1
-
+        # One patch per kept object; objects are skipped (not raised on) when they fail the
+        # size/border criteria, since a dataset naturally mixes objects that should and shouldn't
+        # be patched.
+        for number in np.flatnonzero(kept):
+            label_id, area_px = int(boxes.labels[number]), int(boxes.area[number])
+            y_min, y_max = int(boxes.y_min[number]), int(boxes.y_max[number])
+            x_min, x_max = int(boxes.x_min[number]), int(boxes.x_max[number])
             touches_border = label_id in border_objects
-            if self.config.exclude_border and touches_border:
-                continue
 
             # 'auto' sizes the patch to just cover the object's own bounding
             # box (a square large enough for its longer side); otherwise
             # every object gets the same fixed patch size.
             # (check_cell_settings has checked that a fixed size is an integer >= 1; index
             # gives a NumPy integer as an int, so the patch coordinates are Python ints.)
-            patch_size = max(obj_h, obj_w) if self.config.patch_size == "auto" else index(self.config.patch_size)
+            side = max(y_max - y_min + 1, x_max - x_min + 1)
+            patch_size = side if self.config.patch_size == "auto" else index(self.config.patch_size)
 
             if self.config.center_on == "centroid":
-                center_y = float(np.mean(ys))
-                center_x = float(np.mean(xs))
+                center_y, center_x = float(centroids[0][number]), float(centroids[1][number])
             elif self.config.center_on == "bbox_center":
                 center_y = (y_min + y_max + 1) / 2.0
                 center_x = (x_min + x_max + 1) / 2.0

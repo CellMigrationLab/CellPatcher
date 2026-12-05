@@ -70,7 +70,7 @@ def _cell_config(output_dir, **common):
 def test_folder_run_lists_images_with_and_without_patches(tmp_path):
     images, masks = _cell_folders(tmp_path)
     config = _cell_config(tmp_path / "out")  # a file run's labels are the preprocessing run's (CP-2a)
-    result = preprocessed_folder(images, mask_folder_path=masks, config=config)
+    result = preprocessed_folder(images, masks_root=masks, config=config)
 
     out = tmp_path / "out"
     assert result.image_table_file == str(out / IMAGE_TABLE_FILENAME)
@@ -98,7 +98,7 @@ def test_folder_run_lists_images_with_and_without_patches(tmp_path):
 
 def test_every_exported_patch_file_belongs_to_a_listed_image(tmp_path):
     images, masks = _cell_folders(tmp_path)
-    preprocessed_folder(images, mask_folder_path=masks, config=_cell_config(tmp_path / "out"))
+    preprocessed_folder(images, masks_root=masks, config=_cell_config(tmp_path / "out"))
     patch_rows, image_rows = _assert_tables_join(tmp_path / "out")
     listed = {row["image_file"] for row in image_rows}
     for row in patch_rows:
@@ -108,7 +108,7 @@ def test_every_exported_patch_file_belongs_to_a_listed_image(tmp_path):
 
 def test_a_run_where_no_image_gives_a_patch_still_lists_every_image(tmp_path):
     images, masks = _cell_folders(tmp_path, empty=("a", "b", "c"))
-    result = preprocessed_folder(images, mask_folder_path=masks, config=_cell_config(tmp_path / "out"))
+    result = preprocessed_folder(images, masks_root=masks, config=_cell_config(tmp_path / "out"))
 
     assert result.patches == []
     patch_rows, image_rows = _assert_tables_join(tmp_path / "out")
@@ -291,28 +291,14 @@ def _summary(rows):
     ]
 
 
-def test_tree_run_writes_a_table_in_every_leaf_folder(tmp_path):
-    raw, masks = _tree(tmp_path)
-    results = preprocessed_tree(raw, mask_root_path=masks, config=_cell_config(tmp_path / "out"))
-
-    rows = []
-    for leaf in results:
-        folder = tmp_path / "out" / leaf.relative_folder
-        assert leaf.result.image_table_file == str(folder / IMAGE_TABLE_FILENAME)
-        rows.extend(_assert_tables_join(folder)[1])
-    assert _summary(rows) == EXPECTED_TREE_ROWS
-
-
 def test_combined_tree_run_writes_one_table_for_every_image(tmp_path):
     raw, masks = _tree(tmp_path)
-    results = preprocessed_tree(
-        raw, mask_root_path=masks, config=_cell_config(tmp_path / "out"), combine_metadata=True
-    )
+    result = preprocessed_tree(raw, masks_root=masks, config=_cell_config(tmp_path / "out"))
 
     out = tmp_path / "out"
     patch_rows, image_rows = _assert_tables_join(out)
     assert _summary(image_rows) == EXPECTED_TREE_ROWS
-    assert {leaf.result.image_table_file for leaf in results} == {str(out / IMAGE_TABLE_FILENAME)}
+    assert result.image_table_file == str(out / IMAGE_TABLE_FILENAME)
     # No per-leaf tables, as for patches.csv.
     assert sorted(path.relative_to(out).as_posix() for path in out.rglob("*.csv")) == [
         "images.csv", "patches.csv", "positions.csv",

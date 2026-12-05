@@ -20,26 +20,22 @@ from morphobricks_preprocessing.testing_spy import decoder_spy
 import cellpatcher.entry as entry_module
 from cellpatcher import run_folder
 from cellpatcher.cli import main
-from cellpatcher.config import CellConfig, CommonConfig, GridConfig, RandomConfig, WholeFOVConfig
 from cellpatcher.entry import SETTINGS_FILE, declaration
-from cellpatcher.orchestration import run_patching_condition_repeat_tree
-from cellpatcher.settings import SUB_TABLES, config_from_settings, default_settings
+from cellpatcher.orchestration import patch_run
+from cellpatcher.settings import config_from_settings, default_settings, load_settings
+
+SECTIONS = ("common", "cell", "grid", "random", "whole_fov")
 
 CELLS = {"mask_id": "Cells"}
 VALID = Path(__file__).parent / "spec_fixtures" / "fixtures" / "valid"
-GRID = {
-    "settings_version": 1,
-    "common": {
-        "z_policy": "keep",
-        "t_policy": "keep",
-        "filters": {},
-        "export": {"enabled": True},
-        "extraction": {},
-        "matching": {},
-        "normalization": {"enabled": False},
-    },
-    "grid": {"tile_size": 8, "overlap": 0.0, "include_partial": False, "partial_mode": "flush"},
-}
+GRID = {"settings_version": 1, "common": {"mode": "grid"}, "grid": {"tile_size": 8}}
+"""A run's settings as a person writes them: what differs from the defaults (and the mode)."""
+
+
+def _cell(**cell):
+    """Cell settings on the run's Cells mask; a 9 px side unless *cell* says otherwise."""
+    values = {"patch_size": 9, "center_on": "bbox_center", "min_area": 1, **CELLS, **cell}
+    return {"settings_version": 1, "common": {"mode": "cell"}, "cell": values}
 
 
 def _run(tmp_path, name="v07", masks=("Nuclei", "Cells")):
@@ -109,7 +105,7 @@ def test_e1_a_fact_the_run_records_given_as_a_setting_is_refused(tmp_path, secti
     with decoder_spy() as calls, pytest.raises(EntryError) as error:
         run_folder(run.output, settings=_with(GRID, section, **changes))
     assert error.value.code == "ENTRY_SETTING_INVALID" and key in str(error.value)
-    assert "is read from the run folder" in str(error.value)
+    assert "not a setting" in str(error.value)
     assert calls.total == 0 and not (run.output.parent / f"{run.output.name}__cellpatcher").exists()
 
 
@@ -145,10 +141,9 @@ def test_e2_a_binary_mask_without_its_policy_is_the_resolvers_refusal(tmp_path):
     from cellpatcher.statistics import PreprocessingCheckError
 
     run = _run(tmp_path, "v08", masks=("Nuclei", "TumorRegion"))
-    cell = {"patch_size": 9, "center_on": "bbox_center", "min_area": 1}
-    settings = {**{k: v for k, v in GRID.items() if k != "grid"}, "cell": cell}
+    settings = _cell(mask_id="TumorRegion")
     with decoder_spy() as calls, pytest.raises(PreprocessingCheckError) as error:
-        run_folder(run.output, settings=_with(settings, "common", matching={"mask_id": "TumorRegion"}))
+        run_folder(run.output, settings=settings)
     assert [issue.code for issue in error.value.issues] == ["A_MASK_NOT_INSTANCES"] and calls.total == 0
 
 
@@ -158,16 +153,14 @@ def test_e2_a_binary_mask_without_its_policy_is_the_resolvers_refusal(tmp_path):
 @pytest.mark.parametrize("mode", ["grid", "cell"])
 def test_e3_the_entrys_files_are_the_existing_routes_byte_for_byte(tmp_path, mode):
     run = _run(tmp_path)
-    settings = GRID
-    if mode == "cell":
-        cell = {"patch_size": 9, "center_on": "bbox_center", "min_area": 1, "keep_border_objects": False}
-        settings = _with({**{k: v for k, v in GRID.items() if k != "grid"}, "cell": cell}, "common", matching=CELLS)
+    settings = GRID if mode == "grid" else _cell(keep_border_objects=False)
     output = tmp_path / "out"
-    direct = config_from_settings(json.loads(json.dumps(settings)), mode)
+    direct = config_from_settings(load_settings(settings))
     direct.common.preprocessing_run, direct.common.output_dir = str(run.output), str(output)
+    direct.export.enabled = True
     if mode == "cell":
-        direct.cell = dataclasses.replace(direct.cell, exclude_border=True)
-    run_patching_condition_repeat_tree(run.experiment, config=direct, mask_root_path=run.masks, combine_metadata=True)
+        assert direct.cell.exclude_border
+    patch_run(run.experiment, config=direct, masks_root=run.masks)
     output.rename(tmp_path / "direct")
 
     result = run_folder(run.output, output, settings=settings)
@@ -185,8 +178,7 @@ def test_e3_an_auto_patch_size_cuts_at_the_runs_fitted_crop_extent(tmp_path):
 
     run = _run(tmp_path)
     fit = fit_max_object_extent(RunInputs.open(run.output), ["Cells"])["Cells"]
-    cell = {"patch_size": fit.extent, "center_on": "bbox_center", "min_area": 1}
-    settings = _with({**{k: v for k, v in GRID.items() if k != "grid"}, "cell": cell}, "common", matching=CELLS)
+    settings = _cell(patch_size=fit.extent)
     fixed = run_folder(run.output, tmp_path / "fixed", settings=settings)
     auto = run_folder(run.output, tmp_path / "auto", settings=_with(settings, "cell", patch_size="auto"))
     assert set(_files(auto.output)) == set(_files(fixed.output))
@@ -218,27 +210,28 @@ def test_e3_an_auto_patch_size_cuts_at_the_runs_fitted_crop_extent(tmp_path):
 # E4 --------------------------------------------------------------------------------------------
 
 
-def test_e4_a_call_without_settings_names_every_missing_one_at_once(tmp_path):
+def test_e4_the_settings_left_out_are_the_defaults_and_a_missing_conditional_one_is_named(tmp_path):
     run = _run(tmp_path)
+    result = run_folder(run.output, settings={"common": {"mode": "grid"}}, check=True)
+    tile = result.record["settings"]["grid.tile_size"]
+    assert tile["value"] == default_settings()["grid"]["tile_size"] and tile["equals_default"]
     with pytest.raises(EntryError) as error:
-        run_folder(run.output, settings={"settings_version": 1, "grid": {}})
-    assert error.value.code == "ENTRY_SETTING_MISSING"
-    for key in ("grid.tile_size", "grid.overlap", "common.z_policy", "common.normalization"):
-        assert key in str(error.value)
+        run_folder(run.output, settings={"common": {"mode": "grid", "t_policy": "select"}}, check=True)
+    assert error.value.code == "ENTRY_SETTING_INVALID" and "needs t_index" in str(error.value)
     with pytest.raises(EntryError) as error:
-        run_folder(run.output, settings={"settings_version": 1, "common": {}})
-    assert error.value.code == "ENTRY_SETTING_MISSING" and "mode" in str(error.value)
+        run_folder(run.output, settings={"common": {"mode": "tiles"}}, check=True)
+    assert error.value.code == "ENTRY_SETTING_INVALID" and "mode must be one of" in str(error.value)
 
 
-def test_e4_settings_written_for_the_folder_then_filled_reproduce_the_run(tmp_path, certain):
+def test_e4_the_settings_file_written_then_changed_reproduces_the_run(tmp_path, certain):
     run = _run(tmp_path)
     path = tmp_path / "cell.toml"
-    assert main(["settings", "-o", str(path), "--mode", "cell", "--run-folder", str(run.output)]) == 0
+    assert main(["settings", "-o", str(path)]) == 0
     text = path.read_text(encoding="utf-8")
-    assert 'patch_size = "auto"' in text and "Spec default: ADR 0007" in text  # auto: the run's crop extent
-    assert "<CHOOSE:" in text
-    assert main(["run", str(run.output), "--settings", str(path)]) == 1  # a placeholder left: missing
-    path.write_text(text.replace("matching = {}", 'matching = {mask_id = "Cells"}'), encoding="utf-8")
+    assert 'mode = "cell"' in text and 'patch_size = "auto"' in text  # auto: the run's crop extent
+    assert "keep_border_objects = false" in text and "# max_area =" in text  # every setting, the off ones too
+    off_mask_id = "# mask_id =   (off: uncomment and set a value to use it)"
+    path.write_text(text.replace(off_mask_id, 'mask_id = "Cells"'), encoding="utf-8")
     assert main(["run", str(run.output), "--settings", str(path)]) == 0
     first = run.output.parent / f"{run.output.name}__cellpatcher"
     assert (first / SETTINGS_FILE).is_file()
@@ -254,32 +247,40 @@ def entry_module_cli_settings(path, run):
     _write_settings(_parser().parse_args(["settings", "-o", str(path), "--mode", "grid"]))
 
 
+def test_set_changes_the_settings_file_and_the_mode(tmp_path):
+    run = _run(tmp_path)
+    path = tmp_path / "settings.toml"
+    assert main(["settings", "-o", str(path)]) == 0
+    changes = [
+        "common.mode=grid", "grid.tile_size=8", "common.normalization.enabled=true", "common.normalization.scope=fov"
+    ]
+    arguments = [a for change in changes for a in ("--set", change)]
+    assert main(["run", str(run.output), "--settings", str(path), "--output", str(tmp_path / "a"), *arguments]) == 0
+    settings = _with(GRID, "common", normalization={"enabled": True, "scope": "fov"})
+    run_folder(run.output, tmp_path / "b", settings=settings)
+    for name in set(_files(tmp_path / "b")) - {"run_config.json", "morphobricks_entry.json"}:
+        assert filecmp.cmp(tmp_path / "a" / name, tmp_path / "b" / name, shallow=False), name
+
+
 # E5 --------------------------------------------------------------------------------------------
 
 
-def test_e5_every_setting_is_declared_and_only_the_spec_defaults_have_a_default():
+def test_e5_every_setting_of_the_file_is_declared():
     full = declaration()
-    fields = {f"common.{f.name}" for f in dataclasses.fields(CommonConfig)} | {f"common.{n}" for n in SUB_TABLES}
-    for section, config in (
-        ("cell", CellConfig),
-        ("grid", GridConfig),
-        ("random", RandomConfig),
-        ("whole_fov", WholeFOVConfig),
-    ):
-        fields |= {f"{section}.{f.name}" for f in dataclasses.fields(config)}
-    assert set(full.settings) == fields | {"cell.keep_border_objects"}
-    defaulted = {key for key, declared in full.settings.items() if declared.spec_default is not None}
-    assert defaulted == {"cell.keep_border_objects"}
-    assert set(default_settings()) - {"settings_version"} == {"common", "cell", "grid", "random", "whole_fov"}
+    settings = default_settings()
+    declared = {f"{section}.{key}" for section in SECTIONS for key in settings[section]}
+    off = {"common.z_index", "common.t_index", "cell.object_set", "cell.mask_id", "cell.max_area",
+           "cell.binary_mask_policy", "random.min_mask_fraction"}
+    assert set(full.settings) == declared | off
+    assert set(settings) - {"settings_version", "mode"} == set(SECTIONS)
 
 
-def test_e5_a_run_given_only_the_required_settings_records_the_others_spec_default(tmp_path):
+def test_e5_the_border_setting_is_keep_border_objects(tmp_path):
     run = _run(tmp_path)
-    cell = {"patch_size": 9, "center_on": "bbox_center", "min_area": 1}
-    settings = _with({**{k: v for k, v in GRID.items() if k != "grid"}, "cell": cell}, "common", matching=CELLS)
-    result = run_folder(run.output, settings=settings, check=True)
-    assert result.record["settings"]["cell.keep_border_objects"]["source"] == "spec_default"
+    result = run_folder(run.output, settings=_cell(), check=True)
+    assert result.record["settings"]["cell.keep_border_objects"]["value"] is False
     assert not result.output.exists()  # check: nothing written
+    settings = _cell()
     with pytest.raises(EntryError) as error:
         run_folder(run.output, settings=_with(settings, "cell", exclude_border=False), check=True)
     assert error.value.code == "ENTRY_SETTING_INVALID" and "keep_border_objects" in str(error.value)
@@ -287,8 +288,7 @@ def test_e5_a_run_given_only_the_required_settings_records_the_others_spec_defau
 
 def test_e5_a_patch_size_is_an_integer_or_auto(tmp_path):
     run = _run(tmp_path)
-    cell = {"patch_size": "big", "center_on": "bbox_center", "min_area": 1}
-    settings = _with({**{k: v for k, v in GRID.items() if k != "grid"}, "cell": cell}, "common", matching=CELLS)
+    settings = _cell(patch_size="big")
     with decoder_spy() as calls, pytest.raises(EntryError) as error:
         run_folder(run.output, settings=settings, check=True)
     assert error.value.code == "ENTRY_SETTING_INVALID" and "cell.patch_size" in str(error.value)
@@ -342,7 +342,7 @@ def test_a_failed_run_leaves_no_output(tmp_path, monkeypatch):
     def broken(*_, **__):
         raise RuntimeError("stopped")
 
-    monkeypatch.setattr("cellpatcher.orchestration.run_patching_condition_repeat_tree", broken)
+    monkeypatch.setattr("cellpatcher.orchestration.patch_run", broken)
     with pytest.raises(RuntimeError):
         run_folder(run.output, settings=GRID)
     assert not list(run.output.parent.glob("*__cellpatcher"))
@@ -354,8 +354,7 @@ def test_e6_an_auto_patch_size_reuses_and_a_changed_fit_is_another_output(tmp_pa
     import cellpatcher.object_extent as object_extent
 
     run = _run(tmp_path)
-    cell = {"patch_size": "auto", "center_on": "bbox_center", "min_area": 1}
-    settings = _with({**{k: v for k, v in GRID.items() if k != "grid"}, "cell": cell}, "common", matching=CELLS)
+    settings = _cell(patch_size="auto")
     first = run_folder(run.output, settings=settings)
     again = run_folder(run.output, settings=settings)
     assert again.reused and again.record == first.record
@@ -405,8 +404,7 @@ def _sized_run(tmp_path):
 def test_e3_an_auto_patch_size_fits_the_objects_the_run_keeps(tmp_path, changes, extent, n_objects):
     # Owner decision B1 Q14 (2 December 2026): the border and area settings of the run.
     output = _sized_run(tmp_path)
-    cell = {"patch_size": "auto", "center_on": "bbox_center", "min_area": 1, **changes}
-    settings = _with({**{k: v for k, v in GRID.items() if k != "grid"}, "cell": cell}, "common", matching=CELLS)
+    settings = _cell(patch_size="auto", **changes)
     result = run_folder(output, tmp_path / "auto", settings=settings)
     fit = result.record["settings"]["cell.patch_size_fitted"]
     assert (fit["value"], fit["fit"]["n_objects"]) == (extent, n_objects)
@@ -419,8 +417,7 @@ def test_e3_an_auto_patch_size_with_no_object_kept_is_fit_no_object(tmp_path):
     from morphobricks_preprocessing import FitError
 
     output = _sized_run(tmp_path)
-    cell = {"patch_size": "auto", "center_on": "bbox_center", "min_area": 40}
-    settings = _with({**{k: v for k, v in GRID.items() if k != "grid"}, "cell": cell}, "common", matching=CELLS)
+    settings = _cell(patch_size="auto", min_area=40)
     with pytest.raises(FitError) as error:
         run_folder(output, settings=settings)
     assert error.value.code == "FIT_NO_OBJECT"
@@ -429,8 +426,7 @@ def test_e3_an_auto_patch_size_with_no_object_kept_is_fit_no_object(tmp_path):
 
 def test_e6_a_changed_border_or_area_setting_with_auto_is_another_output(tmp_path, certain):
     output = _sized_run(tmp_path)
-    cell = {"patch_size": "auto", "center_on": "bbox_center", "min_area": 1}
-    settings = _with({**{k: v for k, v in GRID.items() if k != "grid"}, "cell": cell}, "common", matching=CELLS)
+    settings = _cell(patch_size="auto")
     assert not run_folder(output, settings=settings).reused
     assert run_folder(output, settings=settings).reused
     with pytest.raises(EntryError) as error:
@@ -448,8 +444,7 @@ def test_exit_status_3_is_a_written_output_with_failed_images_and_cellpatcher_st
     from cellpatcher.strategies import CellSegmentationStrategy
 
     run = _run(tmp_path)
-    cell = {"patch_size": 9, "center_on": "bbox_center", "min_area": 1}
-    settings = _with({**{k: v for k, v in GRID.items() if k != "grid"}, "cell": cell}, "common", matching=CELLS)
+    settings = _cell()
     path = tmp_path / "cell.json"
     path.write_text(json.dumps(settings), encoding="utf-8")
     output = run.output.parent / f"{run.output.name}__cellpatcher"
@@ -478,3 +473,78 @@ def test_exit_status_3_is_a_written_output_with_failed_images_and_cellpatcher_st
     assert main(["run", str(run.output), "--settings", str(path)]) == 3
     monkeypatch.setattr(entry_module, "run_folder", failed(True))
     assert main(["run", str(run.output), "--settings", str(path)]) == 0  # a reused output is 0
+
+
+@pytest.mark.parametrize("scope", ["fov", "plane", "biological_repeat"])
+def test_the_entry_normalizes_at_a_table_scope_as_the_existing_route(tmp_path, scope):
+    """The entry sets no normalization path: the file run reads the run's table and folders (was refused)."""
+    run = _run(tmp_path)
+    settings = _with(GRID, "common", normalization={"enabled": True, "scope": scope})
+    output = tmp_path / "out"
+    direct = config_from_settings(load_settings(settings))
+    direct.common.preprocessing_run, direct.common.output_dir = str(run.output), str(output)
+    direct.export.enabled = True
+    patch_run(run.experiment, config=direct, masks_root=run.masks)
+    output.rename(tmp_path / "direct")
+
+    run_folder(run.output, output, settings=settings)
+    for name in _files(tmp_path / "direct"):
+        assert filecmp.cmp(output / name, tmp_path / "direct" / name, shallow=False), name
+
+
+def test_a_configs_settings_are_recorded_as_the_same_settings_written_in_a_file(tmp_path):
+    """Tuples become lists: a config's settings and a file's are one record."""
+    from cellpatcher.settings import settings_from_config
+
+    run = _run(tmp_path)
+    config = config_from_settings(load_settings(GRID))
+    mine = run_folder(run.output, tmp_path / "a", settings=settings_from_config(config), check=True)
+    theirs = run_folder(run.output, tmp_path / "b", settings=GRID, check=True)
+    assert mine.record["settings"] == theirs.record["settings"]
+
+
+@pytest.mark.parametrize("mode", ["grid", "whole_fov"])
+def test_the_settings_file_the_command_line_writes_is_one_it_runs(tmp_path, mode):
+    """``settings -o FILE --mode MODE`` writes a file ``run`` takes as written."""
+    run = _run(tmp_path)
+    path = tmp_path / "settings.toml"
+    assert main(["settings", "-o", str(path), "--mode", mode]) == 0
+    assert main(["run", str(run.output), "--settings", str(path), "--output", str(tmp_path / "out")]) == 0
+    assert (tmp_path / "out" / "patches.csv").is_file()
+
+
+def test_an_earlier_output_without_common_mode_is_refused_naming_it(tmp_path, monkeypatch):
+    # An output of v0.10.0 recorded no common.mode: refused with the entry's code, never a KeyError.
+    import morphobricks_preprocessing.entry_record as entry_record
+
+    run = _run(tmp_path)
+    first = run_folder(run.output, settings=_with(default_settings("grid"), "grid", tile_size=64),
+                       output=tmp_path / "first")
+    record = json.loads((first.output / "morphobricks_entry.json").read_text(encoding="utf-8"))
+    recorded = {key: value["value"] for key, value in record["settings"].items() if key != "common.mode"}
+    monkeypatch.setattr(entry_record, "recorded_settings", lambda record: recorded)
+    with pytest.raises(EntryError, match="ENTRY_SETTING_INVALID.*common.mode"):
+        run_folder(run.output, settings=first.output, output=tmp_path / "again")
+
+
+@pytest.mark.parametrize("changes", [
+    ["grid=1", "grid.tile_size=64"],
+    ["grid.tile_size=64", "grid=1"],
+])
+def test_set_refuses_a_key_that_is_both_a_value_and_a_table(changes):
+    from cellpatcher.cli import changes_of
+
+    with pytest.raises(ValueError, match="another --set"):
+        changes_of(changes)
+
+
+def test_the_notebook_card_refuses_another_cards_mode(monkeypatch, tmp_path):
+    pytest.importorskip("ipywidgets", reason="the notebook extra installs ipywidgets")
+    import morphobricks_preprocessing.notebook_entry_card as card_module
+
+    from cellpatcher.notebook_entry import entry_card
+
+    monkeypatch.setattr(card_module, "entry_card", lambda declared, run, notebook_device=None: run)
+    run = entry_card("cell")
+    with pytest.raises(ValueError, match="cell mode; common.mode 'grid'"):
+        run(tmp_path, tmp_path / "out", {"common": {"mode": "grid"}}, True)

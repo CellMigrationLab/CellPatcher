@@ -5,7 +5,7 @@ Also refuses, at a CSV scope, a multichannel image without its channel IDs (:fun
 Issue #107: at a CSV scope (``biological_repeat``, ``fov`` or ``plane``) the normalization brick's ``fit`` refuses a
 group whose planes do not all have every channel some plane of it has (Spec ``A_SCOPE_INCOMPLETE``): a channel
 is never fitted over part of a group nor filled in. Whether a group is complete is decided by the rows of
-``plane_histograms.parquet``, which exist before CellPatcher reads any image, so a folder or tree run checks every
+``plane_histograms.parquet``, which exist before CellPatcher reads any image, so a file run checks every
 group of the planes it patches when the run is opened (:func:`cellpatcher.file_runs.open_file_run`), before any
 read or write, as the run's other consumers (the resolver, MorphoFeature, MorphoRelate, fiberfeatures) do.
 
@@ -138,7 +138,7 @@ def refuse_unnamed_channels(meta: Mapping, channel_records: list) -> None:
             [where],
             "Give the image's channel IDs in its C order, as the run's description names them: "
             'run_patching(image_metadata=[{..., "channel_ids": (...)}]), and for one plane its C index, '
-            'image_metadata["c"]; a folder or tree run passes them itself. '
+            'image_metadata["c"]; a file run passes them itself. '
             "Or normalize with normalization.scope='patch'.",
         )
     ])

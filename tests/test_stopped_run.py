@@ -17,7 +17,7 @@ import pytest
 import tifffile
 
 from cellpatcher.config import CellPatcherConfig, GridConfig
-from cellpatcher.orchestration import run_patching_condition_repeat_tree
+from cellpatcher.orchestration import patch_run
 from cellpatcher.run_open import open_run
 from cellpatcher.statistics import PreprocessingCheckError
 from tests.helpers import passed_on
@@ -47,7 +47,7 @@ def _tree_run(experiment, output, target):
     config = CellPatcherConfig(mode="grid", grid=GridConfig(tile_size=4))
     config.common.preprocessing_run, config.common.output_dir = str(output), str(target)
     config.export.enabled = True
-    return run_patching_condition_repeat_tree(experiment, config=config, combine_metadata=True)
+    return patch_run(experiment, config=config)
 
 
 def _fields(issue):

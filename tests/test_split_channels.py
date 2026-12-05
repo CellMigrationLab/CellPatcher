@@ -5,9 +5,8 @@ import pytest
 
 from cellpatcher.config import CellPatcherConfig, CommonConfig, ExtractionConfig, GridConfig
 from cellpatcher.io import write_array
-from cellpatcher.orchestration import load_config
 from cellpatcher.pipeline import run_patching
-from tests.helpers import named, preprocessed_folder, preprocessed_tree, write_tiff
+from tests.helpers import load_run_config, named, preprocessed_folder, preprocessed_tree, write_tiff
 
 
 def _channel_image(n_channels=3, size=16, channels_last=False):
@@ -250,7 +249,7 @@ def test_a_channel_selection_is_exported_and_reloaded(tmp_path):
         rows = list(csv.DictReader(f))
     assert len(rows) == 4 and {(row["c"], row["channel_id"]) for row in rows} == {("2", "TUB")}
     assert all(np.all(np.load(tmp_path / row["patch_file"]) == 3) for row in rows)
-    assert load_config(tmp_path / "run_config.json").extraction.split_channels == ["TUB"]
+    assert load_run_config(tmp_path / "run_config.json").extraction.split_channels == ["TUB"]
 
 
 def test_split_channels_with_cell_mode_and_apply_mask():
@@ -299,7 +298,7 @@ def test_split_channels_in_combined_tree_run(tmp_path):
     config.export.enabled = True
     config.export.image_format = "npy"
     config.common.output_dir = str(tmp_path / "out")
-    preprocessed_tree(image_root, config=config, axes="CYX", combine_metadata=True)
+    preprocessed_tree(image_root, config=config, axes="CYX")
 
     with (tmp_path / "out" / "patches.csv").open("r", encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
@@ -319,7 +318,7 @@ def test_same_file_name_in_two_wells_gives_two_positions(tmp_path):
     config.export.enabled = True
     config.export.image_format = "npy"
     config.common.output_dir = str(tmp_path / "out")
-    preprocessed_tree(image_root, config=config, axes="CYX", combine_metadata=True)
+    preprocessed_tree(image_root, config=config, axes="CYX")
 
     with (tmp_path / "out" / "patches.csv").open("r", encoding="utf-8") as f:
         rows = list(csv.DictReader(f))

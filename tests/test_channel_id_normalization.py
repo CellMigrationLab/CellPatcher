@@ -174,7 +174,7 @@ def test_cp2_a_multichannel_image_without_channel_ids_is_refused_at_a_csv_scope_
 
 
 def test_cp2_the_right_channel_ids_are_accepted_and_give_the_file_runs_parameters(two_channel_run):
-    from cellpatcher.orchestration import run_patching_condition_repeat_tree
+    from cellpatcher.orchestration import patch_run
 
     root, image, run = two_channel_run
     result = _in_memory(image, run, channel_ids=("C0", "C1"))
@@ -183,9 +183,9 @@ def test_cp2_the_right_channel_ids_are_accepted_and_give_the_file_runs_parameter
     config.common.condition = config.common.biological_repeat = None
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", NormalizationWarning)
-        (leaf,) = run_patching_condition_repeat_tree(root, config=config)
+        leaf = patch_run(root, config=config)
     in_memory = {p.patch_id: p.normalization_parameters for p in result.patches}
-    file_run = {p.patch_id: p.normalization_parameters for p in leaf.result.patches}
+    file_run = {p.patch_id: p.normalization_parameters for p in leaf.patches}
     assert in_memory and in_memory == file_run  # a file run passes its Fov.channel_ids: unaffected
     (parameters,) = set(in_memory.values())
     assert parameters.channels == ("C0", "C1") and parameters.offset[0] != parameters.offset[1]

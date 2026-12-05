@@ -13,9 +13,9 @@ import pytest
 
 from cellpatcher.config import CellPatcherConfig
 from cellpatcher.io import write_array
-from cellpatcher.orchestration import run_patching_condition_repeat_tree
+from cellpatcher.orchestration import patch_run
 from cellpatcher.statistics import PreprocessingCheckError
-from tests.helpers import file_run_config, preprocess, write_ngff, write_ngff_labels
+from tests.helpers import file_run_config, write_ngff, write_ngff_labels
 
 pytestmark = pytest.mark.skipif(
     importlib.util.find_spec("morphobricks_preprocessing") is None or importlib.util.find_spec("zarr") is None,
@@ -41,7 +41,7 @@ def _cell_config(**common):
 
 
 def _tree(root, config, axes="YX", **preprocessing):
-    return run_patching_condition_repeat_tree(root, config=file_run_config(config, root, axes, **preprocessing))
+    return patch_run(root, config=file_run_config(config, root, axes, **preprocessing))
 
 
 def _image(root, name="a.ome.zarr", shape=(16, 16), axes="yx", labels=None, label_axes=None):
@@ -54,8 +54,8 @@ def _image(root, name="a.ome.zarr", shape=(16, 16), axes="yx", labels=None, labe
 def test_cell_mode_reads_the_only_label_image(tmp_path):
     _image(tmp_path, labels={"cells": _labels((16, 16), [(1, 2, 2), (2, 9, 9)])})
 
-    (leaf,) = _tree(tmp_path, _cell_config())
-    assert [(p.label_id, p.mask_file, p.object_set) for p in leaf.result.patches] == [
+    leaf = _tree(tmp_path, _cell_config())
+    assert [(p.label_id, p.mask_file, p.object_set) for p in leaf.patches] == [
         (1, "a.ome.zarr/labels/cells", "cells"),
         (2, "a.ome.zarr/labels/cells", "cells"),
     ]
@@ -65,45 +65,23 @@ def test_the_label_image_is_chosen_by_its_type(tmp_path):
     _image(tmp_path, labels={"cells": _labels((16, 16), [(1, 2, 2)]), "nuclei": _labels((16, 16), [(7, 9, 9)])})
     config = _cell_config()
     config.matching.mask_type = "nuclei"
-    (leaf,) = _tree(tmp_path, config)
-    assert [(p.label_id, p.mask_file) for p in leaf.result.patches] == [(7, "a.ome.zarr/labels/nuclei")]
+    leaf = _tree(tmp_path, config)
+    assert [(p.label_id, p.mask_file) for p in leaf.patches] == [(7, "a.ome.zarr/labels/nuclei")]
 
     config.matching.mask_type = None
     with pytest.raises(ValueError, match=r"recorded 2 mask types \(cells, nuclei\); set matching.mask_type"):
-        run_patching_condition_repeat_tree(tmp_path, config=config)
+        patch_run(tmp_path, config=config)
     config.matching.mask_type = "membranes"
     with pytest.raises(ValueError, match="'membranes' is not a mask type of the preprocessing run"):
-        run_patching_condition_repeat_tree(tmp_path, config=config)
+        patch_run(tmp_path, config=config)
 
 
 def test_label_planes_follow_the_image_planes_and_a_shared_2d_label_is_refused(tmp_path):
     per_plane = np.stack([_labels((16, 16), [(t + 1, 2 + 4 * t, 2 + 4 * t)]) for t in range(3)])
     _image(tmp_path, shape=(3, 16, 16), axes="tyx", labels={"cells": per_plane})
-    (leaf,) = _tree(tmp_path, _cell_config(t_policy="all"), "TYX")
-    assert [(p.t, p.label_id) for p in leaf.result.patches] == [(0, 1), (1, 2), (2, 3)]
+    leaf = _tree(tmp_path, _cell_config(t_policy="all"), "TYX")
+    assert [(p.t, p.label_id) for p in leaf.patches] == [(0, 1), (1, 2), (2, 3)]
 
-    # Preprocessing v0.4.0 removed the stated shared 2-D mask: one 2-D label plane no longer serves
-    # every time point, stated or not (it was a "shared" option for Z; T needs masks of the same T).
-    shared_root = tmp_path / "shared"
-    _image(shared_root, shape=(3, 16, 16), axes="tyx", labels={"cells": per_plane[:1]})
-    refusal = "does not have the time points \\(T\\) and depth slices \\(Z\\) of its image"
-    with pytest.raises(AssertionError, match=refusal):
-        preprocess(shared_root, "TYX")
-    removed = "one 2-D mask shared by every plane of its image. That option was removed"
-    with pytest.raises(AssertionError, match=removed):
-        preprocess(shared_root, "TYX", mask_axes={"cells": "YX"})
-
-
-def test_a_label_image_that_does_not_fit_has_no_clean_run(tmp_path):
-    # Former code: CellPatcher's own reader refused these; now the preprocessing run does, so no
-    # file run reads them.
-    _image(tmp_path, labels={"cells": _labels((12, 16), [(1, 2, 2)])})
-    with pytest.raises(AssertionError, match="do not have the size"):
-        preprocess(tmp_path)
-    floats = tmp_path / "floats"
-    _image(floats, labels={"cells": _labels((16, 16), [(1, 2, 2)]).astype(np.float32)})
-    with pytest.raises(AssertionError, match="do not hold whole numbers"):
-        preprocess(floats)
 
 
 def test_every_image_needs_a_label_image_of_the_type(tmp_path):
@@ -121,7 +99,7 @@ def test_random_mode_samples_inside_the_labels(tmp_path):
     config.random.patch_size, config.random.n_patches = 3, 5
     config.matching.mask_type = "cells"  # random mode reads masks when asked
 
-    (leaf,) = _tree(tmp_path, config)
-    assert leaf.result.patches
-    assert {p.mask_file for p in leaf.result.patches} == {"a.ome.zarr/labels/cells"}
-    assert all(17 <= p.y0 <= 23 and 17 <= p.x0 <= 23 for p in leaf.result.patches)
+    leaf = _tree(tmp_path, config)
+    assert leaf.patches
+    assert {p.mask_file for p in leaf.patches} == {"a.ome.zarr/labels/cells"}
+    assert all(17 <= p.y0 <= 23 and 17 <= p.x0 <= 23 for p in leaf.patches)

@@ -20,8 +20,7 @@ from cellpatcher import (
     patch_array,
 )
 from cellpatcher.config import CellPatcherConfig, GridConfig, NormalizationConfig
-from cellpatcher.io import list_supported_files
-from cellpatcher.orchestration import run_patching_condition_repeat_tree
+from cellpatcher.orchestration import patch_run
 from tests.helpers import run_described
 
 pytestmark = [
@@ -114,8 +113,8 @@ def _file_run(config):
 
 
 def _run(root, masks, config, **options):
-    return run_patching_condition_repeat_tree(
-        root, config=_file_run(config), mask_root_path=masks if config.mode == "cell" else None, **options
+    return patch_run(
+        root, config=_file_run(config), masks_root=masks if config.mode == "cell" else None, **options
     )
 
 
@@ -123,9 +122,9 @@ def _eager(root, masks, config):
     config = copy.deepcopy(config)
     config.common.extract_arrays = True
     arrays = {}
-    for leaf in _run(root, masks, config):
-        for patch, array in zip(leaf.result.patches, leaf.result.patch_arrays):
-            arrays[(patch.source_relative_path, patch.patch_id)] = array
+    result = _run(root, masks, config)
+    for patch, array in zip(result.patches, result.patch_arrays, strict=True):
+        arrays[(patch.source_relative_path, patch.patch_id)] = array
     return arrays
 
 
@@ -133,7 +132,7 @@ def _exported(root, masks, config, out, export_values):
     config = copy.deepcopy(config)
     config.export.enabled, config.common.output_dir = True, str(out)
     config.normalization.export_values = export_values
-    _run(root, masks, config, combine_metadata=True)
+    _run(root, masks, config)
     return {(row["source_relative_path"], row["patch_id"]): array for row, array in iter_exported_patches(out / "patches.csv")}
 
 
@@ -163,20 +162,13 @@ def test_files_raw_files_and_the_lazy_iterator_equal_eager_delivery(experiment, 
         assert all(values.min() >= clip[0] and values.max() <= clip[1] for values in finite)
 
     lazy_from_run, lazy_from_arrays = {}, {}
-    leaves = _run(root, masks, config)
-    file_config = _file_run(config)
-    for patch, array in iter_run_patch_arrays([p for leaf in leaves for p in leaf.result.patches], file_config):
+    result = _run(root, masks, config)
+    for patch, array in iter_run_patch_arrays(result.patches, _file_run(config)):
         lazy_from_run[(patch.source_relative_path, patch.patch_id)] = array
-    for leaf in leaves:
-        image_paths = list_supported_files(leaf.image_folder)
-        mask_paths = list_supported_files(masks / "cells" / leaf.relative_folder) if config.mode == "cell" else None
-        images = [tifffile.imread(path) for path in image_paths]  # stored TCYX, the in-memory config's axes
-        mask_arrays = [tifffile.imread(path) for path in mask_paths] if mask_paths else None  # stored ZYX
-        for patch in leaf.result.patches:
-            mask = mask_arrays[int(patch.image_id[-4:])] if mask_arrays else None
-            lazy_from_arrays[(patch.source_relative_path, patch.patch_id)] = patch_array(
-                patch, images[int(patch.image_id[-4:])], config, mask=mask
-            )
+    for patch in result.patches:
+        image = tifffile.imread(root / patch.source_relative_path)  # stored TCYX, the in-memory axes
+        mask = tifffile.imread(masks / "cells" / patch.source_relative_path) if config.mode == "cell" else None
+        lazy_from_arrays[(patch.source_relative_path, patch.patch_id)] = patch_array(patch, image, config, mask=mask)
     _same(lazy_from_run, eager)
     _same(lazy_from_arrays, eager)
 
@@ -188,13 +180,12 @@ def test_raw_files_keep_the_source_dtype_when_only_cropped(experiment, tmp_path)
     config = _grid_config(csv_path)
     config.export.enabled, config.common.output_dir = True, str(tmp_path / "out")
     config.normalization.export_values = "raw"
-    (leaf, *_) = _run(root, masks, config)
-    patch = leaf.result.patches[0]
-    stored = tifffile.imread(tmp_path / "out" / leaf.relative_folder / patch.patch_file)
+    patch = _run(root, masks, config).patches[0]
+    stored = tifffile.imread(tmp_path / "out" / patch.patch_file)
     source = tifffile.imread(root / patch.source_relative_path)
     assert stored.dtype == np.uint8
     np.testing.assert_array_equal(stored, source[patch.t, :, patch.y0:patch.y1, patch.x0:patch.x1])
-    saved = json.loads((tmp_path / "out" / leaf.relative_folder / "run_config.json").read_text(encoding="utf-8"))
+    saved = json.loads((tmp_path / "out" / "run_config.json").read_text(encoding="utf-8"))
     assert saved["normalization"]["export_values"] == "raw"
 
 
@@ -239,13 +230,14 @@ def test_torch_datasets_give_the_same_arrays(experiment, tmp_path, name):
     tensors = PatchTensorConfig(channel_policy="keep", dtype_policy="keep", scale_policy="none", return_metadata=True)
 
     from_images = {}
-    for leaf in _run(root, masks, config):
-        images = [tifffile.imread(p) for p in list_supported_files(leaf.image_folder)]  # stored TCYX
-        mask_list = (
-            [tifffile.imread(p) for p in list_supported_files(masks / "cells" / leaf.relative_folder)]  # stored ZYX
-            if config.mode == "cell" else None
-        )
-        dataset = PatchTorchDataset(images, leaf.result.patches, masks=mask_list, config=config, tensor_config=tensors)
+    by_folder = {}  # each leaf's patches: their image_id counts in the leaf
+    for patch in _run(root, masks, config).patches:
+        by_folder.setdefault(Path(patch.source_relative_path).parent, []).append(patch)
+    for patches in by_folder.values():
+        paths = sorted({patch.source_relative_path for patch in patches})  # image_id: the image's place
+        images = [tifffile.imread(root / path) for path in paths]  # stored TCYX
+        mask_list = [tifffile.imread(masks / "cells" / path) for path in paths] if config.mode == "cell" else None
+        dataset = PatchTorchDataset(images, patches, masks=mask_list, config=config, tensor_config=tensors)
         for item in dataset:
             from_images[(item["patch"]["source_relative_path"], item["patch_id"])] = item["image"].numpy()
     # The tensors are channel-first; compare channel-first views of the eager arrays.
@@ -294,7 +286,7 @@ def _raw_export(experiment, out):
     eager = _eager(root, masks, config)
     config.export.enabled, config.common.output_dir = True, str(out)
     config.normalization.export_values = "raw"
-    _run(root, masks, config, combine_metadata=True)
+    _run(root, masks, config)
     return eager
 
 

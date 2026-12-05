@@ -12,7 +12,7 @@ import numpy as np
 import pytest
 import tifffile
 
-from cellpatcher import CellPatcherConfig, run_patching_condition_repeat_tree
+from cellpatcher import CellPatcherConfig, read_patch_table
 from cellpatcher.notebook_session import (
     export_patches_of_run,
     group_parameters_of_run,
@@ -21,7 +21,7 @@ from cellpatcher.notebook_session import (
     summarize_run,
 )
 from cellpatcher.statistics import PreprocessingCheckError
-from tests.helpers import passed_on
+from tests.helpers import passed_on, run_folder_refusal
 
 
 @pytest.fixture
@@ -36,6 +36,12 @@ def _cell_config():
     config.cell.patch_size = 12
     config.cell.exclude_border = False
     return config
+
+
+def _exported(output):
+    """Return the patches an export wrote, read back from its ``patches.csv``."""
+    patches, _ = read_patch_table(output / "patches.csv")
+    return patches
 
 
 def test_the_summary_is_what_the_run_recorded(clean):
@@ -67,8 +73,8 @@ def test_the_preview_gives_the_patches_the_export_gives(clean, tmp_path, make_co
     summary = summarize_run(clean.output)
     preview = preview_image(make_config(), summary, "drug/rep1/b.ome.tif")
     assert preview.plane.shape == (2, 32, 40)
-    results = export_patches_of_run(make_config(), summary, tmp_path / "out")
-    exported = {patch.patch_id: patch for leaf in results for patch in leaf.result.patches}
+    export_patches_of_run(make_config(), summary, tmp_path / "out")
+    exported = {patch.patch_id: patch for patch in _exported(tmp_path / "out")}
     assert preview.result.patches
     assert {p.patch_id for p in preview.result.patches} == {
         p.patch_id for p in exported.values() if p.source_relative_path == "drug/rep1/b.ome.tif"
@@ -85,28 +91,56 @@ def test_the_export_writes_one_table_for_the_experiment(clean, tmp_path):
     export_patches_of_run(_cell_config(), summary, tmp_path / "out")
     assert {path.name for path in (tmp_path / "out").iterdir()} == {
         "ctrl", "drug", "patches.csv", "images.csv", "positions.csv", "run_config.json",
+        "settings_used.toml", "morphobricks_entry.json",  # the entry's, as the command line writes them
     }
     with open(tmp_path / "out" / "images.csv", newline="", encoding="utf-8") as handle:
         assert len(list(csv.DictReader(handle))) == 4
 
 
-def test_the_export_is_the_tree_run(clean, tmp_path):
-    # Nothing of its own: the same patches as run_patching_condition_repeat_tree on the run.
+def test_the_export_is_the_command_lines_run(clean, tmp_path):
+    # Nothing of its own: the export is cellpatcher.run_folder, so its files are those the command line writes.
+    import filecmp
+
+    from cellpatcher import run_folder
+    from cellpatcher.settings import settings_from_config
+
     summary = summarize_run(clean.output)
     mine = export_patches_of_run(_cell_config(), summary, tmp_path / "a")
-    config = _cell_config()
-    config.common.preprocessing_run = str(clean.output)
-    config.export.enabled, config.common.output_dir = True, str(tmp_path / "b")
-    tree = run_patching_condition_repeat_tree(clean.experiment, config=config, combine_metadata=True)
-    assert [p.patch_id for leaf in mine for p in leaf.result.patches] == [
-        p.patch_id for leaf in tree for p in leaf.result.patches
-    ]
+    theirs = run_folder(clean.output, tmp_path / "b", settings=settings_from_config(_cell_config()))
+    names = sorted(p.relative_to(mine.output) for p in mine.output.rglob("*") if p.is_file())
+    assert names == sorted(p.relative_to(theirs.output) for p in theirs.output.rglob("*") if p.is_file())
+    for name in names:
+        if name.name not in {"run_config.json", "morphobricks_entry.json"}:  # these name their own folder
+            assert filecmp.cmp(mine.output / name, theirs.output / name, shallow=False), name
+
+
+def test_an_export_with_the_same_settings_is_reused_and_another_is_refused(clean, tmp_path, monkeypatch):
+    import morphobricks_preprocessing
+    from morphobricks_preprocessing import EntryError
+
+    def identity(distribution, brick_id, **_):  # a released install (a source checkout is never reused)
+        return {"brick_id": brick_id, "distribution": distribution, "version": "0.10.0", "uncertain": None}
+
+    monkeypatch.setattr(morphobricks_preprocessing, "brick_identity", identity)
+    summary = summarize_run(clean.output)
+    first = export_patches_of_run(_cell_config(), summary, tmp_path / "out")
+    again = export_patches_of_run(_cell_config(), summary, tmp_path / "out")
+    assert (first.reused, again.reused, again.output) == (False, True, first.output)
+    other = _cell_config()
+    other.cell.patch_size = 10
+    with pytest.raises(EntryError, match="ENTRY_OUTPUT_EXISTS"):  # never overwritten
+        export_patches_of_run(other, summary, tmp_path / "out")
+
+
+def test_the_export_goes_beside_the_run_by_default(clean):
+    result = export_patches_of_run(_cell_config(), summarize_run(clean.output))
+    assert result.output == clean.output.resolve().parent / f"{clean.output.name}__cellpatcher"
 
 
 @pytest.mark.parametrize("inside", ["experiment", "masks", "output"])
 def test_an_output_folder_inside_the_inputs_is_refused(clean, inside):
     summary = summarize_run(clean.output)
-    with pytest.raises(ValueError, match="is inside the"):
+    with pytest.raises(ValueError, match="ENTRY_OUTPUT_PLACE"):
         export_patches_of_run(_cell_config(), summary, getattr(clean, inside) / "patches")
 
 
@@ -115,8 +149,9 @@ def test_a_moved_experiment_is_read_where_it_is_now(clean, tmp_path):
     shutil.copytree(clean.masks, tmp_path / "moved" / "masks", copy_function=shutil.copy2)
     summary = summarize_run(clean.output, tmp_path / "moved" / "experiment", tmp_path / "moved" / "masks")
     assert summary.moved_experiment and summary.masks_argument == tmp_path / "moved" / "masks"
-    results = export_patches_of_run(_cell_config(), summary, tmp_path / "out")
-    assert all(leaf.image_folder.startswith(str(tmp_path / "moved")) for leaf in results)
+    result = export_patches_of_run(_cell_config(), summary, tmp_path / "out")
+    assert result.record["locations"]["experiment_root"] == str((tmp_path / "moved" / "experiment").resolve())
+    assert _exported(tmp_path / "out")
 
 
 def test_an_image_added_after_the_run_is_refused_when_the_run_is_checked(clean):
@@ -179,9 +214,9 @@ def test_the_parameters_per_group_are_those_the_patches_get(clean, tmp_path):
     ]
     assert all(row["planes"] == 1 and row["exact"] for row in table.rows)
     assert any("background included" in note for note in table.notes)  # shown, not dropped
-    results = export_patches_of_run(_normalized_config(), summary, tmp_path / "out")
+    export_patches_of_run(_normalized_config(), summary, tmp_path / "out")
     rows = {(row["group"], row["channel"]): row for row in table.rows}
-    patches = [patch for leaf in results for patch in leaf.result.patches]
+    patches = _exported(tmp_path / "out")
     assert patches
     for patch in patches:
         parameters = patch.normalization_parameters
@@ -217,6 +252,25 @@ def test_the_parameters_per_group_refuse_a_changed_run(clean):
     summary = summarize_run(clean.output)
     tifffile.imwrite(clean.experiment / "ctrl" / "rep1" / "new.tif", np.ones((2, 32, 40), np.uint16),
                      metadata={"axes": "CYX"})
-    with pytest.raises(PreprocessingCheckError) as refused:
+    with pytest.raises(Exception) as refused:  # the entry passes RunInputs.open's refusal on unchanged
         group_parameters_of_run(_normalized_config(), summary)
-    passed_on(refused, "RUN_FOLDER_UNRECORDED", ["ctrl/rep1/new.tif"])
+    refusal = run_folder_refusal(refused)
+    assert (refusal.code, refusal.paths) == ("RUN_FOLDER_UNRECORDED", ("ctrl/rep1/new.tif",))
+
+
+def test_auto_is_one_size_fitted_to_the_run_in_the_preview_and_the_export(clean, tmp_path):
+    # "auto" is the command line's: the run's largest kept object (Spec ADR 0012 FP3), not each object's own box.
+    from morphobricks_preprocessing.run_inputs import RunInputs
+
+    from cellpatcher.object_extent import fit_max_object_extent
+
+    config = _cell_config()
+    config.cell.patch_size, config.cell.exclude_border = "auto", True
+    fit = fit_max_object_extent(RunInputs.open(clean.output), ["Cells"])["Cells"]
+    summary = summarize_run(clean.output)
+    preview = preview_image(config, summary, "drug/rep1/b.ome.tif")
+    result = export_patches_of_run(config, summary, tmp_path / "out")
+    unclipped = [p for p in _exported(tmp_path / "out") if not p.patch_touches_image_border]
+    assert unclipped and {p.y1 - p.y0 for p in unclipped} == {fit.extent}
+    assert {p.patch_id for p in preview.result.patches} <= {p.patch_id for p in _exported(tmp_path / "out")}
+    assert result.record["settings"]["cell.patch_size_fitted"]["value"] == fit.extent

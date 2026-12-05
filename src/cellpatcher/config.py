@@ -3,6 +3,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
+from morphobricks_normalization.settings import DEFAULT_PERCENTILE
+
 from cellpatcher.fractions import check_choice
 from cellpatcher.io import (
     SINGLE_BIOLOGICAL_REPEAT_LABEL,
@@ -34,11 +36,11 @@ class CommonConfig:
     mask_axes: str = "YX"
     output_dir: str | None = None
     extract_arrays: bool = False
-    # The output folder of the clean preprocessing run (v0.4) a folder or tree run reads its
+    # The output folder of the clean preprocessing run (v0.4) a file run reads its
     # images, masks and labels through (RunInputs, design v0.4 §6); required for file runs.
     preprocessing_run: str | None = None
     # The shared-CSV-contract labels (AGENTS.md §5) of in-memory run_patching; None is "single",
-    # as for a missing folder level. Folder and tree runs take each image's from the run and
+    # as for a missing folder level. File runs take each image's from the run and
     # refuse other values. technical_repeat (well/dish/coverslip) is overridden per image by
     # image_metadata["technical_repeat"].
     condition: str | None = SINGLE_CONDITION_LABEL
@@ -57,7 +59,7 @@ class CommonConfig:
     t_policy: str = "keep"
     t_index: int | None = None
     # The object set of cell-mode patches (the `object_set` column and a level of patch_id,
-    # cellpatcher.ids). None: folder and tree runs name it with the description's mask ID the
+    # cellpatcher.ids). None: file runs name it with the description's mask ID the
     # resolver bound (issue #145), in-memory run_patching "mask". Set it to name
     # it explicitly; image_metadata["object_set"] overrides it per image.
     object_set: str | None = None
@@ -88,6 +90,11 @@ class CellConfig:
     names it is refused as an unknown key. Labels are checked with the
     preprocessing brick's ``check_labels`` (decision D-b): negative labels and
     labels above the int32 maximum are refused.
+
+    ``patch_size="auto"`` here (``run_patching``, the internal file run) sizes each
+    patch to its own object's bounding box. Through the run folder (``cellpatcher.run_folder``,
+    ``cellpatcher run`` and the notebook) ``"auto"`` is one size fitted to the run's largest kept
+    object (Spec ADR 0012 FP3), and the config holds that fitted integer.
     """
 
     patch_size: int | str = "auto"
@@ -187,9 +194,8 @@ class ExportConfig:
     enabled: bool = False
     save_metadata_csv: bool = True
     image_format: str = "tif"
-    # Write run_config.json next to the exported patches. Disabled per folder
-    # by run_patching_condition_repeat_tree(combine_metadata=True), which
-    # writes one run_config.json for the whole tree instead.
+    # Write run_config.json next to the exported patches (a file run,
+    # cellpatcher.orchestration.patch_run, writes one for every folder).
     save_run_config: bool = True
 
     def __post_init__(self) -> None:
@@ -337,7 +343,7 @@ class NormalizationConfig:
     experiment_root: str | None = None
     masks_root: str | None = None
     method: str = "percentile"
-    percentile: tuple[float, float] = (1.0, 99.8)
+    percentile: tuple[float, float] = tuple(DEFAULT_PERCENTILE)  # the normalization brick's, defined there once
     clip: tuple[float, float] | None = None
     scope: str = "biological_repeat"
     per_time_point: bool = False

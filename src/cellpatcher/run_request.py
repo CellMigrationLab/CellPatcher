@@ -40,7 +40,23 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from morphobricks_preprocessing.run_inputs import RunInputs
-    from morphobricks_preprocessing.run_inputs_request import FovSelection, MaskSelection, Request
+    from morphobricks_preprocessing.run_inputs_request import (
+        Capabilities,
+        FovSelection,
+        MaskSelection,
+        Request,
+        ResolvedRequest,
+    )
+
+    from cellpatcher.config import CellPatcherConfig
+
+PREPROCESSING_COMMAND = (
+    "morphobricks-preprocessing check <experiment> --masks <masks folder>, then "
+    "morphobricks-preprocessing design --output <output folder> --confirm GROUP (or --confirm-all, once the "
+    "repeat groups are comparable), then "
+    "morphobricks-preprocessing run <experiment> --axes <roles> --masks <masks folder> "
+    "(leave out --masks without masks), or the preprocessing notebook"
+)
 
 SUPPORTED_RESOLVER_VERSIONS = frozenset({3})
 """The resolver contract versions this CellPatcher reads (Spec ADR 0005 BM10): exactly 3, never ">= 3"."""
@@ -169,8 +185,7 @@ def resolve_run(
         mask that is not declared ``binary``).
     """
     # Spec ADR 0005 BM10: every described file run is checked, also one that asks for nothing (CP1).
-    resolved = inputs.resolve_request(_request(ids, mask_id, policy, region_id))
-    check_resolver_version(resolved.provenance.resolver_version)
+    resolved = ask(inputs, build_request(ids, mask_id, policy, region_id))
     conversions = tuple(conversion.as_record() for conversion in resolved.provenance.mask_conversions)
     if resolved.refused:
         issues = tuple(_refusal_issue(refusal, ids, region_id) for refusal in resolved.refusals)
@@ -182,6 +197,30 @@ def resolve_run(
     if region_id is not None:
         region_mask = _region_mask([_selected(s, region_id, "region") for s in resolved.selections])
     return ResolvedRun(object_mask, region_mask=region_mask, mask_conversions=conversions)
+
+
+def ask(inputs: RunInputs, request: Request) -> ResolvedRequest:
+    """Ask the run's resolver *request* and check its contract version before anything else (BM10).
+
+    The one place CellPatcher asks the resolver: :func:`resolve_run`, the entry's record and the
+    crop-extent fit all call it. Refusals are left in the answer (:func:`raise_refusals`).
+
+    Raises
+    ------
+    morphobricks_normalization.contracts.ResolverVersionError
+        ``RESOLVER_VERSION_UNSUPPORTED``.
+    """
+    resolved = inputs.resolve_request(request)
+    check_resolver_version(resolved.provenance.resolver_version)
+    return resolved
+
+
+def raise_refusals(resolved: ResolvedRequest, ids: tuple[str, ...] = (), region_id: str | None = None) -> None:
+    """Raise the resolver's refusals as one ``PreprocessingCheckError``, codes and messages unchanged."""
+    if resolved.refused:
+        from cellpatcher.statistics import PreprocessingCheckError
+
+        raise PreprocessingCheckError([_refusal_issue(refusal, ids, region_id) for refusal in resolved.refusals])
 
 
 def check_resolver_version(found: int) -> None:
@@ -209,15 +248,21 @@ def _selected(selection: FovSelection, mask_id: str, role: str) -> MaskSelection
     raise ValueError(f"The resolver selected no {role!r} use of the mask {mask_id!r} for {selection.relative_path}.")
 
 
-def _request(ids: tuple[str, ...], mask_id: str | None, policy: str | None, region_id: str | None) -> Request:
+def build_request(ids: tuple[str, ...], mask_id: str | None, policy: str | None, region_id: str | None) -> Request:
     """Return the run's ``Request``: the channel IDs, in cell mode the object set with its policy, the region."""
-    from morphobricks_preprocessing import Capabilities, MaskRequest, Request
+    from morphobricks_preprocessing import MaskRequest, Request
 
     masks = () if mask_id is None else (MaskRequest(mask_id, "objects", policy),)
     if region_id is not None:
         masks = (*masks, MaskRequest(region_id, "region"))
-    capabilities = Capabilities(rgb_support=True, parent_labels_support=False)
-    return Request(channel_ids=tuple(ids), masks=masks, capabilities=capabilities)
+    return Request(channel_ids=tuple(ids), masks=masks, capabilities=capabilities())
+
+
+def capabilities() -> Capabilities:
+    """Return what CellPatcher declares to the resolver: RGB support (P24), not ``parent_labels_support``."""
+    from morphobricks_preprocessing import Capabilities
+
+    return Capabilities(rgb_support=True, parent_labels_support=False)
 
 
 def _refusal_issue(refusal: object, ids: tuple[str, ...], region_id: str | None = None) -> object:
@@ -291,3 +336,105 @@ def _object_mask(selections: tuple[FovSelection, ...], mask_id: str) -> ObjectMa
         warnings.warn(CONNECTED_COMPONENTS_MESSAGE.format(mask_id=first.mask_id), UserWarning, stacklevel=4)
     by_path = {selection.relative_path: selection for selection in selections}
     return ObjectMask(first.mask_id, first.source_type, first.representation, first.conversion, by_path)
+
+
+@dataclass(frozen=True)
+class RunRequest:
+    """What a file run asks the resolver (:func:`request_for`).
+
+    Attributes
+    ----------
+    ids
+        The channel IDs ``extraction.split_channels`` names (empty: every channel).
+    mask_type
+        The mask type read by type (None when no mask is read, or cell mode names ``matching.mask_id``).
+    mask_id
+        The cell mode's object set (None outside cell mode or without masks).
+    region_id
+        The random mode's sampling mask, asked as an area (None when there is none).
+    """
+
+    ids: tuple[str, ...]
+    mask_type: str | None
+    mask_id: str | None
+    region_id: str | None
+
+
+def request_for(config: CellPatcherConfig, inputs: RunInputs, use_masks: bool) -> RunRequest:
+    """Return what *config* asks the run's resolver: its channel IDs, object set and sampling mask.
+
+    The one place a file run's request is chosen: :func:`cellpatcher.file_runs.open_file_run` and the entry's record
+    (:mod:`cellpatcher.entry`) both call it. *use_masks* is :func:`cellpatcher.file_runs.masks_used`.
+
+    Raises
+    ------
+    ValueError
+        For a mask type or mask ID the run cannot give unambiguously.
+    """
+    by_id = config.mode == "cell" and config.matching.mask_id is not None  # the mask type is the selection's
+    reads_type = use_masks and not by_id
+    mask_type = run_mask_type(config.matching.mask_type, inputs, f"mode={config.mode!r}") if reads_type else None
+    split = config.extraction.split_channels
+    ids = () if isinstance(split, bool) else tuple(split)  # channel IDs; each image's are its own (Fov.channel_ids)
+    mask_id = _cell_mask_id(config, inputs, mask_type) if use_masks else None
+    region_id = _region_mask_id(config, inputs, mask_type) if use_masks else None
+    return RunRequest(ids, mask_type, mask_id, region_id)
+
+
+def _cell_mask_id(config: CellPatcherConfig, inputs: RunInputs, mask_type: str | None) -> str | None:
+    """Return the mask ID cell mode asks the resolver for: ``matching.mask_id``, or the declared mask of *mask_type*.
+
+    ``matching.mask_type`` given with ``matching.mask_id`` must be that mask's source type. None outside cell mode.
+    """
+    if config.mode != "cell":
+        return None
+    declared = inputs.description().masks
+    wanted = config.matching.mask_id
+    if wanted is not None:
+        given = config.matching.mask_type
+        if given is not None and wanted in declared and declared[wanted].source_type != given:
+            raise ValueError(
+                f"matching.mask_id={wanted!r} is the mask of source type {declared[wanted].source_type!r}, but "
+                f"matching.mask_type={given!r}: name one mask (leave matching.mask_type unset)."
+            )
+        return wanted
+    ids = sorted(mask_id for mask_id, mask in declared.items() if mask.source_type == mask_type)
+    if len(ids) != 1:
+        raise ValueError(
+            f"The run's description declares {len(ids)} masks of source type {mask_type!r} "
+            f"({', '.join(ids) or 'none'}): set matching.mask_id to the description's mask ID of the object set."
+        )
+    return ids[0]
+
+
+def _region_mask_id(config: CellPatcherConfig, inputs: RunInputs, mask_type: str | None) -> str | None:
+    """Return the mask ID random mode asks the resolver for as an area: the description's mask of *mask_type*.
+
+    None outside random mode, and when the description declares no mask of that source type (the run's mask
+    is then read as before, non-zero inside; only a declared mask can be ``parent_labels``).
+    """
+    if config.mode != "random" or mask_type is None:
+        return None
+    ids = sorted(mask_id for mask_id, mask in inputs.description().masks.items() if mask.source_type == mask_type)
+    return ids[0] if len(ids) == 1 else None
+
+
+def run_mask_type(wanted: str | None, inputs: RunInputs, reader: str) -> str:
+    """Return the mask type *reader* reads: *wanted* (``matching.mask_type``), or the run's only type."""
+    types = inputs.mask_types()
+    if not types:
+        raise ValueError(
+            f"{reader} reads masks, but the preprocessing run in {inputs.output_folder} recorded none. "
+            f"Run preprocessing with the masks folder ({PREPROCESSING_COMMAND})."
+        )
+    if wanted is None and len(types) > 1:
+        raise ValueError(
+            f"The preprocessing run recorded {len(types)} mask types ({', '.join(types)}); set "
+            "matching.mask_type to the one to use."
+        )
+    if wanted is not None and wanted not in types:
+        raise ValueError(
+            f"matching.mask_type={wanted!r} is not a mask type of the preprocessing run, which recorded "
+            f"{', '.join(map(repr, types))}."
+        )
+    return wanted if wanted is not None else types[0]

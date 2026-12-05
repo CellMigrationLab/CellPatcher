@@ -413,10 +413,10 @@ class Normalizer:
                 f"normalization.scope={self.settings.scope!r} links each image to its rows in "
                 "plane_histograms.parquet by its path relative to the experiment root, but "
                 f"{len(missing)} image(s) have none (image_metadata 'source_relative_path'). Folder and "
-                "tree runs fill it; for run_patching, pass image_metadata=[{'source_relative_path': ...}]."
+                "file runs fill it; for run_patching, pass image_metadata=[{'source_relative_path': ...}]."
             )
         # Images without any row are reported together first; the manifest's
-        # file checks need the files and run in folder and tree runs.
+        # file checks need the files and run in file runs.
         without_manifest = PlaneStatistics(
             self.statistics.plane_histograms, self.statistics.records, self.statistics.content_sha256
         )

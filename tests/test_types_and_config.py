@@ -4,7 +4,7 @@ import pytest
 
 from cellpatcher.config import CellConfig, CellPatcherConfig, GridConfig, MatchConfig, RandomConfig
 from cellpatcher import settings as cp_settings
-from cellpatcher.orchestration import apply_overrides, save_config_for_mode, load_config, save_default_config
+from tests.helpers import load_run_config
 from cellpatcher.pipeline import run_patching
 from cellpatcher.types import PatchRegion
 
@@ -112,10 +112,6 @@ def test_an_unknown_config_attribute_is_refused(section):
 
 
 def test_an_old_run_config_with_the_former_matching_fails_clearly(tmp_path):
-    import json
-
-    from cellpatcher.orchestration import load_config
-
     old = {
         "run_config_version": 2,
         "mode": "cell",
@@ -129,10 +125,10 @@ def test_an_old_run_config_with_the_former_matching_fails_clearly(tmp_path):
     (tmp_path / "run_config.json").write_text(json.dumps(old))
     # Removed in v0.1.1; since the compatibility sweep (CP-7) unknown keys of the section.
     with pytest.raises(TypeError, match="strategy"):
-        load_config(tmp_path / "run_config.json")
+        load_run_config(tmp_path / "run_config.json")
     old["matching"] = {"mask_type": "cells"}
     (tmp_path / "run_config.json").write_text(json.dumps(old))
-    assert load_config(tmp_path / "run_config.json").matching == MatchConfig(mask_type="cells")
+    assert load_run_config(tmp_path / "run_config.json").matching == MatchConfig(mask_type="cells")
 
 
 def test_run_patching_cell_mode_requires_images_and_masks():
@@ -285,94 +281,47 @@ def test_run_patching_rejects_non_config_instance():
 
 
 # ---------------------------------------------------------------------------
-# apply_overrides
+# The settings file: every route's settings
 # ---------------------------------------------------------------------------
-
-def test_apply_overrides_top_level_mode():
-    cfg = CellPatcherConfig(mode="cell")
-    result = apply_overrides(cfg, {"mode": "grid"})
-    assert result.mode == "grid"
-    assert cfg.mode == "cell"  # original is not mutated
-
-
-def test_apply_overrides_section_field():
-    cfg = CellPatcherConfig(mode="grid")
-    result = apply_overrides(cfg, {"grid.tile_size": 64})
-    assert result.grid.tile_size == 64
-    assert cfg.grid.tile_size == 128  # original is not mutated
-
-
-def test_apply_overrides_multiple_keys():
-    cfg = CellPatcherConfig(mode="random")
-    result = apply_overrides(cfg, {"random.n_patches": 50, "random.seed": 42, "common.image_axes": "CYX"})
-    assert result.random.n_patches == 50
-    assert result.random.seed == 42
-    assert result.common.image_axes == "CYX"
-
-
-def test_apply_overrides_empty_dict_returns_equal_config():
-    cfg = CellPatcherConfig(mode="grid")
-    result = apply_overrides(cfg, {})
-    assert result.mode == cfg.mode
-    assert result.grid.tile_size == cfg.grid.tile_size
-
-
-def test_apply_overrides_rejects_unknown_top_level_field():
-    cfg = CellPatcherConfig()
-    with pytest.raises(ValueError, match="Unknown top-level config field"):
-        apply_overrides(cfg, {"nonexistent": 1})
-
-
-def test_apply_overrides_rejects_unknown_section():
-    cfg = CellPatcherConfig()
-    with pytest.raises(ValueError, match="Unknown config section"):
-        apply_overrides(cfg, {"bogus.field": 1})
-
-
-def test_apply_overrides_rejects_unknown_field_in_section():
-    cfg = CellPatcherConfig()
-    with pytest.raises(ValueError, match="Unknown field"):
-        apply_overrides(cfg, {"grid.nonexistent": 1})
-
-
-# ---------------------------------------------------------------------------
-# save_config_for_mode
-# ---------------------------------------------------------------------------
-
-# Deprecated since v0.10.0 (Spec ADR 0011): it writes a settings file of common and the mode's section.
 
 
 @pytest.mark.parametrize("mode", ["cell", "random", "grid", "whole_fov"])
-def test_save_config_for_mode_writes_common_and_the_modes_section(tmp_path, mode):
-    out = save_config_for_mode(mode, tmp_path / f"{mode}_cfg.json")
+def test_the_settings_file_holds_the_mode_common_and_every_mode_section(tmp_path, mode):
+    out = cp_settings.save_settings(cp_settings.default_settings(mode), tmp_path / f"{mode}.json")
     data = json.loads(out.read_text())
-    assert list(data) == ["settings_version", "common", mode]  # the mode selects the section, never a key
+    assert list(data) == ["settings_version", "common", "cell", "grid", "random", "whole_fov"]
+    assert data["common"]["mode"] == mode
     for sub_table in ("filters", "export", "extraction", "matching", "normalization"):
         assert sub_table in data["common"]
 
 
-def test_save_config_for_mode_rejects_invalid_mode(tmp_path):
+def test_an_unknown_mode_is_refused(tmp_path):
     with pytest.raises(ValueError, match="mode must be one of"):
-        save_config_for_mode("bad_mode", tmp_path / "cfg.json")
+        cp_settings.default_settings("bad_mode")
+    with pytest.raises(ValueError, match="mode must be one of"):
+        cp_settings.update_settings(cp_settings.default_settings(), {"common": {"mode": "bad_mode"}})
 
 
-def test_load_config_handles_mode_specific_file_roundtrip(tmp_path):
-    """load_config must reconstruct a full CellPatcherConfig from a mode-sparse file."""
-    out = save_config_for_mode("grid", tmp_path / "grid_cfg.json")
-    cfg = load_config(out)
-    assert isinstance(cfg, CellPatcherConfig)
-    assert cfg.mode == "grid"
-    assert cfg.grid.tile_size == 128  # default
-    assert cfg.cell.patch_size == "auto"  # load_config initializes missing sections from dataclass defaults
+def test_changes_leave_the_settings_given_unchanged():
+    settings = cp_settings.default_settings()
+    changed = cp_settings.update_settings(settings, {"common": {"mode": "grid"}, "grid": {"tile_size": 64}})
+    assert (changed["common"]["mode"], changed["grid"]["tile_size"]) == ("grid", 64)
+    assert (settings["common"]["mode"], settings["grid"]["tile_size"]) == ("cell", 128)
 
 
-def test_save_config_for_mode_default_values_match_dataclass_defaults(tmp_path):
-    out = save_config_for_mode("grid", tmp_path / "cfg.json")
-    cfg = load_config(out)
-    expected = CellPatcherConfig(mode="grid")
-    assert cfg.grid.tile_size == expected.grid.tile_size
-    assert cfg.common.image_axes == expected.common.image_axes
-    assert cfg.export.enabled == expected.export.enabled
+def test_the_settings_config_has_the_dataclass_defaults(tmp_path):
+    out = cp_settings.save_settings(cp_settings.default_settings("grid"), tmp_path / "cfg.json")
+    assert cp_settings.config_from_settings(cp_settings.load_settings(out)) == CellPatcherConfig(mode="grid")
+
+
+@pytest.mark.parametrize(("change", "word"), [
+    ({"nonexistent": {"x": 1}}, "nonexistent"),
+    ({"grid": {"nonexistent": 1}}, "nonexistent"),
+    ({"common": {"image_axes": "CYX"}}, "not a setting"),
+])
+def test_unknown_keys_and_keys_that_are_not_settings_are_refused(change, word):
+    with pytest.raises(ValueError, match=word):
+        cp_settings.update_settings(cp_settings.default_settings(), change)
 
 
 def test_the_mask_source_settings_are_removed(tmp_path):
@@ -386,22 +335,20 @@ def test_the_mask_source_settings_are_removed(tmp_path):
     for common in ({"mask_source": "tiff_tree", "mask_label_name": None}, {"mask_label_name": "cells"}):
         path.write_text(json.dumps({"run_config_version": 2, "mode": "grid", "common": common}))
         with pytest.raises(TypeError, match="mask_"):
-            load_config(path)
+            load_run_config(path)
 
 
-def test_saved_configs_are_settings_files_and_an_old_file_without_a_version_is_refused(tmp_path):
-    # CP-8 (compatibility sweep, A15): a config JSON is read at version 2 only. Since v0.10.0 the
-    # deprecated writers write settings files (settings_version 1), which load_config reads too.
-    for path in (save_default_config(tmp_path / "default.json"), save_config_for_mode("grid", tmp_path / "g.json")):
-        data = json.loads(path.read_text())
-        assert data["settings_version"] == 1 and "run_config_version" not in data
-        load_config(path)
+def test_settings_files_and_old_config_files(tmp_path):
+    # CP-8 (compatibility sweep, A15): a config JSON is read at version 2 only.
+    path = cp_settings.save_settings(cp_settings.default_settings("grid"), tmp_path / "g.json")
+    data = json.loads(path.read_text())
+    assert data["settings_version"] == 1 and "run_config_version" not in data
     path = tmp_path / "old.json"
-    path.write_text(json.dumps({"mode": "grid", "grid": {"tile_size": 64}}))
-    with pytest.raises(ValueError, match=r"has no run_config_version.*version 2 only"):
-        load_config(path)
+    path.write_text(json.dumps({"mode": "grid", "grid": {"tile_size": 64}, "filters": {}}))
     with pytest.raises(ValueError, match=r"has no run_config_version.*version 2 only"):
         cp_settings.load_settings(path)
     path.write_text(json.dumps({"run_config_version": 1, "mode": "grid"}))
     with pytest.raises(ValueError, match="run_config_version 1; this CellPatcher reads version 2 only"):
-        load_config(path)
+        load_run_config(path)
+    path.write_text(json.dumps({"common": {"mode": "grid"}, "grid": {"tile_size": 64}}))  # settings that set only these
+    assert cp_settings.load_settings(path)["grid"]["tile_size"] == 64

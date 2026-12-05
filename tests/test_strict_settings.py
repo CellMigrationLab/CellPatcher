@@ -111,12 +111,12 @@ def test_cell_strategy_refuses_an_edited_area_bound():
 
 
 def test_a_settings_error_comes_before_any_file_is_read(tmp_path):
-    from cellpatcher.orchestration import run_patching_pipeline
+    from cellpatcher.orchestration import patch_run
 
     config = _config("filters", "min_foreground_fraction", "0.5")
     config.common.preprocessing_run = str(tmp_path / "no_such_run")
     with pytest.raises(ValueError, match="min_foreground_fraction"):
-        run_patching_pipeline(tmp_path, config=config)
+        patch_run(tmp_path, config=config)
 
 
 @pytest.mark.parametrize(

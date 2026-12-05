@@ -13,27 +13,15 @@ from cellpatcher.axes import normalize_axes
 # extension is a file.
 ZARR_SUFFIX = ".zarr"
 
-# The images CellPatcher discovers: those of the preprocessing brick's
-# discover_experiment, TIFF files and OME-Zarr folders (owner decision of
-# 2026-10-30, issue #45), so every brick patches, measures and normalizes the
-# same images.
+# The image formats of a file run: those the preprocessing brick's discovery
+# finds, TIFF files and OME-Zarr folders (owner decision of 2026-10-30, issue
+# #45). CellPatcher discovers no file itself: the run lists its images.
 SUPPORTED_EXTENSIONS = {".tif", ".tiff", ZARR_SUFFIX}
 
 # Image formats CellPatcher read as input before it adopted the preprocessing
 # brick's discovery; read_array and write_array still handle them, because
 # exported patches may be written in them (export.patch_format).
 FORMER_IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".bmp", ".gif", ".npy")
-
-# Image formats that are not discovered: the former ones and common microscope
-# and raster formats. Such a file where images are discovered is refused,
-# naming it, never skipped: it would otherwise drop out of the dataset
-# unnoticed (owner decision of 2026-10-30). Other files (.txt, .csv, ...) are
-# not images and stay ignored.
-UNSUPPORTED_IMAGE_EXTENSIONS = (
-    *FORMER_IMAGE_EXTENSIONS,
-    ".npz", ".webp", ".jp2", ".czi", ".nd2", ".lif", ".lsm", ".oib", ".oif", ".oir", ".ims", ".vsi",
-    ".dv", ".svs", ".ndpi",
-)
 
 # The file formats read_array and write_array handle: the input images, and
 # the formats exported patches may be written in (export.patch_format).
@@ -60,81 +48,9 @@ SINGLE_CONDITION_LABEL = SINGLE
 SINGLE_TECHNICAL_REPEAT_LABEL = SINGLE
 
 
-def list_supported_files(folder_path, supported_extensions=None) -> list[Path]:
-    """The images directly in *folder_path* (TIFF files and OME-Zarr folders), sorted.
-
-    Subfolders are not entered. A file in a format CellPatcher no longer
-    reads as an input image (:data:`UNSUPPORTED_IMAGE_EXTENSIONS`: PNG, JPEG,
-    BMP, GIF, NumPy, microscope formats such as CZI) is refused, naming it, as is a link to a missing image.
-    With *supported_extensions*, the files with those extensions are listed
-    instead and nothing else is refused but missing links.
-    """
-    folder = Path(folder_path).expanduser()
-    if not folder.exists() or not folder.is_dir():
-        raise ValueError(f"Folder does not exist or is not a directory: {folder}")
-
-    exts = supported_extensions if supported_extensions is not None else SUPPORTED_EXTENSIONS
-    exts = {e.lower() for e in exts}
-
-    entries = _visible_entries(folder)
-    if supported_extensions is None:
-        _refuse_unsupported_images(folder, [entry.name for entry in entries if entry.is_file()])
-    _refuse_broken_image_links(entries, exts)
-    return sorted(p for p in entries if _is_image(p, exts))
-
-
-def _is_system_name(name: str) -> bool:
-    # The preprocessing brick's rule, so both bricks see the same images:
-    # dot-files and dot-folders (.DS_Store, macOS "._img.tif" resource forks,
-    # .ipynb_checkpoints), Thumbs.db, desktop.ini and __MACOSX (issue #46).
-    from morphobricks_preprocessing.discovery import is_system_name
-
-    return is_system_name(name)
-
-
-def _visible_entries(folder: Path) -> list[Path]:
-    """The entries of *folder*, without system files and folders (:func:`_is_system_name`)."""
-    return [entry for entry in folder.iterdir() if not _is_system_name(entry.name)]
-
-
-def _refuse_broken_image_links(entries, exts: set[str]) -> None:
-    # Links are followed (a tree of links to images stored elsewhere is a
-    # valid input), so a link whose target is gone is a missing image, not a
-    # file to skip silently.
-    broken = sorted(p.name for p in entries if p.suffix.lower() in exts and p.is_symlink() and not p.exists())
-    if broken:
-        folder = Path(entries[0]).parent
-        raise ValueError(
-            f"Folder '{folder}' holds {len(broken)} image link(s) whose target does not exist: "
-            f"{', '.join(broken[:10])}. Fix or remove the links."
-        )
-
-
-def _refuse_unsupported_images(root: Path, relative_paths) -> None:
-    """Refuse the files among *relative_paths* in a format CellPatcher no longer reads as an image."""
-    unsupported = sorted(path for path in relative_paths if path.lower().endswith(UNSUPPORTED_IMAGE_EXTENSIONS))
-    if unsupported:
-        raise ValueError(
-            f"'{root}' holds {len(unsupported)} image(s) in a format CellPatcher no longer reads: "
-            f"{', '.join(unsupported[:10])}{', ...' if len(unsupported) > 10 else ''}. Images are found "
-            "with the MorphoBricks preprocessing brick's discovery, which reads TIFF files (.tif, .tiff) "
-            "and OME-Zarr folders (.zarr) only; PNG, JPEG, BMP, GIF, NumPy (.npy) and microscope formats "
-            "such as .czi, .nd2 or .lif are not read (decision of 2026-10-30, issue #45). Convert them to "
-            "TIFF or OME-Zarr, or move them out of the folder."
-        )
-
-
 def is_ome_zarr(path) -> bool:
     """True if *path* names an OME-Zarr image (a folder ending in ``.zarr``, any case)."""
     return Path(path).suffix.lower() == ZARR_SUFFIX
-
-
-def _is_image(path: Path, exts: set[str]) -> bool:
-    # An OME-Zarr image is a folder; discovery lists it and never enters it.
-    suffix = path.suffix.lower()
-    if suffix not in exts:
-        return False
-    return path.is_dir() if suffix == ZARR_SUFFIX else path.is_file()
 
 
 @dataclass
@@ -147,8 +63,8 @@ class ConditionRepeatFolder:
     ``technical_repeat`` is the name of a technical-repeat subfolder (a well,
     a dish) inside the biological-repeat folder, or
     ``SINGLE_TECHNICAL_REPEAT_LABEL`` when that folder holds its images
-    directly. :func:`cellpatcher.run_patching_condition_repeat_tree` passes
-    one to its progress callback.
+    directly. The tree run (:func:`cellpatcher.run_folder`'s) passes one to
+    its progress callback.
     """
     condition: str
     biological_repeat: str

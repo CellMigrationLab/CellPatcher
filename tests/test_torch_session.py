@@ -13,7 +13,7 @@ pytest.importorskip("torch", reason="the torch extra installs torch")
 
 import torch
 
-from cellpatcher import CellPatcherConfig
+from cellpatcher import CellPatcherConfig, read_patch_table
 from cellpatcher.notebook_session import export_patches_of_run, summarize_run
 from cellpatcher.torch_session import load_exported_batch
 
@@ -30,8 +30,9 @@ def _export(clean, folder, **normalization):
     config.grid.tile_size = 16
     for name, value in normalization.items():
         setattr(config.normalization, name, value)
-    results = export_patches_of_run(config, summarize_run(clean.output), folder)
-    return [patch for leaf in results for patch in leaf.result.patches]
+    result = export_patches_of_run(config, summarize_run(clean.output), folder)
+    patches, _ = read_patch_table(result.output / "patches.csv")
+    return patches
 
 
 def test_the_batch_is_the_exported_patches(clean, tmp_path):

@@ -16,7 +16,7 @@ import pytest
 
 from cellpatcher.config import CellPatcherConfig, CommonConfig, RandomConfig
 from cellpatcher.errors import SamplingExhaustedError
-from cellpatcher.orchestration import run_patching_pipeline
+from cellpatcher.orchestration import patch_run
 from cellpatcher.pipeline import run_patching
 from cellpatcher.strategies.random import RandomPatchStrategy
 from cellpatcher.types import EMPTY_REGION
@@ -210,7 +210,7 @@ def _file_run(root, masks, run, config):
         config.matching.mask_type = "tissue"
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", UserWarning)
-        return run_patching_pipeline(root, config=config, mask_folder_path=masks if config.mode == "random" else None)
+        return patch_run(root, config=config, masks_root=masks if config.mode == "random" else None)
 
 
 @pytest.mark.parametrize("fraction", EVERY_FRACTION)

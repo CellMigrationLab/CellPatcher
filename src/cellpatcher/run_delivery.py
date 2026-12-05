@@ -1,7 +1,7 @@
-"""Deliver the patches of a folder or tree run lazily, read through its preprocessing run (layer: orchestration).
+"""Deliver the patches of a file run lazily, read through its preprocessing run (layer: orchestration).
 
 Lazy delivery of ``run_patching`` takes the images as arrays (:func:`cellpatcher.iter_patch_arrays`).
-The images of a folder or tree run are files, and since v0.2.0 (CP-2b, design v0.4 §6) a file is
+The images of a file run are files, and since v0.2.0 (CP-2b, design v0.4 §6) a file is
 read only through the clean preprocessing run the patches were made from: the run is opened with
 ``RunInputs.open`` (where the experiment and masks folder are now), each patch's image is the run's
 image at its ``source_relative_path`` with its recorded FOV key, and only the patch's plane is read
@@ -15,7 +15,7 @@ import os
 from collections.abc import Iterable, Iterator, Mapping
 from typing import TYPE_CHECKING
 
-from cellpatcher.delivery import _finish_patch
+from cellpatcher.delivery import finish_patch
 from cellpatcher.file_runs import open_file_run, read_run_mask, run_config_for
 from cellpatcher.io import SINGLE_CONDITION_LABEL
 from cellpatcher.planes import patch_plane_choice, select_mask_plane
@@ -37,7 +37,7 @@ def iter_run_patch_arrays(
     experiment_root: str | os.PathLike | None = None,
     masks_root: str | os.PathLike | None = None,
 ) -> Iterator[tuple[PatchRegion, np.ndarray]]:
-    """Yield ``(patch, array)`` for patches of a folder or tree run, one at a time.
+    """Yield ``(patch, array)`` for patches of a file run, one at a time.
 
     Each array equals the one eager delivery gave: the patch's plane is read through the
     preprocessing run, then extracted, normalized with the patch's recorded parameters,
@@ -46,9 +46,9 @@ def iter_run_patch_arrays(
     Parameters
     ----------
     patches
-        ``PatchRegion`` objects of a folder or tree run (its ``result.patches``, any leaves).
+        ``PatchRegion`` objects of a file run (its ``result.patches``, any leaves).
     config
-        The run's config (the one given to the run, or ``load_config`` of its
+        The run's config (the one it ran, or ``read_patch_table``'s of its
         ``run_config.json``), with ``common.preprocessing_run``.
     experiment_root, masks_root
         Where the experiment and the run's masks folder are now; None: where the run recorded
@@ -84,7 +84,7 @@ def iter_run_patch_arrays(
             if mask is None or mask[0] != fov.relative_path:
                 mask = (fov.relative_path, read_run_mask(run, fov))  # one image's mask in memory at a time
             mask_plane, mask_axes = select_mask_plane(mask[1], run.mask_layout(fov), choice)
-        yield patch, _finish_patch(patch, plane, axes, mask_plane, mask_axes, delivered)
+        yield patch, finish_patch(patch, plane, axes, mask_plane, mask_axes, delivered)
 
 
 def _patch_fov(fovs: Mapping[str, Fov], patch: PatchRegion) -> Fov:

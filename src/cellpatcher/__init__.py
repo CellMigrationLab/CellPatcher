@@ -1,13 +1,15 @@
-from cellpatcher.orchestration import (
-    ConditionRepeatResult,
-    apply_overrides,
-    default_config,
-    load_config,
-    run_patching_condition_repeat_tree,
-    run_patching_pipeline,
-    save_config_for_mode,
-    save_default_config,
-)
+"""CellPatcher: patch microscopy images into reproducible patch datasets.
+
+One route: load the settings, change what you need, and patch a preprocessed run folder.
+
+>>> from cellpatcher import load_settings, update_settings, run_folder
+>>> settings = update_settings(load_settings(), {"common": {"mode": "grid"}, "grid": {"tile_size": 128}})
+>>> run_folder("experiment_MorphoBricks_Preprocessing", settings=settings)  # doctest: +SKIP
+
+``cellpatcher run`` and the notebook are wrappers of :func:`run_folder`; :func:`run_patching` takes
+the same settings for arrays in memory. See ``docs/quick_start.md``.
+"""
+
 from cellpatcher.axes import axis_index, axes_dict, mapping_to_axes, move_axes, normalize_axes, require_spatial_axes
 from cellpatcher.cell_scan import CellObjectRecord, CellPatchSizeSummary, scan_cell_objects, scan_cell_patch_size
 from cellpatcher.config import (
@@ -47,12 +49,12 @@ from cellpatcher.io import (
     SINGLE_TECHNICAL_REPEAT_LABEL,
     SUPPORTED_EXTENSIONS,
     ConditionRepeatFolder,
-    list_supported_files,
     read_array,
     read_array_shape,
     write_array,
 )
 from cellpatcher.entry import run_folder
+from cellpatcher.settings import default_settings, load_settings, save_settings, update_settings
 from cellpatcher.filters import compute_threshold, filter_regions, foreground_fraction
 from cellpatcher.mask_windows import WindowedMask, windowed_foreground_counts
 from cellpatcher.object_extent import CropExtent, fit_max_object_extent, max_object_extent
@@ -132,21 +134,17 @@ __all__ = [
     "LabelRangeError",
     "ZStackNotSupportedError",
     "run_patching",
+    "run_folder",
+    "default_settings",
+    "load_settings",
+    "update_settings",
+    "save_settings",
     "RUN_CONFIG_FILENAME",
     "SUPPORTED_EXTENSIONS",
-    "list_supported_files",
     "read_array",
     "write_array",
     "read_array_shape",
     "validate_image_and_mask_folders",
-    "load_config",
-    "save_default_config",
-    "save_config_for_mode",
-    "apply_overrides",
-    "default_config",
-    "run_patching_pipeline",
-    "run_patching_condition_repeat_tree",
-    "ConditionRepeatResult",
     "ConditionRepeatFolder",
     "SINGLE_CONDITION_LABEL",
     "SINGLE_BIOLOGICAL_REPEAT_LABEL",
@@ -187,7 +185,6 @@ __all__ = [
     "object_boxes",
     "object_sides",
     # The entry on a validated run folder (Spec ADR 0007).
-    "run_folder",
     # Run-level crop extent and patch sets (Spec ADR 0012 FP3, FP4), moved from MorphoFeature.
     "CropExtent",
     "max_object_extent",

@@ -1,6 +1,6 @@
 """One opened preprocessing run per CellPatcher call (layer: orchestration).
 
-A CellPatcher call (``run_patching``, a folder or tree run) opens the
+A CellPatcher call (``run_patching``, a file run) opens the
 preprocessing run it reads with ``RunInputs.open`` once, and every step of
 that call (the checks, each leaf's normalization, ``run_config.json``) reuses
 it. ``RunInputs.open`` checks every image and mask of the run against the
@@ -8,7 +8,7 @@ manifest, and the brick checks each file again whenever it is read, so within
 a call nothing is read unchecked.
 
 The call also keeps what ``run_config.json`` records about the run (:func:`remember`): the
-SHA-256 of its manifest when it was opened, whether it was read as a folder or tree run, and
+SHA-256 of its manifest when it was opened, whether it was read as a file run, and
 each image's layout (:func:`remember_layouts`).
 
 Nothing is kept beyond the call: the next call opens the run again, so an

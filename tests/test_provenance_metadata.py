@@ -153,7 +153,7 @@ def test_image_metadata_length_mismatch_raises():
         run_patching(images=images, config=CellPatcherConfig(mode="whole_fov"), image_metadata=[{"t": 0}])
 
 
-def test_run_patching_pipeline_stamps_image_and_mask_file_before_export(tmp_path):
+def test_patch_run_stamps_image_and_mask_file_before_export(tmp_path):
     image, labels, _ = make_synthetic_cell_image_and_labels(seed=3)
     img_dir = tmp_path / "images"
     mask_dir = tmp_path / "masks"
@@ -169,7 +169,7 @@ def test_run_patching_pipeline_stamps_image_and_mask_file_before_export(tmp_path
     cfg.export.image_format = "npy"
     cfg.common.output_dir = str(tmp_path / "out")
 
-    result = preprocessed_folder(str(img_dir), mask_folder_path=str(mask_dir), config=cfg)
+    result = preprocessed_folder(str(img_dir), masks_root=str(mask_dir), config=cfg)
     assert len(result.patches) > 0
     for patch in result.patches:
         assert patch.image_file == "sample001.tif"
@@ -184,7 +184,7 @@ def test_run_patching_pipeline_stamps_image_and_mask_file_before_export(tmp_path
     assert all(row["mask_file"] == "sample001_mask.tif" for row in rows)
 
 
-def test_run_patching_pipeline_grid_mode_stamps_image_file_only(tmp_path):
+def test_patch_run_grid_mode_stamps_image_file_only(tmp_path):
     img_dir = tmp_path / "images"
     img_dir.mkdir()
     write_array(img_dir / "tile_source.tif", np.ones((16, 16), dtype=np.float32), axes="YX")

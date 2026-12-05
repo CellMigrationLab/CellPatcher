@@ -11,7 +11,7 @@ import pytest
 
 from cellpatcher.config import CellPatcherConfig
 from cellpatcher.io import write_array
-from cellpatcher.orchestration import run_patching_pipeline
+from cellpatcher.orchestration import patch_run
 from tests.helpers import TEST_IDS, preprocess
 
 pytestmark = pytest.mark.skipif(
@@ -51,7 +51,7 @@ def _by_mask_id(images, masks, mask_ids, mask_id):
     config = _cell_config()
     config.matching.mask_type, config.matching.mask_id = None, mask_id
     config.common.preprocessing_run = str(preprocess(images, masks=masks, ids={**TEST_IDS, **mask_ids}))
-    return run_patching_pipeline(images, mask_folder_path=masks, config=config).patches
+    return patch_run(images, masks_root=masks, config=config).patches
 
 
 def test_the_object_set_is_the_mask_id_not_its_source_type(tmp_path):
@@ -84,7 +84,7 @@ def test_an_explicit_object_set_still_names_a_described_run(tmp_path):
     config.matching.mask_type, config.matching.mask_id = None, "Cells"
     config.common.object_set = "cytoplasm"
     config.common.preprocessing_run = str(preprocess(images, masks=masks, ids={**TEST_IDS, "cell masks": "Cells"}))
-    patches = run_patching_pipeline(images, mask_folder_path=masks, config=config).patches
+    patches = patch_run(images, masks_root=masks, config=config).patches
     assert {patch.object_set for patch in patches} == {"cytoplasm"}
 
 

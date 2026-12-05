@@ -23,7 +23,7 @@ class PatchRegion:
       patch currently returned by the pipeline — these fields are reserved for
       future rejected-patch reporting and are not yet populated.
 
-    Ecosystem/provenance fields (populated by ``run_patching_pipeline``/
+    Ecosystem/provenance fields (populated by a file run (:func:`cellpatcher.run_folder`)/
     ``export_patches`` when the corresponding information is available;
     ``None`` when a caller uses the low-level ``run_patching`` directly
     without supplying it). ``condition``/``biological_repeat``/``technical_repeat``/
@@ -51,7 +51,7 @@ class PatchRegion:
       (one file is one position, D85); an in-memory image with neither is
       refused.
     - ``object_set``: the mask a ``cell``-mode patch's ``label_id`` belongs
-      to (``common.object_set``, else in folder and tree runs the
+      to (``common.object_set``, else in file runs the
       description's mask ID, issue #145; in memory ``"mask"`` when none
       names it); ``None`` in other modes.
     - ``image_file``, ``mask_file``: source filenames, from folder-based runs.
@@ -67,7 +67,7 @@ class PatchRegion:
       folder tree (``control/img.tif`` for an image directly in ``control/``;
       never the ``single`` output folders; a linked image or folder keeps the
       link's path, as in the preprocessing brick). Links the patch to the preprocessing
-      brick's ``plane_id``. Filled by folder and tree runs, or per image from
+      brick's ``plane_id``. Filled by file runs, or per image from
       ``image_metadata``; ``None`` otherwise.
     - ``normalization_method``, ``normalization_scope``, ``normalization_group``,
       ``normalization_exact``: the normalization applied to the patch

@@ -48,7 +48,7 @@ class TorchNotebook:
 
     def __init__(self) -> None:
         self.output_folder = widgets.Text(description="CellPatcher output folder",
-                                          placeholder="…/my_experiment_CellPatcher",
+                                          placeholder="…/my_experiment_MorphoBricks_Preprocessing__cellpatcher",
                                           style={"description_width": "200px"}, layout=widgets.Layout(width="80%"))
         self.batch_size = widgets.BoundedIntText(value=8, min=1, max=64, description="Patches in the batch",
                                                  style={"description_width": "200px"})

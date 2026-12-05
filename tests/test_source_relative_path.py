@@ -13,7 +13,7 @@ from cellpatcher.config import CellPatcherConfig, GridConfig
 from cellpatcher.io import write_array
 from cellpatcher.pipeline import run_patching
 from cellpatcher.types import PatchRegion
-from tests.helpers import named, passed_on, preprocess, write_tiff
+from tests.helpers import by_leaf, named, passed_on, preprocess, write_tiff
 from tests.helpers import preprocessed_folder as run_folder
 from tests.helpers import preprocessed_tree as run_tree
 
@@ -80,10 +80,7 @@ def test_tree_run_uses_the_real_location_not_the_output_folder(tmp_path):
 
     results = run_tree(root, config=_grid_config())
 
-    by_folder = {
-        leaf.relative_folder: {patch.source_relative_path for patch in leaf.result.patches}
-        for leaf in results
-    }
+    by_folder = by_leaf(results, lambda patch: patch.source_relative_path)
     assert by_folder == {
         # Output folder control/single, but the image sits directly in control/.
         "control/single": {"control/img.tif"},
@@ -94,20 +91,12 @@ def test_tree_run_uses_the_real_location_not_the_output_folder(tmp_path):
     }
 
 
-def test_flat_root_tree_run_uses_the_file_name(tmp_path):
-    root = tmp_path / "experiment"
-    _write_image(root / "a.tif")
-
-    results = run_tree(root, config=_grid_config())
-    assert {patch.source_relative_path for patch in results[0].result.patches} == {"a.tif"}
-
-
 def test_combined_tree_csv_records_the_column(tmp_path):
     root = tmp_path / "experiment"
     _write_image(root / "control" / "img.tif")
     _write_image(root / "treated" / "2026_01_01" / "img.tif")
 
-    run_tree(root, config=_grid_config(tmp_path / "out"), combine_metadata=True)
+    run_tree(root, config=_grid_config(tmp_path / "out"))
 
     _, rows = _read_csv(tmp_path / "out" / "patches.csv")
     assert {row["source_relative_path"] for row in rows} == {"control/img.tif", "treated/2026_01_01/img.tif"}
@@ -135,7 +124,7 @@ def test_split_channel_patches_keep_it(tmp_path):
     config.extraction.split_channels = True
 
     results = run_tree(root, config=config, axes="CYX")
-    patches = results[0].result.patches
+    patches = results.patches
     assert {patch.c for patch in patches} == {0, 1}
     assert {patch.source_relative_path for patch in patches} == {"control/rgb.tif"}
 
@@ -164,15 +153,11 @@ def test_tree_of_links_records_the_path_under_the_root(tmp_path):
     # is the path the preprocessing brick records for the same tree.
     root = _linked_tree(tmp_path)
 
-    results = run_tree(root, config=_grid_config(tmp_path / "out"), combine_metadata=True)
+    results = run_tree(root, config=_grid_config(tmp_path / "out"))
 
-    by_leaf = {
-        leaf.relative_folder: sorted({patch.source_relative_path for patch in leaf.result.patches})
-        for leaf in results
-    }
-    assert by_leaf == {
-        "control/2026_01_01": ["control/2026_01_01/a.tif", "control/2026_01_01/b.tif"],
-        "treated/2026_01_01": ["treated/2026_01_01/c.tif"],
+    assert by_leaf(results, lambda patch: patch.source_relative_path) == {
+        "control/2026_01_01": {"control/2026_01_01/a.tif", "control/2026_01_01/b.tif"},
+        "treated/2026_01_01": {"treated/2026_01_01/c.tif"},
     }
     _, rows = _read_csv(tmp_path / "out" / "patches.csv")
     assert {(row["condition"], row["image_file"]) for row in rows} == {
@@ -183,42 +168,15 @@ def test_tree_of_links_records_the_path_under_the_root(tmp_path):
     # The pixels are the linked files' own.
     config = _grid_config()
     config.common.extract_arrays = True
-    for leaf in run_tree(root, config=config):
-        for patch, array in zip(leaf.result.patches, leaf.result.patch_arrays):
-            assert np.all(array == {"a.tif": 1.0, "b.tif": 2.0, "c.tif": 3.0}[patch.image_file])
-
-
-def test_folder_of_links_uses_the_file_names(tmp_path):
-    # The folder is the experiment here, so its links' targets are in its own hidden folder.
-    folder = tmp_path / "plate"
-    for name, value in (("a.tif", 1.0), ("b.tif", 2.0)):
-        _write_image(folder / ".raw" / name, value=value)
-        (folder / name).symlink_to(folder / ".raw" / name)
-    result = run_folder(folder, config=_grid_config())
-    assert {patch.source_relative_path for patch in result.patches} == {"a.tif", "b.tif"}
-
-
-def test_a_broken_image_link_is_refused_not_skipped(tmp_path):
-    root = _linked_tree(tmp_path)
-    (root / "control" / "2026_01_01" / "lost.tif").symlink_to(root / ".raw" / "missing.tif")
-    with pytest.raises(AssertionError, match="lost.tif"):  # the preprocessing run refuses it (CP-2a)
-        preprocess(root)
-
-
-def test_an_image_link_out_of_the_experiment_is_refused(tmp_path):
-    # Preprocessing v0.4.0rc4: a link whose target is outside the experiment folder is
-    # never followed (link_outside_folder), so the run that CellPatcher needs is refused.
-    root = _linked_tree(tmp_path)
-    _write_image(tmp_path / "elsewhere" / "far.tif", value=4.0)
-    (root / "control" / "2026_01_01" / "far.tif").symlink_to(tmp_path / "elsewhere" / "far.tif")
-    with pytest.raises(AssertionError, match=r"(?s)leads outside it.*control/2026_01_01/far\.tif ->"):
-        preprocess(root)
+    result = run_tree(root, config=config)
+    for patch, array in zip(result.patches, result.patch_arrays, strict=True):
+        assert np.all(array == {"a.tif": 1.0, "b.tif": 2.0, "c.tif": 3.0}[patch.image_file])
 
 
 def test_a_file_run_refuses_a_link_out_added_after_the_run(tmp_path):
     # RunInputs (preprocessing v0.4.0rc4) refuses a run whose experiment gained a link out of
     # it, and CellPatcher stops with the brick's reason, never patching around it.
-    from cellpatcher.orchestration import run_patching_condition_repeat_tree
+    from cellpatcher.orchestration import patch_run
     from cellpatcher.statistics import PreprocessingCheckError
 
     root = _linked_tree(tmp_path)
@@ -227,5 +185,5 @@ def test_a_file_run_refuses_a_link_out_added_after_the_run(tmp_path):
     _write_image(tmp_path / "elsewhere" / "far.tif", value=4.0)
     (root / "control" / "2026_01_01" / "far.tif").symlink_to(tmp_path / "elsewhere" / "far.tif")
     with pytest.raises(PreprocessingCheckError, match=r"control/2026_01_01/far\.tif ->") as refused:
-        run_patching_condition_repeat_tree(root, config=config)
+        patch_run(root, config=config)
     passed_on(refused, "RUN_FOLDER_LAYOUT", ())  # Spec ADR 0007: the folder rules refuse the layout

@@ -1,9 +1,9 @@
-"""The settings form of the CellPatcher notebook: widgets in, a ``CellPatcherConfig`` out (layer: ui).
+"""The settings form of the CellPatcher notebook: widgets in, the settings out (layer: ui).
 
-Every control maps to one setting of :class:`cellpatcher.CellPatcherConfig`; nothing is
-computed here. The form offers only the settings of a file run since v0.2.0: no axes, labels
-or mask source, which are the preprocessing run's (design v0.4 §6). Needs the ``notebook``
-extra (``ipywidgets``) and the preprocessing brick's ``notebook_style``.
+The form starts from :func:`cellpatcher.settings.default_settings` and each control changes one
+setting (:meth:`SettingsForm.settings`, ``update_settings``): the settings the command line reads
+from its file. Nothing is computed here. Needs the ``notebook`` extra (``ipywidgets``) and the
+preprocessing brick's ``notebook_style``.
 """
 
 from __future__ import annotations
@@ -14,18 +14,7 @@ from dataclasses import dataclass
 import ipywidgets as widgets
 from morphobricks_preprocessing import notebook_style as style
 
-from cellpatcher.config import (
-    CellConfig,
-    CellPatcherConfig,
-    CommonConfig,
-    ExportConfig,
-    ExtractionConfig,
-    FilterConfig,
-    GridConfig,
-    MatchConfig,
-    NormalizationConfig,
-    RandomConfig,
-)
+from cellpatcher.config import CellPatcherConfig
 from cellpatcher.notebook_session import RunSummary
 from cellpatcher.run_request import PARENT_LABELS_AS_AREA, PARENT_LABELS_AS_AREA_MESSAGE
 
@@ -35,10 +24,11 @@ MODES = (
     ("Random: patches at random positions", "random"),
     ("Whole FOV: one patch per image", "whole_fov"),
 )
+# "auto" is the entry's: one size fitted to the run's largest kept object (Spec ADR 0012 FP3), as on
+# the command line. The dataset statistics come from the object scan and are passed as a fixed size.
 CELL_SIZES = (
-    ("Per object (fits each object)", "auto"),
+    ("Auto: fits the largest object of the run", "auto"),
     ("Fixed size", "fixed"),
-    ("Largest object of the dataset", "max"),
     ("95th percentile of the dataset", "p95"),
     ("90th percentile of the dataset", "p90"),
     ("Median object of the dataset", "median"),
@@ -62,7 +52,17 @@ METHODS = (
     ("Z-score", "zscore"),
     ("Robust z-score", "robust_zscore"),
 )
+FILE_FORMATS = (("TIFF (.tif)", "tif"), ("NumPy (.npy)", "npy"))
 WIDE = {"description_width": "200px"}
+FIXED_SIZE = 64
+"""The fixed cell patch size the form starts at (the setting's default is "auto")."""
+
+
+def _defaults() -> dict:
+    """Return CellPatcher's defaults (``defaults.toml``), the values the form starts at."""
+    from cellpatcher.settings import default_settings
+
+    return default_settings()
 
 
 def _int(description: str, value: int, minimum: int = 0) -> widgets.BoundedIntText:
@@ -112,39 +112,41 @@ class CellControls:
 
     size: widgets.Dropdown
     fixed: widgets.BoundedIntText
-    exclude_border: widgets.Checkbox
+    keep_border: widgets.Checkbox
     min_area: widgets.BoundedIntText
     max_area: widgets.BoundedIntText
     apply_mask: widgets.Checkbox
 
     @classmethod
     def build(cls) -> CellControls:
-        """Return the controls at the defaults of :class:`cellpatcher.CellConfig`."""
+        """Return the controls at CellPatcher's defaults (``defaults.toml``)."""
+        cell = _defaults()["cell"]
         return cls(
-            size=_choice("Patch size", CELL_SIZES, "auto"),
-            fixed=_int("Fixed size (pixels)", 64, 1),
-            exclude_border=_check("Skip objects touching the image border", True),
-            min_area=_int("Minimum object area (px)", 1, 1),
+            size=_choice("Patch size", CELL_SIZES, cell["patch_size"]),
+            fixed=_int("Fixed size (pixels)", FIXED_SIZE, 1),
+            keep_border=_check("Keep objects touching the image border", cell["keep_border_objects"]),
+            min_area=_int("Minimum object area (px)", cell["min_area"], 1),
             max_area=_int("Maximum object area (px, 0: none)", 0),
             apply_mask=_check("Blank the pixels outside the object (apply mask)"),
         )
 
     def controls(self) -> list[widgets.Widget]:
         """Return the controls in display order."""
-        return [self.size, self.fixed, self.exclude_border, self.min_area, self.max_area, self.apply_mask]
+        return [self.size, self.fixed, self.keep_border, self.min_area, self.max_area, self.apply_mask]
 
-    def config(self, dataset_size: Callable[[str], int | str]) -> CellConfig:
+    def settings(self, dataset_size: Callable[[str], int | str]) -> dict:
         """Return the cell settings; *dataset_size* gives a dataset statistic's size (``"auto"``: none yet)."""
         choice = self.size.value
         size: int | str = choice if choice == "auto" else self.fixed.value
         if choice not in {"auto", "fixed"}:
             size = dataset_size(choice)
-        return CellConfig(
-            patch_size=size,
-            exclude_border=self.exclude_border.value,
-            min_area=self.min_area.value,
-            max_area=self.max_area.value or None,
-        )
+        return {
+            "patch_size": size,
+            "keep_border_objects": self.keep_border.value,
+            "min_area": self.min_area.value,
+            "max_area": self.max_area.value or None,
+            "apply_mask": self.apply_mask.value,
+        }
 
 
 @dataclass
@@ -156,9 +158,9 @@ class PlaneControls:
 
     @classmethod
     def build(cls) -> PlaneControls:
-        """Return the controls at the defaults of :class:`cellpatcher.CommonConfig`."""
+        """Return the controls at CellPatcher's defaults (``defaults.toml``)."""
         return cls(
-            t_policy=_choice("T (time) points", PLANE_POLICIES, "keep"),
+            t_policy=_choice("T (time) points", PLANE_POLICIES, _defaults()["common"]["t_policy"]),
             t_index=_int("Time point index", 0),
         )
 
@@ -167,13 +169,12 @@ class PlaneControls:
         for control in (self.t_policy, self.t_index):
             style.set_visible(control, "T" in layout)
 
-    def common(self, summary: RunSummary) -> CommonConfig:
-        """Return the common settings: the run, the time policy and nothing about files."""
-        return CommonConfig(
-            preprocessing_run=str(summary.run),
-            t_policy=self.t_policy.value if "T" in summary.layout else "keep",
-            t_index=self.t_index.value if self.t_policy.value == "select" else None,
-        )
+    def settings(self, summary: RunSummary) -> dict:
+        """Return the time settings of ``common`` (the run's time points)."""
+        return {
+            "t_policy": self.t_policy.value if "T" in summary.layout else "keep",
+            "t_index": self.t_index.value if self.t_policy.value == "select" else None,
+        }
 
 
 @dataclass
@@ -190,14 +191,14 @@ class NormalizationControls:
 
     @classmethod
     def build(cls) -> NormalizationControls:
-        """Return the controls at the defaults of :class:`cellpatcher.NormalizationConfig`."""
-        defaults = NormalizationConfig()
+        """Return the controls at CellPatcher's defaults (``defaults.toml``)."""
+        defaults = _defaults()["common"]["normalization"]
         return cls(
-            enabled=_check("Normalize the patches"),
-            scope=_choice("Statistics from", SCOPES, defaults.scope),
-            method=_choice("Method", METHODS, defaults.method),
-            low=_float("Low percentile", defaults.percentile[0], 100),
-            high=_float("High percentile", defaults.percentile[1], 100),
+            enabled=_check("Normalize the patches", defaults["enabled"]),
+            scope=_choice("Statistics from", SCOPES, defaults["scope"]),
+            method=_choice("Method", METHODS, defaults["method"]),
+            low=_float("Low percentile", defaults["percentile"][0], 100),
+            high=_float("High percentile", defaults["percentile"][1], 100),
             per_time_point=_check("Normalize each time point separately"),
             raw=_check("Export the raw values (parameters in patches.csv)"),
         )
@@ -206,19 +207,19 @@ class NormalizationControls:
         """Return the controls in display order."""
         return [self.enabled, self.scope, self.method, self.low, self.high, self.per_time_point, self.raw]
 
-    def config(self, summary: RunSummary) -> NormalizationConfig:
-        """Return the normalization settings; the CSV scopes read the run's own table."""
+    def settings(self, summary: RunSummary) -> dict:
+        """Return the normalization settings (the run's own statistics); off: the defaults."""
         if not self.enabled.value:
-            return NormalizationConfig()
-        return NormalizationConfig(
-            enabled=True,
-            scope=self.scope.value,
-            method=self.method.value,
-            percentile=(self.low.value, self.high.value),
-            per_time_point=self.per_time_point.value,
-            export_values="raw" if self.raw.value else "normalized",
-            image_type=summary.image_type,
-        )
+            return {}
+        return {
+            "enabled": True,
+            "scope": self.scope.value,
+            "method": self.method.value,
+            "percentile": [self.low.value, self.high.value],
+            "per_time_point": self.per_time_point.value,
+            "export_values": "raw" if self.raw.value else "normalized",
+            "image_type": summary.image_type,
+        }
 
 
 @dataclass
@@ -246,18 +247,20 @@ class SettingsForm:
 
     @classmethod
     def build(cls) -> SettingsForm:
-        """Return the form at CellPatcher's defaults."""
+        """Return the form at CellPatcher's defaults (``defaults.toml``; the mode starts at cell)."""
+        defaults = _defaults()
+        grid, random, export = defaults["grid"], defaults["random"], defaults["common"]["export"]
         return cls(
             mode=_choice("Patching strategy", MODES, "cell"),
             mask_type=widgets.Dropdown(options=[], description="Mask type", style=WIDE),
             conversions=widgets.HTML(),
             cell=CellControls.build(),
-            grid_size=_int("Tile size (pixels)", 128, 1),
-            grid_overlap=_float("Overlap (fraction, 0 to <1)", 0.0, 0.99),
-            grid_partial=_check("Keep partial tiles at the edges"),
-            random_size=_int("Patch size (pixels)", 128, 1),
-            random_count=_int("Patches per image", 100, 1),
-            random_seed=_int("Seed (reproducible sampling)", 0),
+            grid_size=_int("Tile size (pixels)", grid["tile_size"], 1),
+            grid_overlap=_float("Overlap (fraction, 0 to <1)", grid["overlap"], 0.99),
+            grid_partial=_check("Keep partial tiles at the edges", grid["include_partial"]),
+            random_size=_int("Patch size (pixels)", random["patch_size"], 1),
+            random_count=_int("Patches per image", random["n_patches"], 1),
+            random_seed=_int("Seed (reproducible sampling)", random["seed"]),
             random_masks=_check("Sample only inside the masks"),
             planes=PlaneControls.build(),
             min_mean=_float("Minimum mean intensity (0: off)", 0.0),
@@ -265,13 +268,14 @@ class SettingsForm:
             pad=_check("Pad patches crossing the image edge to full size"),
             channels=widgets.SelectMultiple(options=[], description="Split channels", style=WIDE),
             normalization=NormalizationControls.build(),
-            file_format=_choice("Patch files", (("TIFF (.tif)", "tif"), ("NumPy (.npy)", "npy")), "tif"),
+            file_format=_choice("Patch files", FILE_FORMATS, export["image_format"]),
         )
 
     def set_run(self, summary: RunSummary) -> None:
         """Offer the run's mask types, channels and plane axes."""
         self.mask_type.options = list(summary.mask_types)
-        self.mask_type.value = summary.mask_types[0] if summary.mask_types else None
+        # Never chosen for the user among several: the run refuses an ambiguous mask type, as the core does.
+        self.mask_type.value = summary.mask_types[0] if len(summary.mask_types) == 1 else None
         self.channels.options = list(summary.channels)  # canonical channel IDs: chosen by ID, never by position
         self.channels.value = ()
         self.planes.show_for(summary.layout)
@@ -296,34 +300,48 @@ class SettingsForm:
         }
 
     def uses_masks(self) -> bool:
-        """Return whether the chosen settings read masks."""
+        """Return whether the form asks for a mask type: cell mode, and random mode with its box ticked.
+
+        Only which settings the form passes on; whether a run reads masks is decided from the
+        config, by :func:`cellpatcher.file_runs.masks_used`.
+        """
         return self.mode.value == "cell" or (self.mode.value == "random" and self.random_masks.value)
 
-    def config(self, summary: RunSummary, dataset_size: Callable[[str], int | str]) -> CellPatcherConfig:
-        """Return the settings as a file-run ``CellPatcherConfig`` for *summary*'s run.
+    def settings(self, summary: RunSummary, dataset_size: Callable[[str], int | str]) -> dict:
+        """Return the settings: :func:`~cellpatcher.settings.default_settings` changed by every control.
 
         Raises
         ------
         ValueError
-            From the config's own checks (for example a minimum area above the maximum).
+            From the settings' own checks (for example a minimum area above the maximum).
         """
-        mask_type = self.mask_type.value if self.uses_masks() else None
-        return CellPatcherConfig(
-            mode=self.mode.value,
-            common=self.planes.common(summary),
-            cell=self.cell.config(dataset_size),
-            grid=GridConfig(tile_size=self.grid_size.value, overlap=self.grid_overlap.value,
-                            include_partial=self.grid_partial.value),
-            random=RandomConfig(patch_size=self.random_size.value, n_patches=self.random_count.value,
-                                seed=self.random_seed.value),
-            filters=FilterConfig(min_mean_intensity=self.min_mean.value or None),
-            extraction=ExtractionConfig(
-                output_size=self.output_size.value or None,
-                pad_mode="constant" if self.pad.value else "clip",
-                apply_mask=self.mode.value == "cell" and self.cell.apply_mask.value,
-                split_channels=list(self.channels.value) or False,
-            ),
-            export=ExportConfig(enabled=True, image_format=self.file_format.value),
-            matching=MatchConfig(mask_type=mask_type),
-            normalization=self.normalization.config(summary),
-        )
+        from cellpatcher.settings import update_settings
+
+        mode = self.mode.value
+        changes = {
+            "common": {
+                "mode": mode,
+                **self.planes.settings(summary),
+                "filters": {"min_mean_intensity": self.min_mean.value or None},
+                "extraction": {
+                    "output_size": self.output_size.value or None,
+                    "pad_mode": "constant" if self.pad.value else "clip",
+                    "split_channels": list(self.channels.value) or False,
+                },
+                "export": {"image_format": self.file_format.value},
+                "matching": {"mask_type": self.mask_type.value if self.uses_masks() else None},
+                "normalization": self.normalization.settings(summary),
+            },
+            "cell": self.cell.settings(dataset_size),
+            "grid": {"tile_size": self.grid_size.value, "overlap": self.grid_overlap.value,
+                     "include_partial": self.grid_partial.value},
+            "random": {"patch_size": self.random_size.value, "n_patches": self.random_count.value,
+                       "seed": self.random_seed.value},
+        }
+        return update_settings(_defaults(), changes)
+
+    def config(self, summary: RunSummary, dataset_size: Callable[[str], int | str]) -> CellPatcherConfig:
+        """Return the :class:`~cellpatcher.CellPatcherConfig` of :meth:`settings`."""
+        from cellpatcher.settings import config_from_settings
+
+        return config_from_settings(self.settings(summary, dataset_size))

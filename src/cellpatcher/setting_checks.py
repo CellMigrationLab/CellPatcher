@@ -140,7 +140,9 @@ def check_cell_settings(cell: object) -> None:
     """Refuse a ``CellConfig`` with a bad choice, size or area bound, or ``exclude_border``."""
     check_choice(cell.center_on, CENTER_ON, "center_on")
     _check_binary_mask_policy(cell.binary_mask_policy)
-    if not isinstance(cell.patch_size, str) or cell.patch_size != "auto":
+    if isinstance(cell.patch_size, str) and cell.patch_size != "auto":
+        raise ValueError(f"cell.patch_size must be an integer >= 1 or 'auto'; got {cell.patch_size!r}.")
+    if cell.patch_size != "auto":
         check_integer(cell.patch_size, "patch_size", minimum=1)
     check_integer(cell.min_area, "min_area", minimum=1)
     if cell.max_area is not None:

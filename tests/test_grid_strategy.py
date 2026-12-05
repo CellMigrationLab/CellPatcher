@@ -162,15 +162,11 @@ def test_grid_partial_mode_is_checked_even_when_the_tile_exceeds_the_image(mode)
 
 
 def test_grid_clipped_partial_through_the_pipeline():
-    from cellpatcher.config import CellPatcherConfig
-    from cellpatcher.orchestration import apply_overrides
     from cellpatcher.pipeline import run_patching
     from tests.helpers import named
 
-    config = apply_overrides(
-        CellPatcherConfig(mode="grid"),
-        {"grid.tile_size": 16, "grid.include_partial": True, "grid.partial_mode": "clipped"},
-    )
+    grid = {"tile_size": 16, "include_partial": True, "partial_mode": "clipped"}
+    settings = {"common": {"mode": "grid"}, "grid": grid}
     image = np.zeros((40, 50), dtype=np.uint8)
-    result = run_patching(images=[image], config=config, image_metadata=named([image]))
+    result = run_patching(images=[image], settings=settings, image_metadata=named([image]))
     assert (_coverage(result.patches, (40, 50)) == 1).all()

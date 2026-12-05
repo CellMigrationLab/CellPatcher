@@ -163,17 +163,12 @@ def _kept_sides(
         return object_sides(mask, name)
     from morphobricks_preprocessing import border_labels
 
-    from cellpatcher.object_geometry import object_boxes
+    from cellpatcher.object_geometry import kept_objects, object_boxes
 
     boxes = object_boxes(mask, name)
     border = frozenset() if keep_border else border_labels(mask, name)
-    return {
-        int(label): int(side)
-        for label, side, area in zip(boxes.labels, boxes.side, boxes.area, strict=True)
-        if int(label) not in border
-        and (min_area is None or area >= min_area)
-        and (max_area is None or area <= max_area)
-    }
+    kept = kept_objects(boxes, border, exclude_border=not keep_border, min_area=min_area, max_area=max_area)
+    return {int(label): int(side) for label, side in zip(boxes.labels[kept], boxes.side[kept], strict=True)}
 
 
 def plane_text(key: Sequence[str], t: int | None, z: int | None) -> str:
@@ -246,20 +241,16 @@ def fit_max_object_extent(
         No object set, one named twice, a FOV key the run does not have, or a mask
         :func:`max_object_extent` refuses.
     """
-    from morphobricks_preprocessing import Capabilities, MaskRequest, Request
+    from morphobricks_preprocessing import MaskRequest, Request
 
-    from cellpatcher.run_request import _refusal_issue, check_resolver_version
-    from cellpatcher.statistics import PreprocessingCheckError
+    from cellpatcher.run_request import ask, capabilities, raise_refusals
 
     names = tuple(object_sets)
     if not names or len(set(names)) != len(names):
         raise ValueError("give the object sets to fit, each once")
     masks = tuple(MaskRequest(name, "objects", binary_mask_policy) for name in names)
-    capabilities = Capabilities(rgb_support=True, parent_labels_support=False)  # as every file run asks
-    resolved = inputs.resolve_request(Request(masks=masks, capabilities=capabilities))
-    check_resolver_version(resolved.provenance.resolver_version)
-    if resolved.refused:
-        raise PreprocessingCheckError([_refusal_issue(refusal, ()) for refusal in resolved.refusals])
+    resolved = ask(inputs, Request(masks=masks, capabilities=capabilities()))  # as every file run asks
+    raise_refusals(resolved)
     selections = _chosen(resolved.selections, fovs)
     kept = {"keep_border_objects": keep_border_objects, "min_area": min_area, "max_area": max_area}
     return {name: max_object_extent(_run_planes(inputs, selections, name), name, **kept) for name in names}

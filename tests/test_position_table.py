@@ -79,7 +79,7 @@ def _grid_config(output_dir, **common):
 
 def test_folder_run_writes_one_row_per_position(tmp_path):
     images, masks = cell_folders(tmp_path)
-    result = preprocessed_folder(images, mask_folder_path=masks, config=_cell_config(tmp_path / "out"))
+    result = preprocessed_folder(images, masks_root=masks, config=_cell_config(tmp_path / "out"))
 
     out = tmp_path / "out"
     assert result.position_table_file == str(out / POSITION_TABLE_FILENAME)
@@ -321,29 +321,14 @@ def _summary(rows):
     return [(*(r[column] for column in KEY), r["status"], r["n_patches"]) for r in rows]
 
 
-def test_tree_run_writes_positions_in_every_leaf_and_keeps_equal_basenames_apart(tmp_path):
-    raw, masks = cell_tree(tmp_path)
-    results = preprocessed_tree(raw, mask_root_path=masks, config=_cell_config(tmp_path / "out"))
-
-    rows = []
-    for leaf in results:
-        folder = tmp_path / "out" / leaf.relative_folder
-        assert leaf.result.position_table_file == str(folder / POSITION_TABLE_FILENAME)
-        rows.extend(_assert_positions_join(folder)[1])
-    assert [(r["condition"], r["biological_repeat"], r["technical_repeat"], r["position_id"], r["status"],
-             r["n_patches"]) for r in rows] == EXPECTED_TREE_ROWS
-
-
 def test_combined_tree_run_writes_one_positions_table(tmp_path):
     raw, masks = cell_tree(tmp_path)
-    results = preprocessed_tree(
-        raw, mask_root_path=masks, config=_cell_config(tmp_path / "out"), combine_metadata=True
-    )
+    result = preprocessed_tree(raw, masks_root=masks, config=_cell_config(tmp_path / "out"))
 
     out = tmp_path / "out"
     _, rows = _assert_positions_join(out)
     assert _summary(rows) == EXPECTED_TREE_ROWS
-    assert {leaf.result.position_table_file for leaf in results} == {str(out / POSITION_TABLE_FILENAME)}
+    assert result.position_table_file == str(out / POSITION_TABLE_FILENAME)
     assert sorted(path.relative_to(out).as_posix() for path in out.rglob("*.csv")) == [
         "images.csv", "patches.csv", "positions.csv",
     ]

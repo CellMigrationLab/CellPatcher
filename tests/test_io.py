@@ -2,36 +2,15 @@
 import numpy as np
 import pytest
 
+from cellpatcher import CellPatcherConfig
+from cellpatcher.config import CommonConfig, GridConfig
 from cellpatcher.file_runs import validate_image_and_mask_folders
 from cellpatcher.io import (
-    list_supported_files,
     read_array,
     write_array,
 )
+from cellpatcher.settings import config_from_settings, default_settings, load_settings, save_settings
 from tests.helpers import file_run_config, passed_on, preprocess, write_tiff
-
-
-def test_list_supported_files_sorted_and_filtered(tmp_path):
-    (tmp_path / "b.TIFF").write_bytes(b"x")
-    (tmp_path / "a.tif").write_bytes(b"x")
-    (tmp_path / "c.txt").write_text("x")
-    files = list_supported_files(tmp_path)
-    assert [p.name for p in files] == ["a.tif", "b.TIFF"]
-
-
-def test_list_supported_files_refuses_the_image_formats_no_longer_read(tmp_path):
-    # Owner decision of 2026-10-30 (#45): images are TIFF or OME-Zarr, as the preprocessing
-    # brick discovers them. The former formats are refused by name, never skipped.
-    (tmp_path / "a.tif").write_bytes(b"x")
-    (tmp_path / "b.npy").write_bytes(b"x")
-    (tmp_path / "c.PNG").write_bytes(b"x")
-    with pytest.raises(ValueError, match=r"2 image\(s\) in a format CellPatcher no longer reads: b.npy, c.PNG"):
-        list_supported_files(tmp_path)
-
-
-def test_list_supported_files_rejects_missing_folder(tmp_path):
-    with pytest.raises(ValueError):
-        list_supported_files(tmp_path / "missing")
 
 
 def test_read_write_array_npy_roundtrip(tmp_path):
@@ -86,18 +65,7 @@ def test_write_read_tiff_roundtrip(tmp_path):
         pytest.skip("tifffile not available")
 
 
-def test_list_supported_files_with_custom_extensions(tmp_path):
-    (tmp_path / "a.npy").write_bytes(b"x")
-    (tmp_path / "b.csv").write_text("x")
-    files = list_supported_files(tmp_path, supported_extensions={".csv"})
-    assert [p.name for p in files] == ["b.csv"]
-
-
-from cellpatcher import CellPatcherConfig
-from cellpatcher.config import CommonConfig, GridConfig
-
-
-def test_run_patching_pipeline_folder_cell_mode(tmp_path):
+def test_patch_run_folder_cell_mode(tmp_path):
     img_dir = tmp_path / "images"
     mask_dir = tmp_path / "masks"
     img_dir.mkdir()
@@ -113,41 +81,36 @@ def test_run_patching_pipeline_folder_cell_mode(tmp_path):
     config = file_run_config(CellPatcherConfig(mode="cell"), img_dir, masks=mask_dir)
     config.cell.patch_size = 8
 
-    result = run_patching_pipeline(img_dir, mask_folder_path=mask_dir, config=config)
+    result = patch_run(img_dir, masks_root=mask_dir, config=config)
     assert len(result.patches) == 1
 
 
-def test_run_patching_pipeline_folder_cell_requires_masks(tmp_path):
+def test_patch_run_folder_cell_requires_masks(tmp_path):
     img_dir = tmp_path / "images"
     img_dir.mkdir()
     write_array(img_dir / "a.tif", np.zeros((8, 8), dtype=np.float32), axes="YX")
 
     config = file_run_config(CellPatcherConfig(mode="cell"), img_dir)  # a run without masks
     with pytest.raises(ValueError, match="mode='cell' reads masks, but the preprocessing run .* recorded none"):
-        run_patching_pipeline(img_dir, config=config)
+        patch_run(img_dir, config=config)
 
-from cellpatcher.orchestration import (
-    load_config,
-    run_patching_condition_repeat_tree,
-    run_patching_pipeline,
-    save_default_config,
-)
+from cellpatcher.orchestration import patch_run
 
 
-def test_run_patching_pipeline_folder_grid_mode(tmp_path):
+def test_patch_run_folder_grid_mode(tmp_path):
     img_dir = tmp_path / "images"
     img_dir.mkdir()
     write_array(img_dir / "a.tif", np.arange(64).reshape(8, 8), axes="YX")
 
     config = file_run_config(CellPatcherConfig(mode="grid"), img_dir)
     config.grid.tile_size = 4
-    result = run_patching_pipeline(img_dir, config=config)
+    result = patch_run(img_dir, config=config)
     assert len(result.patches) == 4
 
 
 @pytest.mark.parametrize("mode", ["grid", "whole_fov"])
 def test_grid_and_whole_fov_folder_runs_take_a_moved_masks_folder(tmp_path, mode):
-    """Owner decision 3 (2026-11-02): as in the tree run, mask_folder_path says where the run's masks
+    """Owner decision 3 (2026-11-02): the masks_root given says where the run's masks
     folder is now; the masks are checked there and never read. Old main refused it for these modes."""
     import shutil
 
@@ -160,14 +123,14 @@ def test_grid_and_whole_fov_folder_runs_take_a_moved_masks_folder(tmp_path, mode
     config.grid.tile_size = 4
     shutil.move(mask_dir, tmp_path / "moved")
     with pytest.raises(PreprocessingCheckError) as refused:
-        run_patching_pipeline(img_dir, config=config)  # checked where the run recorded it: gone
+        patch_run(img_dir, config=config)  # checked where the run recorded it: gone
     # Spec ADR 0007: no recorded mask where the run read them is RUN_FOLDER_MOVED, naming that masks root.
     passed_on(refused, "RUN_FOLDER_MOVED", (str(mask_dir),))
-    result = run_patching_pipeline(img_dir, config=config, mask_folder_path=tmp_path / "moved")
+    result = patch_run(img_dir, config=config, masks_root=tmp_path / "moved")
     assert result.patches and all(patch.mask_file is None for patch in result.patches)
 
 
-def test_run_patching_pipeline_random_mode_with_optional_mask(tmp_path):
+def test_patch_run_random_mode_with_optional_mask(tmp_path):
     """random mode accepts an optional mask folder to restrict sampling region."""
     img_dir = tmp_path / "images"
     mask_dir = tmp_path / "masks"
@@ -185,11 +148,11 @@ def test_run_patching_pipeline_random_mode_with_optional_mask(tmp_path):
     config.random.patch_size = 4
     config.random.n_patches = 5
     config.random.seed = 0
-    result = run_patching_pipeline(img_dir, config=config, mask_folder_path=mask_dir)
+    result = patch_run(img_dir, config=config, masks_root=mask_dir)
     assert len(result.patches) == 5
 
 
-def test_run_patching_pipeline_random_mode_without_mask(tmp_path):
+def test_patch_run_random_mode_without_mask(tmp_path):
     """random mode works without a mask folder."""
     img_dir = tmp_path / "images"
     img_dir.mkdir()
@@ -198,23 +161,23 @@ def test_run_patching_pipeline_random_mode_without_mask(tmp_path):
     config = file_run_config(CellPatcherConfig(mode="random"), img_dir)
     config.random.patch_size = 4
     config.random.n_patches = 3
-    result = run_patching_pipeline(img_dir, config=config)
+    result = patch_run(img_dir, config=config)
     assert len(result.patches) == 3
 
 
-def test_save_and_load_default_config(tmp_path):
+def test_save_and_load_default_settings(tmp_path):
     config_path = tmp_path / "cellpatcher_config.json"
-    save_default_config(config_path)
-    loaded = load_config(config_path)
+    save_settings(default_settings(), config_path)
+    loaded = config_from_settings(load_settings(config_path))
     assert isinstance(loaded, CellPatcherConfig)
     assert loaded.mode == "cell"
 
 
-def test_load_config_nested_types_are_dataclasses(tmp_path):
-    """load_config must reconstruct all nested sub-configs as dataclass instances."""
+def test_loaded_settings_give_nested_dataclasses(tmp_path):
+    """The settings' config holds every nested sub-config as a dataclass instance."""
     config_path = tmp_path / "cfg.json"
-    save_default_config(config_path)
-    loaded = load_config(config_path)
+    save_settings(default_settings(), config_path)
+    loaded = config_from_settings(load_settings(config_path))
 
     assert isinstance(loaded.common, CommonConfig)
     assert isinstance(loaded.grid, GridConfig)
@@ -223,34 +186,28 @@ def test_load_config_nested_types_are_dataclasses(tmp_path):
     assert loaded.grid.tile_size == 128
 
 
-def test_load_config_is_usable_for_patching(tmp_path):
-    """A config saved and loaded must work end-to-end with run_patching_pipeline."""
+def test_loaded_settings_are_usable_for_patching(tmp_path):
+    """Settings saved and loaded work end to end with the file run."""
     img_dir = tmp_path / "images"
     img_dir.mkdir()
     write_array(img_dir / "a.tif", np.arange(64).reshape(8, 8), axes="YX")
 
     config_path = tmp_path / "cfg.json"
-    save_default_config(config_path)
-    loaded = load_config(config_path)
+    save_settings(default_settings(), config_path)
     # Switch to grid so no mask folder is needed
-    loaded.mode = "grid"
+    loaded = config_from_settings(load_settings(config_path, mode="grid"))
     loaded.grid.tile_size = 4
     file_run_config(loaded, img_dir)
 
-    result = run_patching_pipeline(img_dir, config=loaded)
+    result = patch_run(img_dir, config=loaded)
     assert len(result.patches) == 4
 
 
 # ---------------------------------------------------------------------------
-# Issue #45/#46: ambiguous pairs are refused; system files are skipped
+# Issue #45: ambiguous pairs are refused
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("name", ["._a.tif", ".hidden.tif"])
-def test_list_supported_files_skips_system_files(tmp_path, name):
-    (tmp_path / "a.tif").write_bytes(b"x")
-    (tmp_path / name).write_bytes(b"x")
-    assert [p.name for p in list_supported_files(tmp_path)] == ["a.tif"]
 
 
 def _folders(tmp_path, images, masks):
@@ -341,22 +298,15 @@ def test_a_mask_the_run_did_not_pair_is_refused_not_dropped(tmp_path):
         validate_image_and_mask_folders(img_dir, mask_dir, preprocessing_run=run)
 
 
-def test_a_folder_run_refuses_a_folder_of_image_subfolders(tmp_path):
-    img_dir, _ = _folders(tmp_path, ["ctrl/a.tif", "treated/b.tif"], [])
-    config = file_run_config(CellPatcherConfig(mode="grid", grid=GridConfig(tile_size=4)), img_dir)
-    with pytest.raises(ValueError, match=r"run has 2 conditions or biological repeats.*run_patching_condition_repeat_tree"):
-        run_patching_pipeline(img_dir, config=config)
-
-
 def test_the_former_matching_options_are_unknown_keywords(tmp_path):
     # Removed in v0.1.1 (D86); since the compatibility sweep (CP-7) plain unexpected keywords.
     img_dir, mask_dir = _folders(tmp_path, ["a.tif"], ["a_mask.tif"])
     with pytest.raises(TypeError, match="strategy"):
         validate_image_and_mask_folders(img_dir, mask_dir, strategy="exact_or_suffix")
     with pytest.raises(TypeError, match="case_sensitive"):
-        run_patching_pipeline(img_dir, mask_folder_path=mask_dir, case_sensitive=False)
+        patch_run(img_dir, masks_root=mask_dir, case_sensitive=False)
     with pytest.raises(TypeError, match="mask_suffixes"):
-        run_patching_condition_repeat_tree(img_dir, mask_root_path=mask_dir, mask_suffixes=("_mask",))
+        patch_run(img_dir, masks_root=mask_dir, mask_suffixes=("_mask",))
 
 
 def test_the_former_matchers_are_gone():
@@ -389,4 +339,4 @@ def test_mask_axes_cannot_read_a_named_z_stack_as_label_channels(tmp_path, mask_
     config.common.mask_axes = mask_axes
     config.cell.exclude_border = False
     with pytest.raises(ValueError, match=rf"common\.mask_axes='{mask_axes}': each image's \(and mask's\) axes are the roles"):
-        run_patching_pipeline(img_dir, config=config, mask_folder_path=mask_dir)
+        patch_run(img_dir, config=config, masks_root=mask_dir)

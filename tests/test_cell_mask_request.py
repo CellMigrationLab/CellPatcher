@@ -20,7 +20,7 @@ import numpy as np
 import pytest
 
 from cellpatcher.config import CellPatcherConfig
-from cellpatcher.orchestration import run_patching_condition_repeat_tree, run_patching_pipeline
+from cellpatcher.orchestration import patch_run
 from cellpatcher.statistics import PreprocessingCheckError
 from tests.helpers import describe_experiment, survey_experiment
 from tests.test_described_ids import _described_run
@@ -81,8 +81,7 @@ def v08(tmp_path):
 
 
 def _tree(run, config):
-    return [patch for leaf in run_patching_condition_repeat_tree(run.experiment, config=config) for patch in
-            leaf.result.patches]
+    return patch_run(run.experiment, config=config).patches
 
 
 def _record(mask_id):
@@ -116,7 +115,7 @@ def test_v08_p27_a_b_c_binary_region_as_objects(v08, tmp_path, monkeypatch):
     assert reads["read_objects"] == 4 and reads["read_mask"] == 0  # one plane per image, never read raw
     assert len(patches) == 4 and {p.label_id for p in patches} == {1}  # one region of 1s in each of 4 images
     assert {p.object_set for p in patches} == {"TumorRegion"}  # the object set is the mask ID (issue #145)
-    saved = json.loads((tmp_path / "b" / "CTRL" / "rep1" / "run_config.json").read_text("utf-8"))
+    saved = json.loads((tmp_path / "b" / "run_config.json").read_text("utf-8"))
     assert saved["matching"]["mask_id"] == "TumorRegion"
     assert saved["cell"]["binary_mask_policy"] == "connected_components"  # the request field, as given
     assert "binary_mask_connectivity" not in saved["cell"]  # Spec ADR 0005 BM1: no setting
@@ -137,7 +136,7 @@ def test_v08_an_instances_mask_is_read_as_stored(v08, tmp_path, monkeypatch):
         patches = _tree(v08, _cell_config(v08.output, tmp_path / "out", mask_id="Nuclei"))
     assert reads["read_objects"] == 4 and reads["read_mask"] == 0  # the objects use reads read_objects
     assert len(patches) == 8 and {p.label_id for p in patches} == {1, 2}  # two labelled squares per image
-    saved = json.loads((tmp_path / "out" / "CTRL" / "rep1" / "run_config.json").read_text("utf-8"))
+    saved = json.loads((tmp_path / "out" / "run_config.json").read_text("utf-8"))
     assert saved["mask_conversions"] == []  # an instances mask has no record
     # the mask type chooses the declared mask of that source type when no mask ID is given
     by_type = _tree(v08, _cell_config(v08.output, mask_type="nuclei"))
@@ -223,7 +222,7 @@ def _two_blob_run(tmp_path, representation):
 
 
 def _patches(images, masks, config):
-    return run_patching_pipeline(images, config=config, mask_folder_path=masks).patches
+    return patch_run(images, config=config, masks_root=masks).patches
 
 
 def test_the_two_blob_binary_mask_is_two_objects_with_the_policy(tmp_path):
@@ -235,7 +234,7 @@ def test_the_two_blob_binary_mask_is_two_objects_with_the_policy(tmp_path):
     config.common.extract_arrays = True
     config.extraction.apply_mask = True
     with pytest.warns(UserWarning, match="8-connected"):
-        result = run_patching_pipeline(images, config=config, mask_folder_path=masks)
+        result = patch_run(images, config=config, masks_root=masks)
     assert [(p.label_id, p.area_px, (p.y0, p.x0)) for p in result.patches] == [(1, 9, (2, 2)), (2, 9, (10, 10))]
     for array in result.patch_arrays:
         assert int(np.count_nonzero(array)) == 9  # each patch keeps its own object's pixels
@@ -295,8 +294,8 @@ def test_f01_corner_touching_blobs_are_one_object_8_connected(tmp_path):
 
 def test_f01_a_config_with_binary_mask_connectivity_is_refused_as_an_unknown_key(tmp_path):
     # AR10: removed keys are refused by name, never mapped (1 gave 4-connected objects before).
-    from cellpatcher import load_config
     from cellpatcher.config import CellConfig
+    from tests.helpers import load_run_config
 
     with pytest.raises(TypeError, match="binary_mask_connectivity"):
         CellConfig(binary_mask_connectivity=2)
@@ -311,7 +310,7 @@ def test_f01_a_config_with_binary_mask_connectivity_is_refused_as_an_unknown_key
     data["cell"]["binary_mask_connectivity"] = 2
     path.write_text(json.dumps(data), "utf-8")
     with pytest.raises(TypeError, match="binary_mask_connectivity"):
-        load_config(path)
+        load_run_config(path)
     with pytest.raises(ValueError, match="binary_mask_connectivity"):
         cp_settings.load_settings(path)
     # A settings file (Spec ADR 0011): refused by name too.
@@ -390,7 +389,7 @@ def test_cp1_a_mask_free_run_without_channels_checks_the_resolver_version_before
     assert str(raised.value) == str(refuse_resolver_version(version, [3]))
     assert not (tmp_path / "tree").exists()  # no output, no run_config.json
     with pytest.raises(ValueError) as raised:
-        run_patching_pipeline(v08.experiment, config=_mask_free_config(v08.output, mode, tmp_path / "folder"))
+        patch_run(v08.experiment, config=_mask_free_config(v08.output, mode, tmp_path / "folder"))
     assert raised.value.code == "RESOLVER_VERSION_UNSUPPORTED"
     assert not (tmp_path / "folder").exists()
 
@@ -473,10 +472,7 @@ def test_the_read_guard_of_read_objects_is_raised_unchanged(tmp_path, monkeypatc
 # --- F3 (v0.7.1): run_config.json never writes missing conversion provenance as [] ----------------------------
 
 
-@pytest.mark.parametrize("combine", [False, True])
-def test_f3_a_file_run_whose_conversion_record_is_missing_is_refused_not_written_as_empty(
-    v08, tmp_path, monkeypatch, combine
-):
+def test_f3_a_file_run_whose_conversion_record_is_missing_is_refused_not_written_as_empty(v08, tmp_path, monkeypatch):
     """v0.7.0 wrote ``recalled_conversions(...) or ()``: a file run with no record of the resolver's
     ``mask_conversions`` in its session got ``"mask_conversions": []``, as if the resolver had recorded none."""
     import cellpatcher.file_runs as file_runs
@@ -484,7 +480,7 @@ def test_f3_a_file_run_whose_conversion_record_is_missing_is_refused_not_written
     monkeypatch.setattr(file_runs, "remember_conversions", lambda output_folder, records: None)
     config = _mask_free_config(v08.output, "grid", tmp_path / "out")
     with pytest.raises(RuntimeError, match="mask_conversions"):
-        run_patching_condition_repeat_tree(v08.experiment, config=config, combine_metadata=combine)
+        patch_run(v08.experiment, config=config)
     assert not list((tmp_path / "out").rglob("run_config.json"))
     assert not list((tmp_path / "out").rglob("patches.csv"))
 
@@ -501,7 +497,7 @@ def test_f3_only_a_real_empty_resolver_record_writes_an_empty_list(v08, tmp_path
 
     monkeypatch.setattr(RunInputs, "resolve_request", resolve_request)
     config = _mask_free_config(v08.output, "grid", tmp_path / "out")
-    run_patching_condition_repeat_tree(v08.experiment, config=config, combine_metadata=True)
+    patch_run(v08.experiment, config=config)
     data = json.loads((tmp_path / "out" / "run_config.json").read_text("utf-8"))
     assert answers and all(answer.provenance.mask_conversions == () for answer in answers)
     assert data["mask_conversions"] == []

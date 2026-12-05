@@ -94,7 +94,7 @@ def validate_object_set(value, *, name: str = "common.object_set") -> None:
 def resolve_object_set(meta, common) -> str:
     """The ``object_set`` of a cell-mode image.
 
-    Precedence: ``image_metadata["object_set"]`` (folder and tree runs put
+    Precedence: ``image_metadata["object_set"]`` (file runs put
     the description's mask ID there, see ``file_runs.fov_metadata``), then
     ``common.object_set``, then :data:`DEFAULT_OBJECT_SET` (``"mask"``).
     """

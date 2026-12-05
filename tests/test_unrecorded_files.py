@@ -14,7 +14,7 @@ import pytest
 import tifffile
 
 from cellpatcher import CellPatcherConfig, validate_image_and_mask_folders
-from cellpatcher.orchestration import run_patching_condition_repeat_tree, run_patching_pipeline
+from cellpatcher.orchestration import patch_run
 from cellpatcher.statistics import PreprocessingCheckError
 from tests.helpers import passed_on
 
@@ -44,7 +44,7 @@ def test_an_image_added_after_the_run_is_refused_not_skipped(tmp_path):
     run = _clean_run(tmp_path)
     _add_image(run, "ctrl/rep1/new.tif")
     with pytest.raises(PreprocessingCheckError) as refused:
-        run_patching_condition_repeat_tree(run.experiment, config=_config(run))
+        patch_run(run.experiment, config=_config(run))
     refusal = passed_on(refused, "RUN_FOLDER_UNRECORDED", ["ctrl/rep1/new.tif"])  # Spec ADR 0007, by kind
     assert (tuple(refusal.files.images), tuple(refusal.files.masks)) == (("ctrl/rep1/new.tif",), ())
 
@@ -54,7 +54,7 @@ def test_an_image_added_after_the_run_is_refused_in_a_folder_run(tmp_path):
     run = _clean_run(tmp_path)
     _add_image(run, "drug/rep1/new.tif")
     with pytest.raises(PreprocessingCheckError) as refused:
-        run_patching_pipeline(run.experiment, config=_config(run))
+        patch_run(run.experiment, config=_config(run))
     passed_on(refused, "RUN_FOLDER_UNRECORDED", ["drug/rep1/new.tif"])
 
 
@@ -65,7 +65,7 @@ def test_a_mask_added_after_the_run_is_refused(tmp_path):
     added.parent.mkdir(parents=True)
     added.write_bytes((run.masks / "Cells" / "ctrl" / "rep1" / "a.tif").read_bytes())
     with pytest.raises(PreprocessingCheckError) as refused:
-        run_patching_condition_repeat_tree(run.experiment, config=_config(run, "cell"), mask_root_path=run.masks)
+        patch_run(run.experiment, config=_config(run, "cell"), masks_root=run.masks)
     refusal = passed_on(refused, "RUN_FOLDER_UNRECORDED", ["Nuclei/ctrl/rep1/a.tif"])  # a mask, not an image
     assert (tuple(refusal.files.images), tuple(refusal.files.masks)) == ((), ("Nuclei/ctrl/rep1/a.tif",))
 
@@ -88,7 +88,7 @@ def test_a_run_with_ome_zarr_images_without_the_zarr_package_is_refused_with_the
     run = _clean_run(tmp_path)
     monkeypatch.setattr(run_inputs, "unrecorded_files", zarr_missing)
     with pytest.raises(PreprocessingCheckError, match="zarr package is not installed") as refused:
-        run_patching_condition_repeat_tree(run.experiment, config=_config(run))
+        patch_run(run.experiment, config=_config(run))
     (issue,) = refused.value.issues
     assert issue.code == "zarr_extra_missing"
     assert "cellpatcher[zarr]" in issue.action
@@ -105,5 +105,5 @@ def test_a_run_recording_a_mask_without_axes_is_refused_when_opened(tmp_path):
     manifest["masks"]["files"][0]["roles"] = []
     manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
     with pytest.raises(PreprocessingCheckError, match="recorded 1 mask without axes") as refused:
-        run_patching_condition_repeat_tree(run.experiment, config=_config(run, "cell"), mask_root_path=run.masks)
+        patch_run(run.experiment, config=_config(run, "cell"), masks_root=run.masks)
     assert [issue.code for issue in refused.value.issues] == ["preprocessing_run_refused"]

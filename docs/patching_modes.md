@@ -18,7 +18,7 @@ The overview figure uses the bundled real TIFF fixture so you can compare every 
 ## Important: patching modes generate 2D Y/X regions
 
 `cell`, `random`, `grid`, and `whole_fov` all define how **2D `Y/X` regions** are generated.
-If you want every T frame, expand the series first (a Z stack is refused, issue #83) with:
+If you want every T frame, expand the series first (an image with more than one Z plane is refused) with:
 
 - `iter_image_planes_for_patching`
 - `iter_cell_planes_for_patching`
@@ -29,52 +29,63 @@ Treat this as explicit plane-by-plane preprocessing, **not** true volumetric 3D 
 
 Cell mode creates one patch per segmented object/cell. An **`instances`** mask is used as given: each
 non-zero integer value is one object (an `instances` mask holding 0 and 1 is one object). CellPatcher labels no
-mask (Spec ADR 0005). A mask the run's description declares **`binary`** has no object ids and is refused
-(`A_MASK_NOT_INSTANCES`, from the run's resolver, before any pixel is read), unless the file run's request sets
-`binary_mask_policy="connected_components"` explicitly (there is no default): the resolver records the conversion
-(8-connected, fixed: two blobs touching at a corner are one object), preprocessing's `RunInputs.read_objects`
-applies it, a warning shows it, and `run_config.json` copies the record under `mask_conversions`. A policy on a mask
-that is not `binary` is the resolver's own `ValueError`; a conversion of a Z-stack is `A_VOLUME_NOT_SUPPORTED`.
-In memory (`run_patching`, the object scan and `CellSegmentationStrategy` called directly) an object set is a plain
-integer NumPy array, used as stored: a boolean, float or other array, a list or None is `A_MASK_NOT_INSTANCES`, and
-`binary_mask_policy` is refused. Labels above the int32 maximum are refused.
+mask.
 
-> **An in-memory 0/1 mask is one object (decision D47, kept on 17 November 2026, issue #124).** An array in
-> memory carries no representation, and its values cannot tell a region from instance labels, so CellPatcher
-> takes every integer array as instance labels and never labels it: a 0/1 or 0/255 integer mask is **one**
-> object, however many separate regions it has. A region such as a tissue mask passed to cell mode therefore
-> gives one large patch, without a refusal. Pass instance labels (preprocessing's `label_binary` in memory, or its recorded
-> `binary_to_instances` conversion), or use a described file run, where a mask declared `binary` is refused as
-> objects unless `binary_mask_policy` is set. See `docs/plan.md` §13, D47.
+- **Run folder (`run_folder`):** a mask the run's description declares **`binary`** has no object IDs and is
+  refused (`A_MASK_NOT_INSTANCES`, before any pixel is read), unless `cell.binary_mask_policy =
+  "connected_components"` is set (there is no default). The conversion is 8-connected and fixed: two blobs
+  touching at a corner are one object. Preprocessing's `RunInputs.read_objects` applies it, a warning shows it,
+  and `run_config.json` records it under `mask_conversions`. A policy on a mask that is not `binary` is a
+  `ValueError`; a conversion of a Z-stack is `A_VOLUME_NOT_SUPPORTED`.
+- **In memory (`run_patching`, the object scan, `CellSegmentationStrategy`):** an object set is a plain
+  integer NumPy array, used as stored. A boolean, float or other array, a list or None is
+  `A_MASK_NOT_INSTANCES`, and `binary_mask_policy` is refused.
 
-Key parameters to know:
+Labels above the int32 maximum are refused.
 
-- `patch_size`
-- `exclude_border`
-- `center_on`
-- `min_area` / `max_area`
-- `binary_mask_policy` (file runs only: the request field passed to the resolver)
-- `matching.mask_id` (file runs: the description's mask ID of the object set)
-- `apply_mask` (in `ExtractionConfig`)
-- `mask_fill_value` (fill value used when `apply_mask=True`)
-- one label layer per mask: an in-memory label array may have a C axis of length 1 (named in `common.mask_axes`), and a mask of several layers is refused, never one layer chosen by its position (owner decision of 13 November 2026; `mask_channel` was removed). Mask files with a channel axis are refused: save one mask type per file, e.g. `<image>_cells.tif` and `<image>_nuclei.tif`
-- labels must resolve to one 2D `YX` plane (use preprocessing helpers for C/Z/T labels)
+> **An in-memory 0/1 mask is one object.** An array in memory carries no representation, and its values
+> cannot tell a region from instance labels, so CellPatcher takes every integer array as instance labels and
+> never labels it: a 0/1 or 0/255 integer mask is **one** object, however many separate regions it has. A
+> region such as a tissue mask passed to cell mode therefore gives one large patch, without a refusal. Pass
+> instance labels (preprocessing's `label_binary` in memory, or its recorded `binary_to_instances`
+> conversion), or patch a run folder, where a mask declared `binary` is refused as objects unless
+> `cell.binary_mask_policy` is set.
+
+Key parameters, all in the `[cell]` section of the settings:
+
+| Setting | Meaning | Config field (`config=`) |
+|---|---|---|
+| `patch_size` | Side of the square patch, or `"auto"` | `CellConfig.patch_size` |
+| `keep_border_objects` | Keep objects touching the image border (default `false`) | `CellConfig.exclude_border` (its inverse) |
+| `center_on` | `bbox_center` or `centroid` | `CellConfig.center_on` |
+| `min_area` / `max_area` | Object area limits (px²) | `CellConfig.min_area` / `max_area` |
+| `binary_mask_policy` | Run folder only: `connected_components` for a `binary` mask | `CellConfig.binary_mask_policy` |
+| `mask_id` | Run folder: the description's mask ID of the objects | `MatchConfig.mask_id` |
+| `apply_mask` | Blank the pixels outside the object | `ExtractionConfig.apply_mask` |
+| `mask_fill_value` | Value `apply_mask` writes | `ExtractionConfig.mask_fill_value` |
+| `object_set` | The object set's name in `patch_id` | `CommonConfig.object_set` |
+
+Masks have one label layer. An in-memory label array may have a C axis of length 1 (named in
+`common.mask_axes` of a config); a mask of several layers is refused, never one layer chosen by its position.
+Mask files with a channel axis are refused: save one mask type per file, e.g. `<image>_cells.tif` and
+`<image>_nuclei.tif`. Labels must resolve to one 2D `YX` plane (use the preprocessing helpers for C/Z/T labels).
 
 Notes:
 
-- `patch_size="auto"` is per-object adaptive sizing.
+- `patch_size="auto"` sizes each patch to its own object in `run_patching`; on a run folder (`run_folder`,
+  `cellpatcher run`, the notebook) it is one size fitted to the run's largest kept object.
 - `scan_cell_patch_size(...)` gives dataset-level recommendations for a fixed patch size.
 - `recommended_size("max")` returns the largest included bounding-box square size across the dataset — closest to legacy fixed-size behavior.
 - `recommended_size("p95")` returns the 95th-percentile square size — often a practical compromise for model workflows.
 - Other scan summaries are also available for tuning: `recommended_size("median")`, `recommended_size("mean")`, and `recommended_size("p90")`.
-- `apply_mask=True` clears pixels outside the selected label before resize/export.
+- `apply_mask = true` clears pixels outside the selected label before resize/export.
 
 Common pitfalls:
 
-- Wrong `image_axes` / `mask_axes`.
-- Passing a binary mask: give instance labels in memory (a 0/1 integer array is one object, D47); in a file run declare it `binary` and set `binary_mask_policy="connected_components"` (whose computed labels are not the mask's values).
+- Wrong `image_axes` / `mask_axes` (in-memory configs).
+- Passing a binary mask: give instance labels in memory (a 0/1 integer array is one object); on a run folder declare it `binary` and set `cell.binary_mask_policy = "connected_components"` (whose computed labels are not the mask's values).
 - Picking a global patch size without scanning first.
-- Expecting border-touching objects when `exclude_border=True` (default): it skips objects whose *bounding boxes* touch the image border, not patches.
+- Expecting border-touching objects with `keep_border_objects = false` (the default): it skips objects whose *bounding boxes* touch the image border, not patches.
 
 ### Cell mode figure
 
@@ -89,24 +100,24 @@ which other files are in the run.
 - Optional `masks` can restrict sampling to allowed regions.
 - Sampling is **with replacement**, so duplicate regions are possible.
 
-Key parameters:
+Key parameters (in the `[random]` section of the settings):
 
 - `patch_size`
 - `n_patches`
-- `seed`
+- `seed` and `seed_scope`
 - optional sampling mask (`masks=...`) with `min_mask_fraction`: the least share of each patch in the mask. Unset (the default), any overlap is accepted; an explicit `0` means the mask excludes nothing and the rectangles are those without it
 
 Common pitfalls:
 
 - Very sparse masks can make valid sampling difficult.
 - A sampling mask, like every region (fraction masks and `WindowedMask` too), is checked by normalization's
-  `regions.check_region` (Spec ADR 0005 BM7): a 2-D integer or boolean NumPy array of the plane's shape, its
+  `regions.check_region`: a 2-D integer or boolean NumPy array of the plane's shape, its
   non-zero pixels inside, never labelled. A float mask (a probability map) is refused with `MASK_REGION_INVALID`:
   threshold it first.
-- An empty sampling mask (no non-zero pixel) gives that image no patch, never an error (Spec ADR 0005 BM8): with
+- An empty sampling mask (no non-zero pixel) gives that image no patch, never an error: with
   `min_mask_fraction` unset, `0` or `> 0` the image is listed in `images.csv` and `positions.csv` with the reason
   `empty_region`, and the other images of the run are patched as without it. An explicit `0` excludes nothing from a
-  non-empty mask only (since v0.7.1; v0.7.0 drew an empty mask at `0` as no mask).
+  non-empty mask only.
 - If a non-empty sampling mask is too small or too sparse for `min_mask_fraction > 0`, random mode can fail after too many attempts to find valid patches (`SamplingExhaustedError`).
 - No `seed` means non-deterministic outputs.
 - Duplicate patches are valid behavior.
@@ -121,7 +132,7 @@ For C/Z/T data, patching modes are 2D Y/X; see `preprocessing.md`.
 
 Grid mode performs deterministic tiling across each image.
 
-Key parameters:
+Key parameters (in the `[grid]` section of the settings):
 
 - `tile_size`
 - `overlap`
@@ -152,7 +163,7 @@ Great for:
 - full-image export
 - downstream workflows expecting one standardized resized image per field
 
-You can still apply extraction/resizing/export settings.
+You can still apply extraction/resizing/export settings. `whole_fov.square_cover = true` also adds the squares of the short side that cover each field of view.
 
 Common pitfalls:
 
@@ -175,13 +186,16 @@ These docs figures are derived from the same demo fixture image and labels:
 
 Mode chooses **where** patches come from. The rest of the pipeline controls **what happens next**:
 
-- `FilterConfig`: remove candidate regions by intensity/foreground criteria.
-- `ExtractionConfig`: extract arrays, set `output_size`, set `pad_mode`, optionally `apply_mask` in cell mode.
-- `ExportConfig`: write patch files (`image_format`) and optional metadata CSV.
+- `common.filters`: remove candidate regions by intensity/foreground criteria (on raw values).
+- `common.extraction`: set `output_size`, `pad_mode`, `split_channels`; `cell.apply_mask` in cell mode.
+- `common.normalization`: normalize the patches with the preprocessing run's statistics ([Normalization](normalization.md)).
+- `common.export`: patch file format (`image_format`) and the tables.
 
-Typical flow: generate regions → filter → extract → apply mask (cell mode only) → resize → export + metadata.
+Order: generate regions → filter → extract → normalize → apply the label mask (cell mode only) → resize → export.
 
-Note: iterator `metadata`/`plane_id` values are not automatically injected into `PatchRegion` fields or export CSV metadata.
+Iterator plane `metadata` (`t`/`z`/`c`) passed as `run_patching(..., image_metadata=...)` is stamped onto each
+patch's `t`/`z0`/`z1`/`c` and into `patches.csv`. The `plane_id` string is not a patch field; join it
+yourself if you need it (see [`preprocessing.md`](preprocessing.md)).
 
 ## Practical recommendations
 

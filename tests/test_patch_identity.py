@@ -14,9 +14,9 @@ import pytest
 from cellpatcher.config import CellPatcherConfig, CommonConfig, ExtractionConfig, GridConfig
 from cellpatcher.ids import DEFAULT_OBJECT_SET
 from cellpatcher.io import write_array
-from cellpatcher.orchestration import run_patching_pipeline
+from cellpatcher.orchestration import patch_run
 from cellpatcher.pipeline import RUN_CONFIG_FILENAME, run_patching
-from tests.helpers import preprocess, write_ngff, write_ngff_labels
+from tests.helpers import write_ngff, write_ngff_labels
 from tests.helpers import preprocessed_folder as _folder, preprocessed_tree as _tree
 
 needs_zarr = pytest.mark.skipif(
@@ -67,7 +67,7 @@ def _ids_of(result, image_file):
 def test_same_file_alone_in_ten_files_and_after_an_earlier_file_has_the_same_patch_ids(tmp_path):
     alone, alone_masks = tmp_path / "alone" / "images", tmp_path / "alone" / "masks"
     _write_pair(alone, alone_masks, "m_target", 7)
-    alone_result = _folder(alone, mask_folder_path=alone_masks, config=_cell_config())
+    alone_result = _folder(alone, masks_root=alone_masks, config=_cell_config())
     expected = _ids_of(alone_result, "m_target.tif")
     assert expected == ["single/single/single/m_target/cells/label10", "single/single/single/m_target/cells/label47"]
 
@@ -75,12 +75,12 @@ def test_same_file_alone_in_ten_files_and_after_an_earlier_file_has_the_same_pat
     for index in range(9):
         _write_pair(ten, ten_masks, f"n{index}", index)
     _write_pair(ten, ten_masks, "m_target", 7)
-    result = _folder(ten, mask_folder_path=ten_masks, config=_cell_config())
+    result = _folder(ten, masks_root=ten_masks, config=_cell_config())
     assert _ids_of(result, "m_target.tif") == expected
 
     # A file that sorts first shifts every image_id, but no patch_id.
     _write_pair(ten, ten_masks, "a_first", 11)
-    shifted = _folder(ten, mask_folder_path=ten_masks, config=_cell_config())
+    shifted = _folder(ten, masks_root=ten_masks, config=_cell_config())
     target_image_ids = {p.image_id for p in shifted.patches if p.image_file == "m_target.tif"}
     assert target_image_ids != {p.image_id for p in result.patches if p.image_file == "m_target.tif"}
     assert _ids_of(shifted, "m_target.tif") == expected
@@ -105,14 +105,14 @@ def test_two_wells_with_the_same_file_names_get_unique_ids_in_a_tree_run(tmp_pat
     for well in ("B02", "B03"):
         _write_pair(images / "control" / "2026_01_01" / well, masks / "control" / "2026_01_01" / well, "img", 1)
     leaves = _tree(
-        images, mask_root_path=masks, config=_cell_config(tmp_path / "out"), combine_metadata=True
+        images, masks_root=masks, config=_cell_config(tmp_path / "out")
     )
 
-    ids = [patch.patch_id for leaf in leaves for patch in leaf.result.patches]
+    ids = [patch.patch_id for patch in leaves.patches]
     assert len(ids) == len(set(ids)) == 4
     # D85: position_id is the image name; the two wells differ by technical_repeat, and the
     # patch_id, led by the four FOV key fields, stays unique across the tree.
-    assert {(p.technical_repeat, p.position_id) for leaf in leaves for p in leaf.result.patches} == {
+    assert {(p.technical_repeat, p.position_id) for p in leaves.patches} == {
         ("B02", "img"), ("B03", "img")
     }
     assert ids[0] == "control/2026_01_01/B02/img/cells/label4"
@@ -126,7 +126,7 @@ def test_a_rerun_writes_a_byte_identical_patches_csv(tmp_path):
     for index in range(3):
         _write_pair(images, masks, f"img{index}", index)
     for out in ("first", "second"):
-        _folder(images, mask_folder_path=masks, config=_cell_config(tmp_path / out))
+        _folder(images, masks_root=masks, config=_cell_config(tmp_path / out))
     for table in ("patches.csv", "images.csv"):
         assert (tmp_path / "first" / table).read_bytes() == (tmp_path / "second" / table).read_bytes()
 
@@ -280,7 +280,7 @@ def test_object_set_precedence(tmp_path):
     write_array(images / "img.tif", _image(0), axes="YX")
     # Every paired mask has a type (issue #45: the preprocessing pairing), and it is the object set.
     write_array(masks / "img_cells.tif", _labels(0), axes="YX")
-    result = _folder(images, mask_folder_path=masks, config=_cell_config())
+    result = _folder(images, masks_root=masks, config=_cell_config())
     assert {patch.object_set for patch in result.patches} == {"cells"}
 
     # Without a name of its own (in memory), a mask is the default object set.
@@ -289,7 +289,7 @@ def test_object_set_precedence(tmp_path):
 
     config = _cell_config()
     config.common.object_set = "cytoplasm"
-    result = _folder(images, mask_folder_path=masks, config=config)
+    result = _folder(images, masks_root=masks, config=config)
     assert {patch.object_set for patch in result.patches} == {"cytoplasm"}
 
     # In memory, image_metadata wins over the config; other modes have none.
@@ -316,8 +316,8 @@ def test_object_set_is_the_ngff_label_name(tmp_path):
     write_ngff_labels(path, {"nuclei": labels}, "yx")
     config = _cell_config()
     config.matching.mask_type = None  # the run's only type, the label image's name
-    (leaf,) = _tree(tmp_path / "exp", config=config)
-    assert [patch.patch_id for patch in leaf.result.patches] == ["control/single/single/a/nuclei/label9"]
+    leaf = _tree(tmp_path / "exp", config=config)
+    assert [patch.patch_id for patch in leaf.patches] == ["control/single/single/a/nuclei/label9"]
 
 
 # ---------------------------------------------------------------------------
@@ -334,19 +334,6 @@ def test_the_policy_in_memory_writes_no_run_config(tmp_path):
     with pytest.raises(ValueError, match="where nothing is converted"):
         run_patching(images=_image(0), masks=mask, config=config, image_metadata=[{"position_id": "P"}])
     assert not (tmp_path / RUN_CONFIG_FILENAME).exists()
-
-
-def test_a_multi_series_tiff_never_reaches_a_file_run(tmp_path):
-    # File runs read only a clean preprocessing run's images (CP-2a), and the run refuses a
-    # file of several series. Former code: CellPatcher's own reader refused it.
-    import tifffile
-
-    path = tmp_path / "images" / "plate.tif"
-    path.parent.mkdir()
-    tifffile.imwrite(path, np.zeros((2, 16, 16), dtype=np.uint16))
-    tifffile.imwrite(path, np.ones((2, 16, 16), dtype=np.uint16), append=True)
-    with pytest.raises(AssertionError, match="series"):
-        preprocess(path.parent, "ZYX")
 
 
 def test_positions_differing_only_in_case_are_refused_in_one_repeat():
@@ -383,15 +370,6 @@ def test_a_duplicate_position_is_refused_whatever_tokens_its_patches_get():
     with pytest.raises(ValueError, match="same position_id"):
         run_patching(images=[_image(0), _image(1)], config=config,
                      image_metadata=[{"position_id": "img"}, {"position_id": "img"}])
-
-
-def test_a_duplicate_position_never_reaches_a_file_run(tmp_path):
-    """File runs take each FOV key from a clean preprocessing run (CP-2a), whose discovery
-    refuses Img.tif and img.tiff before CellPatcher reads anything (D85)."""
-    write_array(tmp_path / "images" / "Img.tif", _image(0), axes="YX")
-    write_array(tmp_path / "images" / "img.tiff", _image(1), axes="YX")
-    with pytest.raises(AssertionError, match=r"same name apart from the file extension or upper/lower case"):
-        preprocess(tmp_path / "images")
 
 
 def test_names_differing_only_in_case_clash_in_the_run():
@@ -527,14 +505,15 @@ def test_a_folder_run_refuses_config_identity_before_reading(tmp_path, monkeypat
     before the preprocessing run is opened or any file read, on the eager and the plane-split
     routes. Since CP-2a a file run takes its labels from the run and refuses any it is given."""
     from cellpatcher import file_runs
-    from cellpatcher.orchestration import load_config, save_config_for_mode
+    from cellpatcher.run_config_file import RUN_CONFIG_VERSION
+    from tests.helpers import load_run_config
 
     def no_read(*args, **kwargs):
         raise AssertionError("a file was read before the identity refusal")
 
     monkeypatch.setattr(file_runs, "open_run", no_read)
-    path = save_config_for_mode("cell", tmp_path / "config.json")
-    data = json.loads(path.read_text())
+    path = tmp_path / "config.json"
+    data = {"run_config_version": RUN_CONFIG_VERSION, "mode": "cell", "common": {}}
     data["common"][field] = 7
     data["common"]["preprocessing_run"] = str(tmp_path / "run")
     if split:
@@ -542,7 +521,7 @@ def test_a_folder_run_refuses_config_identity_before_reading(tmp_path, monkeypat
     path.write_text(json.dumps(data))
     refusal = "object_set must be" if field == "object_set" else f"common.{field}=7: each image's labels are its folders"
     with pytest.raises(ValueError, match=refusal):
-        run_patching_pipeline(tmp_path / "images", mask_folder_path=tmp_path / "masks", config=load_config(path))
+        patch_run(tmp_path / "images", masks_root=tmp_path / "masks", config=load_run_config(path))
 
 
 @pytest.mark.parametrize("planes", ["keep", "all"])
@@ -564,7 +543,7 @@ def test_a_mask_id_object_set_is_refused_before_any_read(tmp_path, monkeypatch, 
     config = _cell_config()
     config.common.z_policy = planes
     with pytest.raises(ValueError, match="object set from the description's mask ID"):
-        _folder(images, mask_folder_path=masks, config=config)
+        _folder(images, masks_root=masks, config=config)
 
 
 @pytest.mark.parametrize("value", ["NA", "nan", "None", "NULL", "<NA>", " ctrl", "ctrl "])

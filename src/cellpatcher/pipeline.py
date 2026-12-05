@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import json
 from collections import Counter
 from contextvars import ContextVar
@@ -8,9 +10,8 @@ import numpy as np
 
 from cellpatcher.axes import normalize_axes, refuse_unsupported_inputs, require_spatial_axes
 from cellpatcher.config import CellPatcherConfig
-from cellpatcher.extract import extract_patches
+from cellpatcher.delivery import finish_patch, raw_export_array
 from cellpatcher.export import IMAGE_TABLE_FILENAME, export_patches
-from cellpatcher.positions import position_table_beside
 from cellpatcher.filters import filter_regions
 from cellpatcher.fractions import check_fraction_masks, stamp_mask_fractions
 from cellpatcher.ids import (
@@ -19,28 +20,27 @@ from cellpatcher.ids import (
     check_unique_position,
     identity_text,
     plane_index,
-    validate_object_set,
     random_seed,
     resolve_object_set,
     resolve_position_id,
     stamp_channel_ids,
+    validate_object_set,
 )
 from cellpatcher.io import SINGLE_BIOLOGICAL_REPEAT_LABEL, SINGLE_CONDITION_LABEL, SINGLE_TECHNICAL_REPEAT_LABEL
 from cellpatcher.mask_policy import check_in_memory_objects
-from cellpatcher.masking import apply_label_masks_to_patches
-from cellpatcher.delivery import raw_export_array
 from cellpatcher.normalization import Normalizer, finish_patch_groups, validate_normalization
 from cellpatcher.patch_normalization import split_channel_normalization
+from cellpatcher.planes import iter_image_planes, plane_choices, splits_planes
+from cellpatcher.positions import position_table_beside
+from cellpatcher.resize import normalize_output_size
 from cellpatcher.run_config_file import run_config_data
 from cellpatcher.run_open import image_type_of
 from cellpatcher.run_session import one_session
+from cellpatcher.setting_checks import check_run_settings
 from cellpatcher.statistics import _preprocessing
-from cellpatcher.planes import iter_image_planes, plane_choices, splits_planes
-from cellpatcher.resize import normalize_output_size, resize_patches
 from cellpatcher.strategies.base import _spatial_shape_from_axes
 from cellpatcher.strategies.cell import CellSegmentationStrategy
 from cellpatcher.strategies.grid import GridStrategy
-from cellpatcher.setting_checks import check_run_settings
 from cellpatcher.strategies.random import RandomPatchStrategy
 from cellpatcher.strategies.whole_fov import WholeFOVStrategy
 from cellpatcher.types import IMAGE_RECORD_TEXTS, ImageRecord, PatchRegion
@@ -49,6 +49,7 @@ from cellpatcher.types import IMAGE_RECORD_TEXTS, ImageRecord, PatchRegion
 # lets a single PatchRegion CSV row (via its `config_file` column) point back
 # to every parameter needed to deterministically reproduce the run.
 RUN_CONFIG_FILENAME = "run_config.json"
+LABEL_KEYS = ("condition", "biological_repeat", "technical_repeat")  # an image_metadata entry may set them
 
 
 def _run_labels(config: CellPatcherConfig) -> tuple[str, str, str]:
@@ -96,13 +97,11 @@ def _stamp_image_metadata(image_list, image_metadata, patches: list[PatchRegion]
     gap where that metadata was available on preprocessing helpers but never
     reached ``PatchRegion``/the export CSV. ``"position_id"`` optionally
     identifies the stable XY acquisition position shared by multiple Z/C/T
-    planes. ``"technical_repeat"`` sets the well/dish of that image,
-    overriding ``config.common.technical_repeat`` (a folder of one
-    repeat can hold images from several wells). ``"image_file"``/
+    planes. ``"condition"``, ``"biological_repeat"`` and ``"technical_repeat"``
+    set that image's labels, overriding ``config.common``'s. ``"image_file"``/
     ``"mask_file"`` stamp source-file provenance, and
     ``"source_relative_path"`` the image's path relative to the experiment
-    root; ``run_patching_pipeline``
-    supplies these automatically from the folders it read. ``"object_set"``
+    root; a file run supplies these from the run folder. ``"object_set"``
     names the mask of a ``cell``-mode patch (ignored in other modes).
     """
     if image_metadata is None:
@@ -124,8 +123,9 @@ def _stamp_image_metadata(image_list, image_metadata, patches: list[PatchRegion]
             patch.c = c
         if meta.get("position_id") is not None:
             patch.position_id = meta["position_id"]  # text, checked by resolve_position_id
-        if meta.get("technical_repeat") is not None:
-            patch.technical_repeat = meta["technical_repeat"]  # text, checked by _image_labels
+        for name in LABEL_KEYS:
+            if meta.get(name) is not None:
+                setattr(patch, name, meta[name])  # text, checked by _image_labels
         if meta.get("image_file") is not None:
             patch.image_file = str(meta["image_file"])
         if meta.get("mask_file") is not None:
@@ -138,11 +138,11 @@ def _stamp_image_metadata(image_list, image_metadata, patches: list[PatchRegion]
 
 
 def _image_labels(config: CellPatcherConfig, meta) -> tuple[str, str, str]:
-    """An image's condition, biological and technical repeat, as :func:`_stamp_image_metadata` sets them."""
-    condition, biological_repeat, technical_repeat = _run_labels(config)
-    if meta.get("technical_repeat") is not None:
-        technical_repeat = identity_text(meta["technical_repeat"], 'image_metadata["technical_repeat"]')
-    return condition, biological_repeat, technical_repeat
+    """An image's condition, biological and technical repeat: its ``image_metadata``'s, else the config's."""
+    return tuple(
+        label if meta.get(name) is None else identity_text(meta[name], f'image_metadata["{name}"]')
+        for name, label in zip(LABEL_KEYS, _run_labels(config), strict=True)
+    )
 
 
 def _check_channel_identity(config: CellPatcherConfig, meta, index: int) -> None:
@@ -234,7 +234,7 @@ def _check_split_channels(config: CellPatcherConfig, image_list, image_metadata:
     """Refuse a channel selection the images cannot give (by their channel IDs), before any patch is made.
 
     Only the image shapes are read, so an in-memory run stops before patching
-    and a folder or tree run (which exports once, at the end) before writing.
+    and a file run (which exports once, at the end) before writing.
     """
     if not config.extraction.split_channels:
         return
@@ -427,69 +427,25 @@ def _maybe_extract_arrays(
             raise ValueError("Number of images and masks must match when extraction.apply_mask=True.")
         mask_lookup = {f"image_{idx:04d}": mask for idx, mask in enumerate(masks)}
 
-    # Group patches by source image so extract_patches can be called once
-    # per image rather than once per patch.
-    grouped: dict[str, list[PatchRegion]] = {}
+    # One patch at a time, through the one implementation every delivery uses (delivery.finish_patch);
+    # in image order, as the patches are numbered.
+    order = sorted(range(len(patches)), key=lambda index: patches[index].image_id)
     for patch in patches:
         if patch.image_id is None or patch.image_id not in image_lookup:
             raise ValueError(f"Unknown image_id for extraction: {patch.image_id}")
-        grouped.setdefault(patch.image_id, []).append(patch)
-
     extracted = []
-    for image_id in sorted(grouped.keys()):
-        image = image_lookup[image_id]
-        image_patches = grouped[image_id]
-        # Step 1: crop each region's pixels out of the source image.
-        per_image_arrays = extract_patches(
-            image,
-            image_patches,
-            axes=config.common.image_axes,
-            pad_mode=config.extraction.pad_mode,
-            constant_values=config.extraction.constant_values,
-        )
-        if normalizations is not None:
-            # Step 1b: normalize the raw crop per channel (float32), so the
-            # mask fill value below and resizing work in normalized units
-            # (docs/normalization_contract.md §9).
-            per_image_arrays = [
-                normalizations[id(patch)].apply(
-                    array, config.common.image_axes, clip=config.normalization.clip
-                )
-                for patch, array in zip(image_patches, per_image_arrays)
-            ]
-
-        if config.extraction.apply_mask:
-            if mask_lookup is None or image_id not in mask_lookup:
-                raise ValueError(f"Unknown image_id for mask extraction: {image_id}")
-
-            # Step 2 (cell mode only): crop the matching mask region too,
-            # then zero out pixels that don't belong to the patch's own
-            # label so only the segmented object remains.
-            label_patches = extract_patches(
-                mask_lookup[image_id],
-                image_patches,
-                axes=config.common.mask_axes,
-                pad_mode=config.extraction.pad_mode,
-                constant_values=0,
-            )
-            per_image_arrays = apply_label_masks_to_patches(
-                per_image_arrays,
-                label_patches,
-                image_patches,
-                image_axes=config.common.image_axes,
-                label_axes=config.common.mask_axes,
-                fill_value=config.extraction.mask_fill_value,
-            )
-
-        # Step 3: optionally resize every patch to a uniform output size.
-        if config.extraction.output_size is not None:
-            per_image_arrays = resize_patches(
-                per_image_arrays,
-                axes=config.common.image_axes,
-                output_size=config.extraction.output_size,
-                order=config.extraction.resize_order,
-            )
-        extracted.extend(per_image_arrays)
+    for index in order:
+        patch = patches[index]
+        mask = None if mask_lookup is None else mask_lookup[patch.image_id]
+        extracted.append(finish_patch(
+            patch,
+            image_lookup[patch.image_id],
+            config.common.image_axes,
+            mask,
+            config.common.mask_axes,
+            config,
+            normalization=None if normalizations is None else normalizations[id(patch)],
+        ))
     return extracted
 
 
@@ -540,11 +496,8 @@ def _normalize(config: CellPatcherConfig, image_list, masks, image_metadata, pat
     normalizer = Normalizer.for_config(config)
     if normalizer is None:
         return None
-    condition, biological_repeat, technical_repeat = _run_labels(config)
     metadata = [dict(meta or {}) for meta in image_metadata] if image_metadata is not None else [{} for _ in image_list]
-    labels = [
-        (condition, biological_repeat, str(meta.get("technical_repeat") or technical_repeat)) for meta in metadata
-    ]
+    labels = [_image_labels(config, meta) for meta in metadata]
     mask_list = masks if masks is not None else [None] * len(image_list)
     return normalizer.normalize(
         image_list, config.common.image_axes, mask_list, config.common.mask_axes, metadata, labels, patches
@@ -787,12 +740,26 @@ def _patch_planes(config: CellPatcherConfig, sources) -> PatchingResult:
     return _finish_result(config, patches, patch_arrays, records, export_arrays)
 
 
-@one_session  # the preprocessing run is opened once per call (cellpatcher.run_session)
-def run_patching(images=None, masks=None, config=None, image_metadata=None, fraction_masks=None) -> PatchingResult:
-    """Generate patch regions (and optionally extract arrays) from in-memory images.
+def _given_config(config: object, settings: object, mode: str | None) -> CellPatcherConfig:
+    """Return a ``run_patching`` call's config: the settings' (``settings.in_memory_config``), or ``config``."""
+    if settings is not None or mode is not None:
+        from cellpatcher.settings import in_memory_config
 
-    This is the low-level entry point.  Use :func:`~cellpatcher.run_patching_pipeline`
-    if you want to read images and masks from disk folders automatically.
+        return in_memory_config(settings, mode, config)
+    config = CellPatcherConfig() if config is None else config
+    if not isinstance(config, CellPatcherConfig):
+        raise TypeError("config must be a CellPatcherConfig instance.")
+    return config
+
+
+@one_session  # the preprocessing run is opened once per call (cellpatcher.run_session)
+def run_patching(
+    images=None, masks=None, config=None, image_metadata=None, fraction_masks=None, *,
+    settings: object = None, mode: str | None = None,
+) -> PatchingResult:
+    """Patch in-memory images: ``run_patching(images, settings=load_settings(...), image_metadata=...)``.
+
+    A run folder (images and masks on disk) is patched with :func:`cellpatcher.run_folder`.
 
     Parameters
     ----------
@@ -824,11 +791,10 @@ def run_patching(images=None, masks=None, config=None, image_metadata=None, frac
         and two patches with the same ``patch_id`` stop the run. When supplied, the
         selected plane indices are stamped onto every resulting patch's
         ``t``/``z0``/``z1``/``c`` fields so the exported metadata CSV records
-        exactly which C/Z/T plane each patch came from. The provenance
-        keys ``"technical_repeat"``, ``"image_file"``, ``"mask_file"`` and
-        ``"source_relative_path"`` are stamped onto the ``PatchRegion``
-        fields of the same name; ``"image_type"`` (``"channels"``/``"rgb"``)
-        how a TIFF patch is written (:func:`~cellpatcher.run_open.image_type_of`).
+        exactly which C/Z/T plane each patch came from. The keys ``"condition"``, ``"biological_repeat"``,
+        ``"technical_repeat"`` (else ``config.common``'s), ``"image_file"``, ``"mask_file"`` and
+        ``"source_relative_path"`` are stamped onto the ``PatchRegion`` fields of the same name;
+        ``"image_type"`` (``"channels"``/``"rgb"``) how a TIFF patch is written (``run_open.image_type_of``).
     fraction_masks:
         Optional list, one entry per image, of ``{name: 2-D mask}`` with the image's Y/X shape, a mask
         being an array or a :class:`~cellpatcher.WindowedMask` (read by patch windows, never whole, with
@@ -836,20 +802,12 @@ def run_patching(images=None, masks=None, config=None, image_metadata=None, frac
         in that mask's non-zero pixels (:mod:`cellpatcher.fractions`, :mod:`cellpatcher.mask_windows`).
         Names are letters, digits, ``.``, ``_`` or ``-``, never ``"own_object"`` (the share a cell patch
         always carries). Refused when ``z_policy``/``t_policy`` split planes.
+    settings, mode:
+        The settings every route takes (:func:`cellpatcher.settings.in_memory_config`): YX arrays,
+        the patch arrays kept in ``patch_arrays``, nothing exported. Not with ``config``.
     config:
-        A :class:`~cellpatcher.CellPatcherConfig` instance.  Defaults to
-        ``CellPatcherConfig()`` (cell mode with all defaults).
-
-        The easiest way to customise behaviour is to edit attributes directly::
-
-            cfg = CellPatcherConfig(mode="grid")
-            cfg.grid.tile_size = 64
-            cfg.export.enabled = True
-            cfg.common.output_dir = "./patches"
-            result = run_patching(
-                images=my_images, config=cfg,
-                image_metadata=[{"position_id": f"fov{i}"} for i in range(len(my_images))],
-            )
+        Instead of ``settings``/``mode`` (not with them), for what they leave out (other axes, export
+        to ``output_dir``). Default: ``CellPatcherConfig()`` (cell mode with all defaults).
 
     Returns
     -------
@@ -873,9 +831,7 @@ def run_patching(images=None, masks=None, config=None, image_metadata=None, frac
         If required arguments are missing for the chosen mode, or if
         images/masks counts do not match.
     """
-    config = CellPatcherConfig() if config is None else config
-    if not isinstance(config, CellPatcherConfig):
-        raise TypeError("config must be a CellPatcherConfig instance.")
+    config = _given_config(config, settings, mode)
     check_run_settings(config)
     if config.normalization.enabled:
         validate_normalization(config)

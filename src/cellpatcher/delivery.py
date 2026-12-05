@@ -8,7 +8,7 @@ exported files, patches can be delivered:
   steps (plane, extract, normalize with the patch's recorded parameters, mask,
   resize, channel), so only one patch, and one image or plane, is in memory at
   a time; ``cellpatcher.torch_dataset.PatchTorchDataset`` is built on it. The
-  images are arrays (``run_patching``); a folder or tree run's patches are read
+  images are arrays (``run_patching``); a file run's patches are read
   through their preprocessing run with :func:`cellpatcher.iter_run_patch_arrays`;
 - **from exported files**, with :func:`iter_exported_patches` (or
   :func:`load_exported_patch`): files exported with
@@ -55,7 +55,7 @@ def patch_axes(config, patch) -> str:
     common = config.common
     choice = patch_plane_choice(patch, common.image_axes, common)
     axes = "".join(axis for axis in normalize_axes(common.image_axes) if choice.value(axis) is None)
-    if _splits_channel(config, patch, axes):
+    if splits_channel(config, patch, axes):
         axes = axes.replace("C", "")
     return axes
 
@@ -72,7 +72,7 @@ def patch_array(
         ``label_id`` and ``normalization_*`` fields are used).
     image
         Its source image, in ``config.common.image_axes``, as an array. A file
-        path is refused: the patches of a folder or tree run are delivered with
+        path is refused: the patches of a file run are delivered with
         :func:`cellpatcher.iter_run_patch_arrays`, through their preprocessing run.
     config
         The run's ``CellPatcherConfig``.
@@ -90,7 +90,7 @@ def patch_array(
     choice = patch_plane_choice(patch, common.image_axes, common)
     plane, axes = _image_plane(image, choice, config)
     mask_plane, mask_axes = _mask_plane(mask, choice, config)
-    return _finish_patch(patch, plane, axes, mask_plane, mask_axes, config)
+    return finish_patch(patch, plane, axes, mask_plane, mask_axes, config)
 
 
 def iter_patch_arrays(
@@ -106,7 +106,7 @@ def iter_patch_arrays(
     ----------
     patches
         ``PatchRegion`` objects of one run (``run_patching`` or one leaf of a
-        folder/tree run); their ``image_id`` (``image_<index>``) indexes
+        file run); their ``image_id`` (``image_<index>``) indexes
         *images*. A run with ``extract_arrays=False`` and no export gives
         them, with their normalization recorded, without holding any array.
     images
@@ -142,7 +142,7 @@ def iter_patch_arrays(
                 mask_cache.clear()
                 mask_cache[key] = _mask_plane(masks[index], choice, config)
             mask_plane, mask_axes = mask_cache[key]
-        yield patch, _finish_patch(patch, plane, axes, mask_plane, mask_axes, config)
+        yield patch, finish_patch(patch, plane, axes, mask_plane, mask_axes, config)
 
 
 def load_exported_patch(row: Mapping, *, root_dir, run_config: Mapping | None = None) -> np.ndarray:
@@ -261,19 +261,15 @@ def raw_export_array(patch, plane, plane_axes: str, array, config) -> np.ndarray
     normalization = PatchNormalization.from_patch(patch)
     axes = plane_axes
     if config.extraction.apply_mask or config.extraction.output_size is not None:
-        if _splits_channel(config, patch, axes):
+        if splits_channel(config, patch, axes):
             axes = axes.replace("C", "")
         return normalization.unapply(array, axes)
     raw = extract_patch(
         plane, patch, axes=axes, pad_mode=config.extraction.pad_mode, constant_values=config.extraction.constant_values
     )
-    if _splits_channel(config, patch, axes):
+    if splits_channel(config, patch, axes):
         raw = np.take(raw, patch.c, axis=axes.index("C"))
     return raw
-
-
-def _splits_channel(config, patch, axes: str) -> bool:
-    return bool(config.extraction.split_channels and patch.c is not None and "C" in axes)
 
 
 def _image_plane(image: np.ndarray, choice: PlaneChoice, config: CellPatcherConfig) -> tuple[np.ndarray, str]:
@@ -301,23 +297,45 @@ def _refuse_file(source: object, what: str) -> None:
         raise TypeError(
             f"Lazy delivery takes the {what}s of run_patching as arrays; got the path {source}. Since CellPatcher "
             "v0.2.0 an image or mask file is read only through its preprocessing run (design v0.4 §6): deliver "
-            "the patches of a folder or tree run with cellpatcher.iter_run_patch_arrays(patches, config)."
+            "the patches of a file run with cellpatcher.iter_run_patch_arrays(patches, config)."
         )
 
 
-def _finish_patch(patch, plane, axes, mask_plane, mask_axes, config) -> np.ndarray:
-    """Extract, (split the channel,) normalize, mask and resize one patch, as the pipeline does."""
+def splits_channel(config: CellPatcherConfig, patch: PatchRegion, axes: str) -> bool:
+    """Return whether *patch* is one channel of a split image (``extraction.split_channels``)."""
+    return bool(config.extraction.split_channels and patch.c is not None and "C" in axes)
+
+
+def finish_patch(
+    patch: PatchRegion,
+    plane: np.ndarray,
+    axes: str,
+    mask_plane: np.ndarray | None,
+    mask_axes: str | None,
+    config: CellPatcherConfig,
+    normalization: PatchNormalization | None = None,
+) -> np.ndarray:
+    """Return the delivered array of *patch* cut from *plane* (axes *axes*): steps 3 to 6 of the pipeline.
+
+    The one implementation every delivery uses: the eager arrays and files of ``run_patching``,
+    :func:`iter_patch_arrays`, ``iter_run_patch_arrays`` and the Torch datasets.
+
+    Crop (padded as ``extraction.pad_mode`` says), take the patch's channel when it is a split
+    channel patch, normalize with *normalization* (None: the one recorded on the patch, if any),
+    clear the pixels outside its label when ``extraction.apply_mask`` (from *mask_plane*), then
+    resize to ``extraction.output_size``. Channels are independent at every step, so taking the
+    channel first gives the values of splitting the finished patch.
+    """
     extraction = config.extraction
     array = extract_patch(
         plane, patch, axes=axes, pad_mode=extraction.pad_mode, constant_values=extraction.constant_values
     )
     image_axes = axes
-    if _splits_channel(config, patch, axes):
-        # Channels are independent at every step, so taking the channel
-        # first gives the pipeline's split-after-processing values.
+    if splits_channel(config, patch, axes):
         array = np.take(array, patch.c, axis=axes.index("C"))
         image_axes = axes.replace("C", "")
-    normalization = PatchNormalization.from_patch(patch)
+    if normalization is None:
+        normalization = PatchNormalization.from_patch(patch)
     if normalization is not None:
         array = normalization.apply(array, image_axes, clip=config.normalization.clip)
     if extraction.apply_mask:

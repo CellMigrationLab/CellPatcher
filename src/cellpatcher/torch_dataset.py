@@ -244,7 +244,7 @@ class PatchTorchDataset(torch.utils.data.Dataset):
     def __getitem__(self, index):
         # Extraction/masking/resizing happen lazily per __getitem__ call
         # (rather than eagerly for the whole dataset up front), so this
-        # mirrors _maybe_extract_arrays' three steps but on a single patch
+        # goes through delivery.finish_patch, as every delivery does, but one patch
         # at load time instead of the whole batch at once.
         patch = self._patches[index]
         mask = self._mask_lookup.get(patch.image_id) if self._extraction.apply_mask else None

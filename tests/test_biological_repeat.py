@@ -7,7 +7,6 @@ everywhere, never read as the biological repeat.
 """
 
 import csv
-import dataclasses
 import json
 import warnings
 
@@ -21,9 +20,9 @@ from cellpatcher.io import (
     SINGLE_CONDITION_LABEL,
     write_array,
 )
-from cellpatcher.orchestration import ConditionRepeatResult, apply_overrides, load_config
 from cellpatcher.pipeline import RUN_CONFIG_FILENAME, run_patching
 from cellpatcher.types import PatchRegion
+from tests.helpers import load_run_config
 from tests.helpers import preprocessed_tree as _tree
 
 
@@ -87,33 +86,29 @@ def test_pipeline_csv_has_biological_repeat_column_and_no_repeat_column(tmp_path
     assert "repeat" not in run_config["common"]
 
 
-def test_tree_per_leaf_csvs_have_biological_repeat_column(tmp_path):
+def test_the_tree_csv_has_the_biological_repeat_column(tmp_path):
     _build_tree(tmp_path / "images")
     cfg = _export_config(tmp_path / "out")
 
     with warnings.catch_warnings(record=True) as records:
         warnings.simplefilter("always")
-        results = _tree(tmp_path / "images", config=cfg)
+        _tree(tmp_path / "images", config=cfg)
     assert _deprecations(records) == []
 
-    assert {(r.condition, r.biological_repeat) for r in results} == {
+    header, rows = _read_csv(tmp_path / "out" / "patches.csv")
+    assert "biological_repeat" in header and "repeat" not in header
+    assert {(row["condition"], row["biological_repeat"]) for row in rows} == {
         ("treated", "2026_01_01"),
         ("treated", "2026_02_02"),
         ("control", SINGLE_BIOLOGICAL_REPEAT_LABEL),
     }
-    for result in results:
-        header, rows = _read_csv(tmp_path / "out" / result.condition / result.biological_repeat / "patches.csv")
-        assert "biological_repeat" in header and "repeat" not in header
-        assert rows and all(row["biological_repeat"] == result.biological_repeat for row in rows)
-    _, control_rows = _read_csv(tmp_path / "out" / "control" / "single" / "patches.csv")
-    assert [row["biological_repeat"] for row in control_rows] == ["single"]
 
 
 def test_tree_combined_csv_has_biological_repeat_column(tmp_path):
     _build_tree(tmp_path / "images")
     cfg = _export_config(tmp_path / "out")
 
-    _tree(tmp_path / "images", config=cfg, combine_metadata=True)
+    _tree(tmp_path / "images", config=cfg)
 
     header, rows = _read_csv(tmp_path / "out" / "patches.csv")
     assert "biological_repeat" in header and "repeat" not in header
@@ -131,7 +126,7 @@ def test_tree_flat_root_is_single_condition_and_single_biological_repeat(tmp_pat
     _write_image(tmp_path / "images" / "a.tif")
     cfg = _export_config(tmp_path / "out")
 
-    _tree(tmp_path / "images", config=cfg, combine_metadata=True)
+    _tree(tmp_path / "images", config=cfg)
 
     _, rows = _read_csv(tmp_path / "out" / "patches.csv")
     assert [(row["condition"], row["biological_repeat"]) for row in rows] == [("single", "single")]
@@ -165,17 +160,18 @@ def test_the_repeat_attribute_is_refused():
     patch = PatchRegion(patch_id="p", y1=4, x1=4, biological_repeat="2026_01_01")
     assert not hasattr(patch, "repeat")
     assert "repeat" not in patch.to_dict()
-    assert "repeat" not in {field.name for field in dataclasses.fields(ConditionRepeatResult)}
 
 
-def test_apply_overrides_refuses_the_repeat_key():
-    with pytest.raises(ValueError, match="Unknown field 'repeat'"):
-        apply_overrides(CellPatcherConfig(), {"common.repeat": "2026_01_01"})
+def test_the_settings_refuse_the_repeat_key():
+    from cellpatcher.settings import default_settings, update_settings
+
+    with pytest.raises(ValueError, match="common.repeat"):
+        update_settings(default_settings(), {"common": {"repeat": "2026_01_01"}})
 
 
-def test_load_config_refuses_a_repeat_key(tmp_path):
+def test_a_run_config_with_a_repeat_key_is_refused(tmp_path):
     legacy = {"run_config_version": 2, "mode": "whole_fov", "common": {"condition": "treated", "repeat": "2026_01_01"}}
     path = tmp_path / "legacy_config.json"
     path.write_text(json.dumps(legacy))
     with pytest.raises(TypeError, match="repeat"):
-        load_config(path)
+        load_run_config(path)

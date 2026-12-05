@@ -1,12 +1,12 @@
-"""CellPatcher's settings (MorphoBricks-Spec ADR 0011): defaults file, load, modify, save, run.
+"""CellPatcher's settings: the defaults file, load, change, save; the one file every route runs.
 
 The defaults file is the one source of the defaults: these tests hold it equal to the config
-dataclasses, and every other copy of a default (the percentile, the scope words) equal to it.
+dataclasses (but for what is not a setting), and every other copy of a default (the percentile,
+the scope words) equal to it.
 """
 
 import json
 import tomllib
-import warnings
 from dataclasses import MISSING, asdict, fields
 from importlib import resources
 
@@ -14,13 +14,8 @@ import pytest
 from morphobricks_normalization import scope_words
 from morphobricks_normalization.settings import DEFAULT_PERCENTILE
 
-from cellpatcher import (
-    CellPatcherConfig,
-    apply_overrides,
-    load_config,
-    save_config_for_mode,
-    save_default_config,
-)
+import cellpatcher
+from cellpatcher import CellPatcherConfig
 from cellpatcher import settings as cp_settings
 from cellpatcher.config import CommonConfig, NormalizationConfig
 from cellpatcher.normalization import CSV_SCOPES
@@ -42,21 +37,29 @@ def _plain(value):
     return list(value) if isinstance(value, tuple) else value
 
 
+def _settable(section, kind):
+    """The fields of a config dataclass that are settings of ``section`` (:data:`NOT_SETTINGS` left out)."""
+    return [field.name for field in fields(kind) if f"{section}.{field.name}" not in cp_settings.NOT_SETTINGS]
+
+
 # One source: the defaults file equals the dataclasses -------------------------------------------
 
 
-def test_the_defaults_file_has_common_and_one_section_per_mode():
+def test_the_defaults_file_has_the_mode_common_and_one_section_per_mode():
     data = _declared()
-    assert data["settings_version"] == 1
-    assert set(data) - {"settings_version"} == {"common", *MODES}
+    assert data["settings_version"] == 1 and data["common"]["mode"]["default"] == CellPatcherConfig().mode
+    assert set(data) - {"settings_version", "mode"} == {"common", *MODES}
     assert set(cp_settings.MODE_SECTIONS) == set(MODES)
 
 
 def test_every_common_setting_is_a_commonconfig_field_with_its_default():
     common = _declared()["common"]
-    flat = {key: entry for key, entry in common.items() if key not in cp_settings.SUB_TABLES}
-    assert list(flat) == [field.name for field in fields(CommonConfig)]
+    flat = {key: entry for key, entry in common.items() if key not in (*cp_settings.SUB_TABLES, cp_settings.MODE)}
+    assert common[cp_settings.MODE]["default"] == CellPatcherConfig().mode  # the mode is CellPatcherConfig's
+    assert list(flat) == _settable("common", CommonConfig)
     for field in fields(CommonConfig):
+        if field.name not in flat:
+            continue
         entry = flat[field.name]
         if _default(field) is None:
             assert "default" not in entry, field.name  # off by default
@@ -68,28 +71,78 @@ def test_every_common_setting_is_a_commonconfig_field_with_its_default():
 def test_every_sub_table_default_is_its_dataclass_without_its_off_fields(name):
     kind = cp_settings.SUB_TABLES[name]
     declared = _declared()["common"][name]["default"]
-    expected = {field.name: _plain(_default(field)) for field in fields(kind) if _default(field) is not None}
+    settable = _settable(f"common.{name}", kind)
+    expected = {f.name: _plain(_default(f)) for f in fields(kind) if _default(f) is not None and f.name in settable}
     assert declared == expected
-    # Off fields stay settable: every field is named in the help.
-    for field in fields(kind):
-        assert field.name in _declared()["common"][name]["help"], (name, field.name)
+    # Off fields stay settable: every setting is named in the help.
+    for field_name in settable:
+        assert field_name in _declared()["common"][name]["help"], (name, field_name)
 
 
 @pytest.mark.parametrize("mode", MODES)
 def test_every_mode_section_equals_its_dataclass(mode):
     kind = cp_settings.MODE_SECTIONS[mode]
     section = _declared()[mode]
-    assert list(section) == [field.name for field in fields(kind)]
+    names = [field.name for field in fields(kind)]
+    if mode == "cell":  # the border setting is written as its inverse, false: no border object kept
+        names[names.index("exclude_border")] = "keep_border_objects"
+        assert section["keep_border_objects"]["default"] is (not CellPatcherConfig().cell.exclude_border)
+        names += list(cp_settings.CELL_ONLY)  # cell-only settings the config keeps in shared places
+    assert list(section) == names
     for field in fields(kind):
+        if field.name == "exclude_border":
+            continue
         if _default(field) is None:
             assert "default" not in section[field.name], (mode, field.name)
         else:
             assert section[field.name]["default"] == _default(field), (mode, field.name)
 
 
+def test_the_cell_only_settings_are_in_the_cell_section_with_the_configs_defaults():
+    config = CellPatcherConfig()
+    for name, (table, field_name) in cp_settings.CELL_ONLY.items():
+        held = config.common if table is None else getattr(config, table)
+        entry = _declared()["cell"][name]
+        assert entry.get("default") == getattr(held, field_name), name
+        assert name not in (_declared()["common"] if table is None else _declared()["common"][table]["default"])
+
+
+@pytest.mark.parametrize(
+    ("changes", "written"),
+    [
+        ({"common": {"object_set": "cells"}}, "cell.object_set"),
+        ({"common": {"matching": {"mask_id": "Cells"}}}, "cell.mask_id"),
+        ({"common": {"extraction": {"apply_mask": True}}}, "cell.apply_mask"),
+        ({"common": {"extraction": {"mask_fill_value": 1.0}}}, "cell.mask_fill_value"),
+    ],
+)
+def test_a_cell_only_setting_in_common_is_refused_naming_its_place(changes, written):
+    with pytest.raises(cp_settings.SettingsError, match=f"cell mode only: write {written}"):
+        cp_settings.load_settings(changes)
+
+
+def test_the_cell_only_settings_reach_the_config_in_cell_mode_only():
+    cell = {"object_set": "cells", "mask_id": "Cells", "apply_mask": True, "mask_fill_value": 2.0}
+    settings = cp_settings.load_settings({"cell": cell})
+    config = cp_settings.config_from_settings(settings, "cell")
+    assert (config.common.object_set, config.matching.mask_id) == ("cells", "Cells")
+    assert (config.extraction.apply_mask, config.extraction.mask_fill_value) == (True, 2.0)
+    grid = cp_settings.config_from_settings(settings, "grid")  # kept in [cell], not used by grid
+    assert grid.common == CellPatcherConfig().common and grid.extraction == CellPatcherConfig().extraction
+    assert grid.matching == CellPatcherConfig().matching
+    assert cp_settings.settings_from_config(config)["cell"] == {**settings["cell"]}
+
+
+def test_common_with_the_mode_section_is_what_a_run_uses():
+    for mode in MODES:
+        parameters = cp_settings.request_parameters(cp_settings.default_settings(mode))
+        others = {key for other in MODES if other != mode for key in _declared()[other]}
+        assert not (set(parameters) & others - set(_declared()[mode])), mode
+
+
 def test_every_setting_has_help_and_a_unit():
     for section, table in _declared().items():
-        if section == "settings_version":
+        if section in ("settings_version", "mode"):
             continue
         for key, entry in table.items():
             assert entry["help"].strip(), (section, key)
@@ -137,12 +190,49 @@ def test_an_unknown_scope_names_the_shared_words():
 # Load, modify, save, run ------------------------------------------------------------------------
 
 
-def test_default_settings_of_a_mode_hold_common_and_that_mode():
+def test_default_settings_hold_the_mode_and_every_section():
     settings = cp_settings.default_settings("grid")
-    assert list(settings) == ["settings_version", "common", "grid"]
-    assert "mode" not in settings["common"]  # the selector, never a key
+    assert list(settings) == ["settings_version", "common", "cell", "grid", "random", "whole_fov"]
+    assert settings["common"]["mode"] == "grid" and cp_settings.default_settings()["common"]["mode"] == "cell"
     with pytest.raises(ValueError, match="mode must be one of"):
         cp_settings.default_settings("tiles")
+
+
+@pytest.mark.parametrize(("key", "change"), [
+    ("common.output_dir", {"common": {"output_dir": "out"}}),
+    ("common.condition", {"common": {"condition": "treated"}}),
+    ("common.image_axes", {"common": {"image_axes": "CYX"}}),
+    ("common.export.enabled", {"common": {"export": {"enabled": True}}}),
+    ("common.normalization.plane_histograms", {"common": {"normalization": {"plane_histograms": "a.parquet"}}}),
+    ("cell.exclude_border", {"cell": {"exclude_border": False}}),
+])
+def test_what_is_not_a_setting_is_refused_naming_why(key, change):
+    with pytest.raises(cp_settings.SettingsError, match=f"not a setting: {key}: "):
+        cp_settings.update_settings(cp_settings.default_settings(), change)
+    with pytest.raises(cp_settings.SettingsError, match=f"not a setting: {key}: "):
+        cp_settings.load_settings(change)
+
+
+def test_the_settings_text_lists_every_setting_and_reads_back(tmp_path):
+    settings = cp_settings.default_settings("random")
+    text = cp_settings.settings_text(settings)
+    assert 'mode = "random"' in text
+    for section, table in _declared().items():
+        if section in ("settings_version", "mode"):
+            continue
+        for key in table:
+            assert f"\n{key} = " in text or f"\n# {key} = " in text, (section, key)
+    assert "# max_area =   (off" in text  # an off setting: a comment, set by uncommenting it
+    path = tmp_path / "s.toml"
+    path.write_text(text, encoding="utf-8")
+    assert cp_settings.load_settings(path) == settings
+    assert cp_settings.load_settings(cp_settings.save_settings(settings, tmp_path / "saved.toml")) == settings
+
+
+def test_a_settings_file_of_one_mode_section_without_the_mode_key_is_that_mode():
+    assert cp_settings.load_settings({"settings_version": 1, "grid": {"tile_size": 64}})["common"]["mode"] == "grid"
+    assert cp_settings.load_settings({"grid": {}, "cell": {}})["common"]["mode"] == "cell"
+    assert cp_settings.load_settings({"grid": {}}, mode="random")["common"]["mode"] == "random"
 
 
 def test_request_parameters_overlay_common_with_the_modes_section():
@@ -156,13 +246,13 @@ def test_request_parameters_overlay_common_with_the_modes_section():
 @pytest.mark.parametrize("suffix", [".toml", ".json"])
 def test_load_modify_save_load_gives_the_same_config(tmp_path, suffix):
     settings = cp_settings.load_settings(
-        {"common": {"output_dir": "out", "normalization": {"enabled": True, "scope": "fov"}}}, mode="random"
+        {"cell": {"object_set": "cells"}, "common": {"normalization": {"enabled": True, "scope": "fov"}}}, mode="cell"
     )
     settings = cp_settings.update_settings(
         settings,
         {
             "random": {"n_patches": 7, "min_mask_fraction": 0.5},
-            "common": {"normalization": {"plane_histograms": "run/plane_histograms.parquet", "clip": [0.0, 1.0]}},
+            "common": {"normalization": {"clip": [0.0, 1.0]}, "matching": {"mask_type": "cells"}},
         },
     )
     path = cp_settings.save_settings(settings, tmp_path / f"cellpatcher{suffix}")
@@ -170,9 +260,10 @@ def test_load_modify_save_load_gives_the_same_config(tmp_path, suffix):
     config = cp_settings.config_from_settings(again, "random")
     assert config == cp_settings.config_from_settings(settings, "random")
     assert config.random.n_patches == 7 and config.random.min_mask_fraction == 0.5
-    assert config.normalization.plane_histograms == "run/plane_histograms.parquet"
+    assert config.matching.mask_type == "cells"
     assert config.normalization.clip == (0.0, 1.0)
-    assert config.common.output_dir == "out"
+    assert config.common.object_set is None  # a cell-only setting: not used in random mode
+    assert cp_settings.config_from_settings(again, "cell").common.object_set == "cells"
     assert cp_settings.request_parameters(again, "random") == cp_settings.request_parameters(settings, "random")
 
 
@@ -192,10 +283,10 @@ def test_a_settings_file_may_set_a_sub_table_as_a_toml_table(tmp_path):
 
 
 def test_update_settings_leaves_its_input_and_turns_an_off_setting_off_again():
-    settings = cp_settings.load_settings({"common": {"normalization": {"plane_histograms": "a.csv"}}})
-    changed = cp_settings.update_settings(settings, {"common": {"normalization": {"plane_histograms": None}}})
-    assert settings["common"]["normalization"]["plane_histograms"] == "a.csv"
-    assert "plane_histograms" not in changed["common"]["normalization"]
+    settings = cp_settings.load_settings({"common": {"matching": {"mask_type": "cells"}}})
+    changed = cp_settings.update_settings(settings, {"common": {"matching": {"mask_type": None}}})
+    assert settings["common"]["matching"]["mask_type"] == "cells"
+    assert "mask_type" not in changed["common"]["matching"]
     changed = cp_settings.update_settings(changed, {"cell": {"max_area": 10}})
     changed = cp_settings.update_settings(changed, {"cell": {"max_area": None}})
     assert "max_area" not in changed["cell"]
@@ -250,7 +341,10 @@ def test_settings_from_config_is_the_inverse_of_config_from_settings():
     config.normalization.scope = "patch"
     config.extraction.output_size = (16, 24)
     settings = cp_settings.settings_from_config(config)
-    assert cp_settings.config_from_settings(settings, "grid") == config
+    again = cp_settings.config_from_settings(settings)
+    config.extraction.output_size = [16, 24]  # as a settings file reads it back
+    assert again == config
+    assert cp_settings.settings_from_config(again) == settings
 
 
 # Old files stay readable forever ----------------------------------------------------------------
@@ -272,7 +366,7 @@ def test_a_config_json_written_before_v0_10_is_read_as_settings(tmp_path):
     config = cp_settings.config_from_settings(settings, "grid")
     assert config.grid.tile_size == 64
     assert config.normalization.enabled and config.normalization.scope == "fov"
-    assert "mode" not in settings and "run_config_version" not in settings
+    assert settings["common"]["mode"] == "grid" and "run_config_version" not in settings
 
 
 def test_a_run_config_json_record_is_read_as_settings_ignoring_its_records(tmp_path):
@@ -284,8 +378,11 @@ def test_a_run_config_json_record_is_read_as_settings_ignoring_its_records(tmp_p
     )
     for name in ("image_axes", "mask_axes", "condition", "biological_repeat", "technical_repeat"):
         data["common"].pop(name)
+    data["cell"]["exclude_border"] = False
     settings = cp_settings.load_settings(data)
-    assert cp_settings.config_from_settings(settings, "cell").common.preprocessing_run == "run"
+    assert settings["common"]["mode"] == "cell" and settings["cell"]["keep_border_objects"] is True
+    assert "preprocessing_run" not in settings["common"]  # a run record, not a setting: left out
+    assert cp_settings.config_from_settings(settings).cell.exclude_border is False
 
 
 def test_an_old_config_of_another_version_is_refused():
@@ -293,41 +390,27 @@ def test_an_old_config_of_another_version_is_refused():
         cp_settings.load_settings({"run_config_version": 1, "mode": "cell"})
 
 
-# The deprecated wrappers ------------------------------------------------------------------------
+# The removed config functions ------------------------------------------------------------------
 
 
-def test_the_deprecated_wrappers_warn_naming_the_release_that_removes_them(tmp_path):
-    with pytest.warns(DeprecationWarning, match="removed in CellPatcher v0.11.0"):
-        save_default_config(tmp_path / "all.json")
-    with pytest.warns(DeprecationWarning, match="removed in CellPatcher v0.11.0"):
-        save_config_for_mode("grid", tmp_path / "grid.toml")
-    with pytest.warns(DeprecationWarning, match="removed in CellPatcher v0.11.0"):
-        config = load_config(tmp_path / "grid.toml")
-    assert config == CellPatcherConfig(mode="grid")
-    with pytest.warns(DeprecationWarning, match="removed in CellPatcher v0.11.0"):
-        assert apply_overrides(config, {"grid.tile_size": 8}).grid.tile_size == 8
+@pytest.mark.parametrize("name", [
+    "load_config", "save_default_config", "save_config_for_mode", "apply_overrides", "default_config",
+    "patch_run", "patch_run",
+])
+def test_the_config_functions_are_removed_for_the_settings(name):
+    assert not hasattr(cellpatcher, name) and name not in cellpatcher.__all__
 
 
-def test_the_deprecated_writers_write_settings_files(tmp_path):
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", DeprecationWarning)
-        path = save_default_config(tmp_path / "nested" / "all.json")
-        assert load_config(path) == CellPatcherConfig()
-    data = json.loads(path.read_text(encoding="utf-8"))
-    assert data["settings_version"] == 1 and "run_config_version" not in data
-    assert cp_settings.load_settings(path) == cp_settings.default_settings()
-
-
-def test_load_config_still_reads_a_config_json_written_before_v0_10(tmp_path):
+def test_a_config_json_written_before_v0_10_is_still_read_with_its_mode(tmp_path):
     path = tmp_path / "old.json"
     path.write_text(json.dumps(_old_config(mode="whole_fov", whole_fov={"square_cover": True})), encoding="utf-8")
-    with pytest.warns(DeprecationWarning, match="load_config"):
-        config = load_config(path)
+    config = cp_settings.config_from_settings(cp_settings.load_settings(path))
     assert config.mode == "whole_fov" and config.whole_fov.square_cover is True
 
 
 def test_a_mode_section_the_settings_lack_is_at_its_defaults(tmp_path):
-    settings = cp_settings.load_settings({"common": {"output_dir": "out"}}, mode="grid")
+    settings = cp_settings.load_settings({"common": {"z_policy": "first"}}, mode="grid")
     assert cp_settings.config_from_settings(settings, "cell").cell == CellPatcherConfig().cell
-    path = cp_settings.save_settings({"common": {"output_dir": "out"}}, tmp_path / "common_only.toml")
-    assert cp_settings.config_from_settings(cp_settings.load_settings(path), "random").common.output_dir == "out"
+    path = cp_settings.save_settings({"common": {"z_policy": "first"}}, tmp_path / "common_only.toml")
+    assert cp_settings.config_from_settings(cp_settings.load_settings(path), "random").common.z_policy == "first"
+

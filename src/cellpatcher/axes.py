@@ -133,7 +133,7 @@ def refuse_transposed_mask_axes(mask_axes: str) -> None:
     ``'ZXY'``) would be taken as if Y came first: the patches would not
     match their objects (on a square image without any error).
     Refused, never ignored (owner decision of 31 October 2026). Only
-    in-memory masks are declared: a folder or tree run reads each mask in the
+    in-memory masks are declared: a file run reads each mask in the
     roles its preprocessing run recorded. :data:`MASK_TRANSPOSE_HELP` says how
     to fix the masks.
     """
@@ -163,7 +163,7 @@ def refuse_transposed_image_axes(image_axes: str) -> None:
     (:func:`refuse_transposed_mask_axes`). With X first (``'XY'``, ``'CXY'``) every patch's
     ``y0``/``y1`` would index the array's second spatial dimension and ``x0``/``x1`` its
     first, so ``patches.csv`` would give the coordinates of the transposed image, not of the
-    array given. Folder and tree runs declare no axes: they read each file in the roles its
+    array given. File runs declare no axes: they read each file in the roles its
     preprocessing run recorded.
 
     Parameters

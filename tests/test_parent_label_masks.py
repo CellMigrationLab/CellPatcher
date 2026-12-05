@@ -18,7 +18,7 @@ import pytest
 import tifffile
 
 from cellpatcher.config import CellPatcherConfig
-from cellpatcher.orchestration import run_patching_condition_repeat_tree
+from cellpatcher.orchestration import patch_run
 from cellpatcher.run_request import PARENT_LABELS_AS_AREA
 from cellpatcher.statistics import PreprocessingCheckError
 from tests.test_described_ids import _described_run
@@ -44,8 +44,8 @@ def _config(run, output, mode, **sections):
 def _run(run, config):
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        results = run_patching_condition_repeat_tree(
-            run.experiment, config=config, mask_root_path=run.masks, combine_metadata=True
+        results = patch_run(
+            run.experiment, config=config, masks_root=run.masks
         )
     return results, [str(warning.message) for warning in caught]
 
@@ -85,7 +85,7 @@ def test_a_policy_on_a_parent_labels_mask_is_refused(v38, tmp_path):
 
 def test_the_instances_mask_of_the_same_run_is_the_object_set(v38, tmp_path):
     results, messages = _run(v38, _config(v38, tmp_path / "out", "cell", matching__mask_id="Cells"))
-    assert [patch for leaf in results for patch in leaf.result.patches]
+    assert [patch for patch in results.patches]
     assert not [message for message in messages if "parent_labels" in message]
     saved = json.loads((tmp_path / "out" / "run_config.json").read_text(encoding="utf-8"))
     assert saved["mask_conversions"] == [] and "mask_conversions" not in saved["preprocessing"]
@@ -100,7 +100,7 @@ def test_random_mode_reads_a_parent_labels_mask_as_a_recorded_and_shown_area(v38
         {"mask_id": "Mito", "conversion": "parent_labels_as_area", "connectivity": None, "labeller": None}
     ]
     assert "mask_conversions" not in saved["preprocessing"]
-    patches = [patch for leaf in results for patch in leaf.result.patches]
+    patches = [patch for patch in results.patches]
     assert patches
     for patch in patches:  # every non-zero pixel is inside: the groups are not kept
         mask = tifffile.imread(v38.masks / "mito" / patch.source_relative_path)
@@ -110,7 +110,7 @@ def test_random_mode_reads_a_parent_labels_mask_as_a_recorded_and_shown_area(v38
 
 def test_random_mode_with_an_instances_mask_records_no_conversion(v38, tmp_path):
     results, messages = _run(v38, _random(v38, tmp_path / "out", "cells", fraction=None))
-    assert [patch for leaf in results for patch in leaf.result.patches]
+    assert [patch for patch in results.patches]
     assert not [message for message in messages if "parent_labels" in message]
     saved = json.loads((tmp_path / "out" / "run_config.json").read_text(encoding="utf-8"))
     assert saved["mask_conversions"] == [] and "mask_conversions" not in saved["preprocessing"]

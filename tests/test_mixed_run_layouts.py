@@ -15,7 +15,7 @@ import pytest
 
 from cellpatcher import iter_exported_patches, iter_run_patch_arrays
 from cellpatcher.config import CellPatcherConfig
-from cellpatcher.orchestration import run_patching_pipeline
+from cellpatcher.orchestration import patch_run
 from tests.helpers import file_run_config, write_ngff, write_tiff
 
 needs_zarr = pytest.mark.skipif(
@@ -50,7 +50,7 @@ def _run(tmp_path, name, config, *, with_stack):
     root = _experiment(tmp_path / name / "exp", with_stack=with_stack)
     axes = "TYX" if with_stack else "YX"
     file_run_config(config, root, axes, missing_as_singleton=True)
-    return run_patching_pipeline(root, config=config)
+    return patch_run(root, config=config)
 
 
 def _of(result, position):
@@ -168,7 +168,7 @@ def test_ome_zarr_length_one_t_and_z_roles_name_their_plane_as_morphofeature_doe
     ):
         config = _config(**policies)
         config.common.preprocessing_run = run.common.preprocessing_run
-        result = run_patching_pipeline(root, config=config)
+        result = patch_run(root, config=config)
         assert {p.patch_id.rsplit("/", 1)[0] for p in result.patches} == {prefix}
         assert {array.shape for array in result.patch_arrays} == {shape[:1] + (16, 16)}
 
@@ -246,7 +246,7 @@ def test_lazy_delivery_masks_each_patch_in_its_own_images_mask_layout(tmp_path):
     config.cell.patch_size, config.cell.exclude_border = 12, False
     config.extraction.apply_mask = True
     file_run_config(config, root, "TYX", missing_as_singleton=True, masks=tmp_path / "masks")
-    result = run_patching_pipeline(root, config=config, mask_folder_path=tmp_path / "masks")
+    result = patch_run(root, config=config, masks_root=tmp_path / "masks")
     assert {p.position_id for p in result.patches} == {"a", "b"}
     lazy = list(iter_run_patch_arrays(result.patches, config))
     assert [patch.patch_id for patch, _ in lazy] == [p.patch_id for p in result.patches]
