@@ -11,7 +11,7 @@ the reuse-or-refuse rule.
 
 - **The settings** are the one file every route runs (:mod:`cellpatcher.settings`): a settings file
   or mapping is loaded onto the defaults (``load_settings``: what it leaves out is the default, and
-  what is not a setting is refused naming why), and its ``mode`` picks the section the run uses. The
+  what is not a setting is refused naming why), and its ``common.mode`` picks the section the run uses. The
   **declaration** is ``defaults.toml`` plus ``entry_settings.json`` (type, allowed values, when
   required), for ``common`` and that mode's section: those settings are resolved, recorded and in
   the output's identity. ``cell.keep_border_objects`` (``false``; ADR 0012 FP9) is the border
@@ -242,7 +242,7 @@ def run_folder(
     settings
         An ADR 0011 settings file (TOML, or JSON by its suffix), an earlier entry output (its
         ``morphobricks_entry.json`` settings are taken, source ``record``) or a settings mapping
-        (:mod:`cellpatcher.settings`; None: every default). Its ``mode`` is the mode run.
+        (:mod:`cellpatcher.settings`; None: every default). Its ``common.mode`` is the mode run.
     experiment_root, masks_root
         Where the experiment and masks folders are now, only when they moved since the run.
     check

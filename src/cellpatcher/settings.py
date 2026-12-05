@@ -7,7 +7,7 @@ Every route takes the same steps: load the settings, change what is needed, then
 
     settings = load_settings("cellpatcher.toml")   # or load_settings(): every default
     settings = update_settings(settings, {"common": {"mode": "grid"}, "grid": {"tile_size": 64}})
-    run_folder("experiment__preprocessing", settings=settings)
+    run_folder("experiment_MorphoBricks_Preprocessing", settings=settings)
     save_settings(settings, "cellpatcher.toml")
 
 ``cellpatcher settings -o FILE`` writes the same file and ``cellpatcher run RUN --settings FILE

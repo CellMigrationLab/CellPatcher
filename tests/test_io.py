@@ -110,7 +110,7 @@ def test_patch_run_folder_grid_mode(tmp_path):
 
 @pytest.mark.parametrize("mode", ["grid", "whole_fov"])
 def test_grid_and_whole_fov_folder_runs_take_a_moved_masks_folder(tmp_path, mode):
-    """Owner decision 3 (2026-11-02): as in the tree run, mask_folder_path says where the run's masks
+    """Owner decision 3 (2026-11-02): the masks_root given says where the run's masks
     folder is now; the masks are checked there and never read. Old main refused it for these modes."""
     import shutil
 

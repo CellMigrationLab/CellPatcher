@@ -1,3 +1,15 @@
+"""CellPatcher: patch microscopy images into reproducible patch datasets.
+
+One route: load the settings, change what you need, and patch a preprocessed run folder.
+
+>>> from cellpatcher import load_settings, update_settings, run_folder
+>>> settings = update_settings(load_settings(), {"common": {"mode": "grid"}, "grid": {"tile_size": 128}})
+>>> run_folder("experiment_MorphoBricks_Preprocessing", settings=settings)  # doctest: +SKIP
+
+``cellpatcher run`` and the notebook are wrappers of :func:`run_folder`; :func:`run_patching` takes
+the same settings for arrays in memory. See ``docs/quick_start.md``.
+"""
+
 from cellpatcher.axes import axis_index, axes_dict, mapping_to_axes, move_axes, normalize_axes, require_spatial_axes
 from cellpatcher.cell_scan import CellObjectRecord, CellPatchSizeSummary, scan_cell_objects, scan_cell_patch_size
 from cellpatcher.config import (

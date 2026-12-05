@@ -217,8 +217,8 @@ CellPatcher-specific conventions:
   `preprocessing` section (the run, its manifest's SHA-256, a file run's array
   layout); a file run records no `image_axes`/`mask_axes`/labels; readers
   refuse other versions and a file without one (config JSON files written before v0.10.0 carry
-  version 2; settings files are TOML, see "Settings" below). Grid/whole-FOV folder runs accept `mask_folder_path`
-  (where the run's masks folder is now), and `normalization.experiment_root`/
+  version 2; settings files are TOML, see "Settings" below). `run_folder(experiment_root=, masks_root=)` say
+  where a moved experiment and masks folder are now, and `normalization.experiment_root`/
   `masks_root` say where a moved experiment is for `run_patching` at a CSV
   scope (owner decisions of 2026-11-02).
 * `image_axes`/`mask_axes` are explicit and axis-aware (see `axes.py`) for
@@ -305,7 +305,7 @@ CellPatcher-specific conventions:
   (`config_file` column) plus that file (see §5).
 * Every `patches.csv` has the per-image table `images.csv`
   (`cellpatcher.export.IMAGE_TABLE_FILENAME`) beside it, written by
-  `export_patches` and by the combined tree output; it lists every input
+  `export_patches` and by `run_folder`'s file run; it lists every input
   image, including those without patches (see §5).
 
 Reusable pipeline logic should live in importable modules rather than only
@@ -529,8 +529,7 @@ run's description by `statistics.recorded_image_type` (follow-up C4; `Fov.image_
 - **Inputs:** CellPatcher reads
   `plane_histograms.parquet` from
   [morphobricks-preprocessing](https://github.com/CellMigrationLab/morphobricks-preprocessing)
-(needed for the biological-repeat, fov and plane scopes), read through the brick's `RunInputs` with its `run_manifest.json` (required since v0.2.0). It still
-  discovers images with its own folder rules. OME-Zarr images and their
+(needed for the biological-repeat, fov and plane scopes), read through the brick's `RunInputs` with its `run_manifest.json` (required since v0.2.0). It discovers no image itself: the run lists them. OME-Zarr images and their
   OME-NGFF `labels/` masks become readable.
 - **Outputs:** optional columns appended to `patches.csv` —
   `source_relative_path`, four `normalization_*` columns and one
@@ -582,8 +581,7 @@ from its position, not its name; a missing level is the value `"single"`
 
 **Renamed column (`repeat` → `biological_repeat`):** owner-approved rename
 of the `PatchRegion` field, the `CommonConfig` field, the `patches.csv`
-column and the `run_config.json` key (also the `ConditionRepeatFolder`/
-`ConditionRepeatResult` attribute); values and folder behaviour are
+column and the `run_config.json` key (also the `ConditionRepeatFolder` attribute); values and folder behaviour are
 unchanged. The transition alias was removed in the compatibility sweep
 (Spec ADR 0002 AR11 (6)): `repeat=` is a `TypeError`, a `repeat` attribute
 or override key is refused, and a `patches.csv` with a `repeat` column is

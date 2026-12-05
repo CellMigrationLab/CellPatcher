@@ -65,7 +65,7 @@ help = "Which masks to use: mask_type (the preprocessing run's mask type; off: i
 [common.normalization]
 default = { enabled = false, method = "percentile", percentile = [1.0, 99.8], scope = "biological_repeat", per_time_point = false, export_values = "normalized", memory_limit = 4294967296, pooling = "pixels", image_type = "fluorescence", partial_channels = "refuse" }
 unit = ""
-help = "Normalization with the preprocessing statistics (the run folder's): enabled, method, percentile (%), clip, scope (biological_repeat, fov or patch; image is read as fov), per_time_point, patch_region, export_values, memory_limit (bytes), pooling, image_type and partial_channels."
+help = "Normalization with the preprocessing statistics (the run folder's): enabled, method, percentile (%), clip, scope (biological_repeat, fov, plane or patch; image is read as fov), per_time_point, patch_region, export_values, memory_limit (bytes), pooling, image_type and partial_channels."
 
 [cell.patch_size]
 default = "auto"
