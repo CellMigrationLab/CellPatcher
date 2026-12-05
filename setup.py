@@ -31,8 +31,11 @@ setup(
         # it pins normalization v0.8.0, as v0.9.0 does.
         # v0.10.0 (the wave of Spec ADRs 0007, 0008, 0011 and 0012): run manifest version 6 with the
         # plane-histogram table in Parquet, the shared repeat groups, fit_scaling and border_labels.
+        # Interim (not a release): this commit is v0.10.0 with preprocessing pinned to 70e9649, the head of
+        # its integration/v0.10.1, so bricks that need preprocessing v0.10.1 can install with CellPatcher
+        # until v0.10.1 is tagged. Re-pin to the tag then.
         "morphobricks-preprocessing @ git+https://github.com/CellMigrationLab/"
-        "morphobricks-preprocessing@v0.10.0",
+        "morphobricks-preprocessing@70e96492338ab494c3ffbc4e50e14fe688e2642c",
         # CellPatcher imports the normalization brick directly (plane histograms,
         # the plane table, pooling, normalization parameters, SINGLE, the scope words), so it
         # declares it (owner decision D-h; tests/test_dependency_pins.py). v0.7.0 added
@@ -85,7 +88,7 @@ setup(
         # is a core dependency.
         "zarr": [
             "morphobricks-preprocessing[zarr] @ git+https://github.com/CellMigrationLab/"
-            "morphobricks-preprocessing@v0.10.0",
+            "morphobricks-preprocessing@70e96492338ab494c3ffbc4e50e14fe688e2642c",
         ],
     },
 )
