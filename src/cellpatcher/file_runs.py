@@ -54,7 +54,7 @@ from cellpatcher.run_reading import (
     read_fov_objects,
     union_layout,
 )
-from cellpatcher.run_request import ObjectMask, resolve_run
+from cellpatcher.run_request import PREPROCESSING_COMMAND, ObjectMask, request_for, resolve_run, run_mask_type
 from cellpatcher.run_session import keep_in_session, remember, remember_conversions, remember_layouts
 from cellpatcher.scope_check import refuse_incomplete_scopes
 from cellpatcher.setting_checks import check_run_settings
@@ -69,14 +69,6 @@ if TYPE_CHECKING:
     from morphobricks_preprocessing.run_inputs import Fov, RunInputs
 
     from cellpatcher.config import CellPatcherConfig, NormalizationConfig
-
-PREPROCESSING_COMMAND = (
-    "morphobricks-preprocessing check <experiment> --masks <masks folder>, then "
-    "morphobricks-preprocessing design --output <output folder> --confirm GROUP (or --confirm-all, once the "
-    "repeat groups are comparable), then "
-    "morphobricks-preprocessing run <experiment> --axes <roles> --masks <masks folder> "
-    "(leave out --masks without masks), or the preprocessing notebook"
-)
 
 _DEFAULT_AXES = "YX"
 _LABELS = ("condition", "biological_repeat", "technical_repeat")
@@ -244,14 +236,9 @@ def open_file_run(
     if not fovs:
         raise ValueError(f"The preprocessing run in {inputs.output_folder} has no images.")
     layouts = {fov.relative_path: fov_layout(fov, config.common) for fov in fovs}
-    by_id = config.mode == "cell" and config.matching.mask_id is not None  # the mask type is the selection's
-    reads_type = use_masks and not by_id
-    mask_type = _mask_type(config.matching.mask_type, inputs, f"mode={config.mode!r}") if reads_type else None
-    split, cell = config.extraction.split_channels, config.cell
-    ids = () if isinstance(split, bool) else tuple(split)  # channel IDs; each image's are its own (Fov.channel_ids)
-    mask_id = _cell_mask_id(config, inputs, mask_type) if use_masks else None
-    region_id = _region_mask_id(config, inputs, mask_type) if use_masks else None
-    resolved = resolve_run(inputs, ids, mask_id, cell.binary_mask_policy, region_id=region_id)
+    asked = request_for(config, inputs, use_masks)
+    mask_type = asked.mask_type
+    resolved = resolve_run(inputs, asked.ids, asked.mask_id, config.cell.binary_mask_policy, region_id=asked.region_id)
     if resolved.issues:  # the resolver's refusals, with their codes, before any pixel is read
         raise PreprocessingCheckError(list(resolved.issues))
     # Spec ADR 0005 BM2: the resolver's conversion records, copied as is into run_config.json.
@@ -268,65 +255,6 @@ def open_file_run(
     return FileRun(
         inputs, layouts, mask_type, mask_layouts, statistics, resolved.object_mask, resolved.mask_conversions
     )
-
-
-def _cell_mask_id(config: CellPatcherConfig, inputs: RunInputs, mask_type: str | None) -> str | None:
-    """Return the mask ID cell mode asks the resolver for: ``matching.mask_id``, or the declared mask of *mask_type*.
-
-    ``matching.mask_type`` given with ``matching.mask_id`` must be that mask's source type. None outside cell mode.
-    """
-    if config.mode != "cell":
-        return None
-    declared = inputs.description().masks
-    wanted = config.matching.mask_id
-    if wanted is not None:
-        given = config.matching.mask_type
-        if given is not None and wanted in declared and declared[wanted].source_type != given:
-            raise ValueError(
-                f"matching.mask_id={wanted!r} is the mask of source type {declared[wanted].source_type!r}, but "
-                f"matching.mask_type={given!r}: name one mask (leave matching.mask_type unset)."
-            )
-        return wanted
-    ids = sorted(mask_id for mask_id, mask in declared.items() if mask.source_type == mask_type)
-    if len(ids) != 1:
-        raise ValueError(
-            f"The run's description declares {len(ids)} masks of source type {mask_type!r} "
-            f"({', '.join(ids) or 'none'}): set matching.mask_id to the description's mask ID of the object set."
-        )
-    return ids[0]
-
-
-def _region_mask_id(config: CellPatcherConfig, inputs: RunInputs, mask_type: str | None) -> str | None:
-    """Return the mask ID random mode asks the resolver for as an area: the description's mask of *mask_type*.
-
-    None outside random mode, and when the description declares no mask of that source type (the run's mask
-    is then read as before, non-zero inside; only a declared mask can be ``parent_labels``).
-    """
-    if config.mode != "random" or mask_type is None:
-        return None
-    ids = sorted(mask_id for mask_id, mask in inputs.description().masks.items() if mask.source_type == mask_type)
-    return ids[0] if len(ids) == 1 else None
-
-
-def _mask_type(wanted: str | None, inputs: RunInputs, reader: str) -> str:
-    """Return the mask type *reader* reads: *wanted* (``matching.mask_type``), or the run's only type."""
-    types = inputs.mask_types()
-    if not types:
-        raise ValueError(
-            f"{reader} reads masks, but the preprocessing run in {inputs.output_folder} recorded none. "
-            f"Run preprocessing with the masks folder ({PREPROCESSING_COMMAND})."
-        )
-    if wanted is None and len(types) > 1:
-        raise ValueError(
-            f"The preprocessing run recorded {len(types)} mask types ({', '.join(types)}); set "
-            "matching.mask_type to the one to use."
-        )
-    if wanted is not None and wanted not in types:
-        raise ValueError(
-            f"matching.mask_type={wanted!r} is not a mask type of the preprocessing run, which recorded "
-            f"{', '.join(map(repr, types))}."
-        )
-    return wanted if wanted is not None else types[0]
 
 
 def _record(inputs: RunInputs, fov: Fov, mask_type: str) -> Mapping:
@@ -589,7 +517,7 @@ def validate_image_and_mask_folders(
     if preprocessing_run is None:
         _refuse_without_run("validate_image_and_mask_folders", "preprocessing_run=")
     inputs = open_run(preprocessing_run, experiment_root=image_folder_path, masks_root=mask_folder_path)
-    chosen = _mask_type(mask_type, inputs, "validate_image_and_mask_folders")
+    chosen = run_mask_type(mask_type, inputs, "validate_image_and_mask_folders")
     pairs = {}
     for fov in inputs.fovs():
         record = _record(inputs, fov, chosen)

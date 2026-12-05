@@ -230,29 +230,16 @@ def _request_parts(inputs: RunInputs, config: object) -> tuple[dict, dict, str |
     """
     from morphobricks_preprocessing.entry_record import resolver_part, source_part
 
-    from cellpatcher.file_runs import _cell_mask_id, _mask_type, _region_mask_id, masks_used
-    from cellpatcher.run_request import _request, check_resolver_version
+    from cellpatcher.file_runs import masks_used
+    from cellpatcher.run_request import ask, build_request, raise_refusals, request_for
 
     # The request open_file_run resolves for this config (its channel IDs, object set and region).
-    use_masks = masks_used(config, inputs.masks_root)
-    by_id = config.mode == "cell" and config.matching.mask_id is not None
-    reads_type = use_masks and not by_id
-    mask_type = _mask_type(config.matching.mask_type, inputs, f"mode={config.mode!r}") if reads_type else None
-    split = config.extraction.split_channels
-    ids = () if isinstance(split, bool) else tuple(split)
-    mask_id = _cell_mask_id(config, inputs, mask_type) if use_masks else None
-    region_id = _region_mask_id(config, inputs, mask_type) if use_masks else None
-    policy = config.cell.binary_mask_policy
-    resolved = inputs.resolve_request(_request(ids, mask_id, policy, region_id))
-    check_resolver_version(resolved.provenance.resolver_version)
-    if resolved.refused:  # passed on as the file run passes it on (codes and messages unchanged)
-        from cellpatcher.run_request import _refusal_issue
-        from cellpatcher.statistics import PreprocessingCheckError
-
-        raise PreprocessingCheckError([_refusal_issue(r, ids, region_id) for r in resolved.refusals])
+    asked = request_for(config, inputs, masks_used(config, inputs.masks_root))
+    resolved = ask(inputs, build_request(asked.ids, asked.mask_id, config.cell.binary_mask_policy, asked.region_id))
+    raise_refusals(resolved, asked.ids, asked.region_id)  # as the file run passes them on
     images = [fov.relative_path for fov in inputs.fovs()]
     masks = [mask.mask_id for selection in resolved.selections for mask in selection.masks]
-    return resolver_part(resolved.provenance), source_part(inputs, images, masks), mask_id
+    return resolver_part(resolved.provenance), source_part(inputs, images, masks), asked.mask_id
 
 
 def fitted_patch_size(inputs: RunInputs, config: object, object_set: str) -> dict[str, object]:
