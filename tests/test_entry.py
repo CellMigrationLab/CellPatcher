@@ -505,3 +505,13 @@ def test_settings_for_gives_the_settings_a_file_gives(tmp_path):
     mine = run_folder(run.output, tmp_path / "a", settings=settings_for(config), check=True)
     theirs = run_folder(run.output, tmp_path / "b", settings=json.loads(json.dumps(settings_for(config))), check=True)
     assert mine.record["settings"] == theirs.record["settings"]
+
+
+@pytest.mark.parametrize("mode", ["grid", "whole_fov"])
+def test_the_settings_file_the_command_line_writes_is_one_it_runs(tmp_path, mode):
+    """``settings -o FILE --mode MODE`` (without a run folder) writes no recorded fact: ``run`` takes it as written."""
+    run = _run(tmp_path)
+    path = tmp_path / "settings.toml"
+    assert main(["settings", "-o", str(path), "--mode", mode]) == 0
+    assert main(["run", str(run.output), "--settings", str(path), "--output", str(tmp_path / "out")]) == 0
+    assert (tmp_path / "out" / "patches.csv").is_file()

@@ -68,23 +68,26 @@ def _changed(settings: object, changes: Sequence[str]) -> object:
 
 
 def _write_settings(arguments: argparse.Namespace) -> None:
-    """Write the settings file of ``settings -o`` (never replacing a file)."""
+    """Write the settings file of ``settings -o`` (never replacing a file): what ``run`` takes.
+
+    Preprocessing's ``settings_template`` of the mode's declaration, with or without a run folder:
+    recorded facts are left out, so ``run`` accepts the file as written once its placeholders are filled.
+    """
+    from morphobricks_preprocessing import settings_template
+
     from cellpatcher.entry import declaration
-    from cellpatcher.settings import default_settings, save_settings
+    from cellpatcher.settings import default_settings
 
     path = Path(arguments.output)
     if path.exists():
         raise FileExistsError(f"{path} exists: give another file name; a settings file is never replaced.")
-    settings = default_settings(arguments.mode)
-    settings["common"]["export"]["enabled"] = True  # the entry writes its output files
-    if arguments.run_folder is None:
-        save_settings(settings, path)
-        return
-    from morphobricks_preprocessing import settings_template
-    from morphobricks_preprocessing.run_inputs import RunInputs
+    inputs = None
+    if arguments.run_folder is not None:
+        from morphobricks_preprocessing.run_inputs import RunInputs
 
-    inputs = RunInputs.open(arguments.run_folder)  # the folder's checks first: nothing written when refused
-    given: dict[str, object] = {"common.export": settings["common"]["export"]}
+        inputs = RunInputs.open(arguments.run_folder)  # the folder's checks first: nothing written when refused
+    export = default_settings(arguments.mode)["common"]["export"]
+    given: dict[str, object] = {"common.export": {**export, "enabled": True}}  # the entry writes its output files
     # cell.patch_size is written as its default, "auto": the run's fitted crop extent (ADR 0012 FP3)
     text = settings_template(declaration(arguments.mode), inputs, given)
     with open(path, "x", encoding="utf-8", newline="\n") as handle:
