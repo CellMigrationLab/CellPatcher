@@ -15,7 +15,7 @@ from cellpatcher.config import CellPatcherConfig
 from cellpatcher.io import write_array
 from cellpatcher.orchestration import patch_run
 from cellpatcher.statistics import PreprocessingCheckError
-from tests.helpers import file_run_config, preprocess, write_ngff, write_ngff_labels
+from tests.helpers import file_run_config, write_ngff, write_ngff_labels
 
 pytestmark = pytest.mark.skipif(
     importlib.util.find_spec("morphobricks_preprocessing") is None or importlib.util.find_spec("zarr") is None,
@@ -82,28 +82,6 @@ def test_label_planes_follow_the_image_planes_and_a_shared_2d_label_is_refused(t
     leaf = _tree(tmp_path, _cell_config(t_policy="all"), "TYX")
     assert [(p.t, p.label_id) for p in leaf.patches] == [(0, 1), (1, 2), (2, 3)]
 
-    # Preprocessing v0.4.0 removed the stated shared 2-D mask: one 2-D label plane no longer serves
-    # every time point, stated or not (it was a "shared" option for Z; T needs masks of the same T).
-    shared_root = tmp_path / "shared"
-    _image(shared_root, shape=(3, 16, 16), axes="tyx", labels={"cells": per_plane[:1]})
-    refusal = "does not have the time points \\(T\\) and depth slices \\(Z\\) of its image"
-    with pytest.raises(AssertionError, match=refusal):
-        preprocess(shared_root, "TYX")
-    removed = "one 2-D mask shared by every plane of its image. That option was removed"
-    with pytest.raises(AssertionError, match=removed):
-        preprocess(shared_root, "TYX", mask_axes={"cells": "YX"})
-
-
-def test_a_label_image_that_does_not_fit_has_no_clean_run(tmp_path):
-    # Former code: CellPatcher's own reader refused these; now the preprocessing run does, so no
-    # file run reads them.
-    _image(tmp_path, labels={"cells": _labels((12, 16), [(1, 2, 2)])})
-    with pytest.raises(AssertionError, match="do not have the size"):
-        preprocess(tmp_path)
-    floats = tmp_path / "floats"
-    _image(floats, labels={"cells": _labels((16, 16), [(1, 2, 2)]).astype(np.float32)})
-    with pytest.raises(AssertionError, match="do not hold whole numbers"):
-        preprocess(floats)
 
 
 def test_every_image_needs_a_label_image_of_the_type(tmp_path):

@@ -65,6 +65,11 @@ using CellPatcher does the same.
   at the output root, each leaf's patch files in its own subfolder. The per-leaf tables of the former
   tree run (its default without `combine_metadata=True`) and the one-leaf refusal of
   `run_patching_pipeline` are gone.
+- **Breaking, removed:** `list_supported_files` (and `cellpatcher.io.UNSUPPORTED_IMAGE_EXTENSIONS`):
+  CellPatcher discovers no file, the preprocessing run lists its images. The tests that only
+  re-checked preprocessing's folder rules (links, flat roots, wells in `single`, label images that do
+  not fit, header axes, multi-series files, duplicate positions) are left to preprocessing; CellPatcher
+  keeps the tests of its own behaviour and one test that a refusal of the run is passed on.
 - **Breaking, command line:** `cellpatcher settings -o FILE [--mode MODE]` writes every setting with
   its default and help (an existing file is never replaced); `cellpatcher run|check RUN [--settings
   FILE | earlier output] [--set KEY=VALUE ...]` changes settings by dotted path (`--set

@@ -2,37 +2,15 @@
 import numpy as np
 import pytest
 
+from cellpatcher import CellPatcherConfig
+from cellpatcher.config import CommonConfig, GridConfig
 from cellpatcher.file_runs import validate_image_and_mask_folders
 from cellpatcher.io import (
-    list_supported_files,
     read_array,
     write_array,
 )
 from cellpatcher.settings import config_from_settings, default_settings, load_settings, save_settings
 from tests.helpers import file_run_config, passed_on, preprocess, write_tiff
-
-
-def test_list_supported_files_sorted_and_filtered(tmp_path):
-    (tmp_path / "b.TIFF").write_bytes(b"x")
-    (tmp_path / "a.tif").write_bytes(b"x")
-    (tmp_path / "c.txt").write_text("x")
-    files = list_supported_files(tmp_path)
-    assert [p.name for p in files] == ["a.tif", "b.TIFF"]
-
-
-def test_list_supported_files_refuses_the_image_formats_no_longer_read(tmp_path):
-    # Owner decision of 2026-10-30 (#45): images are TIFF or OME-Zarr, as the preprocessing
-    # brick discovers them. The former formats are refused by name, never skipped.
-    (tmp_path / "a.tif").write_bytes(b"x")
-    (tmp_path / "b.npy").write_bytes(b"x")
-    (tmp_path / "c.PNG").write_bytes(b"x")
-    with pytest.raises(ValueError, match=r"2 image\(s\) in a format CellPatcher no longer reads: b.npy, c.PNG"):
-        list_supported_files(tmp_path)
-
-
-def test_list_supported_files_rejects_missing_folder(tmp_path):
-    with pytest.raises(ValueError):
-        list_supported_files(tmp_path / "missing")
 
 
 def test_read_write_array_npy_roundtrip(tmp_path):
@@ -85,17 +63,6 @@ def test_write_read_tiff_roundtrip(tmp_path):
         assert np.array_equal(loaded, arr)
     except ImportError:
         pytest.skip("tifffile not available")
-
-
-def test_list_supported_files_with_custom_extensions(tmp_path):
-    (tmp_path / "a.npy").write_bytes(b"x")
-    (tmp_path / "b.csv").write_text("x")
-    files = list_supported_files(tmp_path, supported_extensions={".csv"})
-    assert [p.name for p in files] == ["b.csv"]
-
-
-from cellpatcher import CellPatcherConfig
-from cellpatcher.config import CommonConfig, GridConfig
 
 
 def test_patch_run_folder_cell_mode(tmp_path):
@@ -237,15 +204,10 @@ def test_loaded_settings_are_usable_for_patching(tmp_path):
 
 
 # ---------------------------------------------------------------------------
-# Issue #45/#46: ambiguous pairs are refused; system files are skipped
+# Issue #45: ambiguous pairs are refused
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("name", ["._a.tif", ".hidden.tif"])
-def test_list_supported_files_skips_system_files(tmp_path, name):
-    (tmp_path / "a.tif").write_bytes(b"x")
-    (tmp_path / name).write_bytes(b"x")
-    assert [p.name for p in list_supported_files(tmp_path)] == ["a.tif"]
 
 
 def _folders(tmp_path, images, masks):

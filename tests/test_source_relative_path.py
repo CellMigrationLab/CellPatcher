@@ -91,14 +91,6 @@ def test_tree_run_uses_the_real_location_not_the_output_folder(tmp_path):
     }
 
 
-def test_flat_root_tree_run_uses_the_file_name(tmp_path):
-    root = tmp_path / "experiment"
-    _write_image(root / "a.tif")
-
-    results = run_tree(root, config=_grid_config())
-    assert {patch.source_relative_path for patch in results.patches} == {"a.tif"}
-
-
 def test_combined_tree_csv_records_the_column(tmp_path):
     root = tmp_path / "experiment"
     _write_image(root / "control" / "img.tif")
@@ -179,33 +171,6 @@ def test_tree_of_links_records_the_path_under_the_root(tmp_path):
     result = run_tree(root, config=config)
     for patch, array in zip(result.patches, result.patch_arrays, strict=True):
         assert np.all(array == {"a.tif": 1.0, "b.tif": 2.0, "c.tif": 3.0}[patch.image_file])
-
-
-def test_folder_of_links_uses_the_file_names(tmp_path):
-    # The folder is the experiment here, so its links' targets are in its own hidden folder.
-    folder = tmp_path / "plate"
-    for name, value in (("a.tif", 1.0), ("b.tif", 2.0)):
-        _write_image(folder / ".raw" / name, value=value)
-        (folder / name).symlink_to(folder / ".raw" / name)
-    result = run_folder(folder, config=_grid_config())
-    assert {patch.source_relative_path for patch in result.patches} == {"a.tif", "b.tif"}
-
-
-def test_a_broken_image_link_is_refused_not_skipped(tmp_path):
-    root = _linked_tree(tmp_path)
-    (root / "control" / "2026_01_01" / "lost.tif").symlink_to(root / ".raw" / "missing.tif")
-    with pytest.raises(AssertionError, match="lost.tif"):  # the preprocessing run refuses it (CP-2a)
-        preprocess(root)
-
-
-def test_an_image_link_out_of_the_experiment_is_refused(tmp_path):
-    # Preprocessing v0.4.0rc4: a link whose target is outside the experiment folder is
-    # never followed (link_outside_folder), so the run that CellPatcher needs is refused.
-    root = _linked_tree(tmp_path)
-    _write_image(tmp_path / "elsewhere" / "far.tif", value=4.0)
-    (root / "control" / "2026_01_01" / "far.tif").symlink_to(tmp_path / "elsewhere" / "far.tif")
-    with pytest.raises(AssertionError, match=r"(?s)leads outside it.*control/2026_01_01/far\.tif ->"):
-        preprocess(root)
 
 
 def test_a_file_run_refuses_a_link_out_added_after_the_run(tmp_path):

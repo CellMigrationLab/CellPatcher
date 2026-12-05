@@ -20,7 +20,6 @@ from cellpatcher import (
     patch_array,
 )
 from cellpatcher.config import CellPatcherConfig, GridConfig, NormalizationConfig
-from cellpatcher.io import list_supported_files
 from cellpatcher.orchestration import patch_run
 from tests.helpers import run_described
 
@@ -167,10 +166,8 @@ def test_files_raw_files_and_the_lazy_iterator_equal_eager_delivery(experiment, 
     for patch, array in iter_run_patch_arrays(result.patches, _file_run(config)):
         lazy_from_run[(patch.source_relative_path, patch.patch_id)] = array
     for patch in result.patches:
-        folder = Path(patch.source_relative_path).parent  # the patch's leaf; image_id counts in it
-        index = int(patch.image_id[-4:])
-        image = tifffile.imread(list_supported_files(root / folder)[index])  # stored TCYX, the in-memory axes
-        mask = tifffile.imread(list_supported_files(masks / "cells" / folder)[index]) if config.mode == "cell" else None
+        image = tifffile.imread(root / patch.source_relative_path)  # stored TCYX, the in-memory axes
+        mask = tifffile.imread(masks / "cells" / patch.source_relative_path) if config.mode == "cell" else None
         lazy_from_arrays[(patch.source_relative_path, patch.patch_id)] = patch_array(patch, image, config, mask=mask)
     _same(lazy_from_run, eager)
     _same(lazy_from_arrays, eager)
@@ -236,12 +233,10 @@ def test_torch_datasets_give_the_same_arrays(experiment, tmp_path, name):
     by_folder = {}  # each leaf's patches: their image_id counts in the leaf
     for patch in _run(root, masks, config).patches:
         by_folder.setdefault(Path(patch.source_relative_path).parent, []).append(patch)
-    for folder, patches in by_folder.items():
-        images = [tifffile.imread(p) for p in list_supported_files(root / folder)]  # stored TCYX
-        mask_list = (
-            [tifffile.imread(p) for p in list_supported_files(masks / "cells" / folder)]  # stored ZYX
-            if config.mode == "cell" else None
-        )
+    for patches in by_folder.values():
+        paths = sorted({patch.source_relative_path for patch in patches})  # image_id: the image's place
+        images = [tifffile.imread(root / path) for path in paths]  # stored TCYX
+        mask_list = [tifffile.imread(masks / "cells" / path) for path in paths] if config.mode == "cell" else None
         dataset = PatchTorchDataset(images, patches, masks=mask_list, config=config, tensor_config=tensors)
         for item in dataset:
             from_images[(item["patch"]["source_relative_path"], item["patch_id"])] = item["image"].numpy()

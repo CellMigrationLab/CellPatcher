@@ -63,20 +63,6 @@ def test_tree_whole_fov_stamps_condition_repeat_and_mirrors_output(tmp_path):
     assert cfg.common.output_dir == str(tmp_path / "out")
 
 
-def test_tree_flat_root_stamps_single_condition_and_repeat(tmp_path):
-    image_root = tmp_path / "experiment"
-    _write_image(image_root / "a.tif")
-
-    cfg = CellPatcherConfig(mode="whole_fov")
-    cfg.export.enabled = True
-    cfg.export.image_format = "npy"
-    cfg.common.output_dir = str(tmp_path / "out")
-
-    (patch,) = _tree(image_root, config=cfg).patches
-    assert (patch.condition, patch.biological_repeat) == (SINGLE_CONDITION_LABEL, SINGLE_BIOLOGICAL_REPEAT_LABEL)
-    assert patch.patch_file.startswith(f"{SINGLE_CONDITION_LABEL}/{SINGLE_BIOLOGICAL_REPEAT_LABEL}/")
-
-
 def test_tree_cell_mode_explicit_and_single_repeat_with_mirrored_masks(tmp_path):
     image, labels, _ = make_synthetic_cell_image_and_labels(seed=5)
     image_root = tmp_path / "raw_data"
@@ -307,28 +293,3 @@ def test_tree_combined_csv_keeps_technical_repeats_apart(tmp_path):
             )
 
 
-def test_tree_cell_mode_finds_masks_in_mirrored_technical_repeat_folders(tmp_path):
-    image, labels, _ = make_synthetic_cell_image_and_labels(seed=5)
-    image_root, mask_root = tmp_path / "raw_data", tmp_path / "masks"
-    for well in ("B02", "B03"):
-        write_array(image_root / "treated" / "2026_01_01" / well / "img.tif", image, axes="YX")
-        write_array(mask_root / "treated" / "2026_01_01" / well / "img_mask.tif", labels, axes="YX")
-
-    cfg = CellPatcherConfig(mode="cell")
-    cfg.cell.patch_size = 16
-    result = _tree(image_root, config=cfg, masks_root=mask_root)
-    assert [leaf[2] for leaf in _leaves(result)] == ["B02", "B03"]
-    assert {p.mask_file for p in result.patches} == {"img_mask.tif"}
-
-
-def test_tree_runs_wells_inside_a_biological_repeat_folder_named_single(tmp_path):
-    image_root = tmp_path / "raw_data"
-    _write_image(image_root / "ctrl" / "single" / "wellA" / "img1.tif")
-    _write_image(image_root / "ctrl" / "single" / "wellB" / "img2.tif")
-
-    result = _tree(image_root, config=CellPatcherConfig(mode="whole_fov"))
-    stamped = {leaf: {p.image_file for p in patches} for leaf, patches in _leaves(result).items()}
-    assert stamped == {
-        ("ctrl", "single", "wellA"): {"img1.tif"},
-        ("ctrl", "single", "wellB"): {"img2.tif"},
-    }

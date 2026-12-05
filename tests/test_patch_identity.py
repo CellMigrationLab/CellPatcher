@@ -16,7 +16,7 @@ from cellpatcher.ids import DEFAULT_OBJECT_SET
 from cellpatcher.io import write_array
 from cellpatcher.orchestration import patch_run
 from cellpatcher.pipeline import RUN_CONFIG_FILENAME, run_patching
-from tests.helpers import preprocess, write_ngff, write_ngff_labels
+from tests.helpers import write_ngff, write_ngff_labels
 from tests.helpers import preprocessed_folder as _folder, preprocessed_tree as _tree
 
 needs_zarr = pytest.mark.skipif(
@@ -336,19 +336,6 @@ def test_the_policy_in_memory_writes_no_run_config(tmp_path):
     assert not (tmp_path / RUN_CONFIG_FILENAME).exists()
 
 
-def test_a_multi_series_tiff_never_reaches_a_file_run(tmp_path):
-    # File runs read only a clean preprocessing run's images (CP-2a), and the run refuses a
-    # file of several series. Former code: CellPatcher's own reader refused it.
-    import tifffile
-
-    path = tmp_path / "images" / "plate.tif"
-    path.parent.mkdir()
-    tifffile.imwrite(path, np.zeros((2, 16, 16), dtype=np.uint16))
-    tifffile.imwrite(path, np.ones((2, 16, 16), dtype=np.uint16), append=True)
-    with pytest.raises(AssertionError, match="series"):
-        preprocess(path.parent, "ZYX")
-
-
 def test_positions_differing_only_in_case_are_refused_in_one_repeat():
     """D85: position_id is unique within its technical repeat whatever its case."""
     config = CellPatcherConfig(mode="whole_fov")
@@ -383,15 +370,6 @@ def test_a_duplicate_position_is_refused_whatever_tokens_its_patches_get():
     with pytest.raises(ValueError, match="same position_id"):
         run_patching(images=[_image(0), _image(1)], config=config,
                      image_metadata=[{"position_id": "img"}, {"position_id": "img"}])
-
-
-def test_a_duplicate_position_never_reaches_a_file_run(tmp_path):
-    """File runs take each FOV key from a clean preprocessing run (CP-2a), whose discovery
-    refuses Img.tif and img.tiff before CellPatcher reads anything (D85)."""
-    write_array(tmp_path / "images" / "Img.tif", _image(0), axes="YX")
-    write_array(tmp_path / "images" / "img.tiff", _image(1), axes="YX")
-    with pytest.raises(AssertionError, match=r"same name apart from the file extension or upper/lower case"):
-        preprocess(tmp_path / "images")
 
 
 def test_names_differing_only_in_case_clash_in_the_run():
