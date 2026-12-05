@@ -2,7 +2,21 @@
 
 Use this page as the entry point for package documentation.
 
-## Start here
+## How to start
+
+1. Preprocess the experiment with the
+   [MorphoBricks preprocessing brick](https://github.com/CellMigrationLab/morphobricks-preprocessing).
+   This gives a run folder, by default `<experiment>_MorphoBricks_Preprocessing`. CellPatcher reads
+   every image and mask through it.
+2. Write the settings file and change what you need: `cellpatcher settings -o cellpatcher.toml`
+   (add `--mode grid` for another patch mode).
+3. Patch the run folder: `cellpatcher run RUN_FOLDER --settings cellpatcher.toml`. The notebook
+   `notebooks/CellPatcher/CellPatcher.ipynb` and `cellpatcher.run_folder(RUN_FOLDER, settings=...)`
+   in Python make the same call.
+
+The output goes to `<run folder>__cellpatcher`. See [Quick start](quick_start.md) for the details.
+
+## Which page to read
 
 1. **New to CellPatcher?** Read [Quick start](quick_start.md).
 2. **Choosing a patch strategy?** Read [Patching modes](patching_modes.md).
@@ -13,10 +27,6 @@ Use this page as the entry point for package documentation.
 7. **Contributing or maintaining docs/backend?** Read [Developer notes](developer_notes.md).
 8. **Reviewing the normalization design?** Read the [Plan](plan.md) and the [Normalization contract](normalization_contract.md).
 
-Since v0.2.0 files are read only through a run of the MorphoBricks preprocessing brick: see
-"Files" in [Quick start](quick_start.md) and "File runs read through the preprocessing run" in the
-[Configuration reference](configuration_reference.md). The notebook is
-`notebooks/CellPatcher/CellPatcher.ipynb`.
 
 ## Relationship between pages
 

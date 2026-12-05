@@ -28,7 +28,7 @@ print(result.output)  # experiment_MorphoBricks_Preprocessing__cellpatcher
 patches, run_config = read_patch_table(result.output / "patches.csv")
 ```
 
-`settings=` takes a settings file or the settings mapping itself. The output folder (`output=`, default
+`settings=` takes a settings file, the settings mapping itself, or an earlier output folder (its settings are reused). The output folder (`output=`, default
 `<run folder>__cellpatcher`) holds `patches.csv`, `images.csv`, `positions.csv`, `run_config.json`,
 `settings_used.toml` and `morphobricks_entry.json`, with the patch files under
 `<condition>/<biological_repeat>[/<technical_repeat>]/`. `check=True` runs every check and writes nothing.
@@ -202,7 +202,7 @@ result = run_patching(image, settings=settings, image_metadata=[{"position_id": 
 ```
 
 Here, `foreground_threshold="mean"` sets the threshold to the mean intensity of the whole image (plane),
-computed once; each patch keeps when at least 5% of its pixels are above it.
+computed once; a patch is kept when at least 5% of its pixels are above it.
 
 The filters use the image's intensities only; they do not use a label mask.
 
