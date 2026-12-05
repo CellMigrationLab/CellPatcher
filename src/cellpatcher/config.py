@@ -3,6 +3,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
+from morphobricks_normalization.settings import DEFAULT_PERCENTILE
+
 from cellpatcher.fractions import check_choice
 from cellpatcher.io import (
     SINGLE_BIOLOGICAL_REPEAT_LABEL,
@@ -341,7 +343,7 @@ class NormalizationConfig:
     experiment_root: str | None = None
     masks_root: str | None = None
     method: str = "percentile"
-    percentile: tuple[float, float] = (1.0, 99.8)
+    percentile: tuple[float, float] = tuple(DEFAULT_PERCENTILE)  # the normalization brick's, defined there once
     clip: tuple[float, float] | None = None
     scope: str = "biological_repeat"
     per_time_point: bool = False
