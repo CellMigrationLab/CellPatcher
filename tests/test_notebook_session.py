@@ -102,11 +102,11 @@ def test_the_export_is_the_command_lines_run(clean, tmp_path):
     import filecmp
 
     from cellpatcher import run_folder
-    from cellpatcher.entry import settings_for
+    from cellpatcher.settings import settings_from_config
 
     summary = summarize_run(clean.output)
     mine = export_patches_of_run(_cell_config(), summary, tmp_path / "a")
-    theirs = run_folder(clean.output, tmp_path / "b", settings=settings_for(_cell_config()))
+    theirs = run_folder(clean.output, tmp_path / "b", settings=settings_from_config(_cell_config()))
     names = sorted(p.relative_to(mine.output) for p in mine.output.rglob("*") if p.is_file())
     assert names == sorted(p.relative_to(theirs.output) for p in theirs.output.rglob("*") if p.is_file())
     for name in names:

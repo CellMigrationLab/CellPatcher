@@ -239,7 +239,7 @@
     "src/cellpatcher/pipeline.py run_patching: # Ruff findings missing-type-function-argument": 5,
     "src/cellpatcher/pipeline.py run_patching: # Ruff findings too-many-statements": 1,
     "src/cellpatcher/pipeline.py run_patching: # Ruff findings zip-without-explicit-strict": 2,
-    "src/cellpatcher/pipeline.py run_patching: # executable lines (max #)": 94,
+    "src/cellpatcher/pipeline.py run_patching: # executable lines (max #)": 92,
     "src/cellpatcher/pipeline.py: # lines (max #)": 984,
     "src/cellpatcher/planes.py _axis_choices: # Ruff findings missing-type-function-argument": 8,
     "src/cellpatcher/planes.py apply_plane_choice: # Ruff findings missing-return-type-undocumented-public-function": 1,

@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from cellpatcher.cell_scan import scan_cell_patch_size
-from cellpatcher.entry import config_for, run_folder, settings_for
+from cellpatcher.entry import config_for, run_folder
 from cellpatcher.file_runs import (
     masks_used,
     normalization_settings,
@@ -40,6 +40,7 @@ from cellpatcher.pipeline import RUN_CONFIG_FILENAME
 from cellpatcher.run_open import open_run, run_image_type
 from cellpatcher.run_reading import run_layout
 from cellpatcher.run_session import statistics_session
+from cellpatcher.settings import settings_from_config
 
 if TYPE_CHECKING:
     import numpy as np
@@ -168,13 +169,13 @@ def summarize_run(
 def run_config(config: CellPatcherConfig, summary: RunSummary) -> CellPatcherConfig:
     """Return the config the export runs for the form's *config*: :func:`cellpatcher.entry.config_for`.
 
-    The form's settings as the entry takes them (:func:`cellpatcher.entry.settings_for`), checked and
+    The form's settings as the entry takes them (:func:`cellpatcher.settings.settings_from_config`), checked and
     resolved by the entry, with an ``"auto"`` cell patch size fitted to the run. The preview, the object
     scan and the parameters table use it, so they show what the export writes.
     """
     return config_for(
         summary.run,
-        settings_for(config),
+        settings_from_config(config),
         experiment_root=summary.experiment_argument,
         masks_root=summary.masks_argument,
     )
@@ -351,7 +352,7 @@ def export_patches_of_run(
 ) -> EntryResult:
     """Patch every image of the run and export them: :func:`cellpatcher.run_folder`, the CLI's route.
 
-    The form's settings as the entry takes them (:func:`cellpatcher.entry.settings_for`). The output is
+    The form's settings as the entry takes them (:func:`cellpatcher.settings.settings_from_config`). The output is
     the entry's: *output_dir* (default ``<run folder>__cellpatcher``) with ``patches.csv``,
     ``images.csv``, ``positions.csv``, ``run_config.json``, ``settings_used.toml`` and the record
     ``morphobricks_entry.json``, the patch files in ``<condition>/<biological_repeat>[/<technical_repeat>]``.
@@ -369,7 +370,7 @@ def export_patches_of_run(
     return run_folder(
         summary.run,
         output,
-        settings=settings_for(config),
+        settings=settings_from_config(config),
         experiment_root=summary.experiment_argument,
         masks_root=summary.masks_argument,
         progress=progress,

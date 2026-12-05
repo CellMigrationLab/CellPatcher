@@ -434,3 +434,13 @@ def cell_tree(tmp_path):
         mask_path = (tmp_path / "masks" / relative).with_name(f"{relative.rsplit('/', 1)[1][:-4]}_mask.tif")
         write_array(mask_path, mask, axes="YX")
     return tmp_path / "raw", tmp_path / "masks"
+
+
+def load_run_config(path):
+    """Return the ``CellPatcherConfig`` a ``run_config.json`` records (``config_from_dict`` of the file)."""
+    import json
+
+    from cellpatcher.run_config_file import config_from_dict
+
+    with open(path, encoding="utf-8") as handle:
+        return config_from_dict(json.load(handle), str(path))

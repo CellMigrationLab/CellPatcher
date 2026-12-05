@@ -1,7 +1,7 @@
 """Folder and tree runs, read through a clean preprocessing run (layer: orchestration).
 
-Design v0.4 §6 (CP-2a): a file run (:func:`cellpatcher.run_patching_pipeline`,
-:func:`cellpatcher.run_patching_condition_repeat_tree`) needs a clean preprocessing run,
+Design v0.4 §6 (CP-2a): a file run (the ``cellpatcher.orchestration`` functions that
+:func:`cellpatcher.run_folder` ends in) needs a clean preprocessing run,
 ``common.preprocessing_run``, opened with ``RunInputs.open`` with the experiment root and
 masks folder CellPatcher is given (so an experiment moved or copied since its run is checked
 and read where it is now). Then:

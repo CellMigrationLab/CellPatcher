@@ -2,198 +2,24 @@ from __future__ import annotations
 
 import json
 import os
-import warnings
-from collections.abc import Callable, Mapping
-from dataclasses import asdict, dataclass, fields, is_dataclass, replace
+from collections.abc import Callable
+from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any
 
-from cellpatcher import _brick_settings
 from cellpatcher.config import CellPatcherConfig
-from cellpatcher.fractions import check_choice
-from cellpatcher.setting_checks import MODES
-from cellpatcher.settings import (
-    COMMON,
-    MODE_SECTIONS,
-    SUB_TABLES,
-    config_from_settings,
-    default_settings,
-    load_settings,
-    save_settings,
-    settings_from_config,
-    update_settings,
-)
 from cellpatcher.file_runs import FileRun, leaves, masks_used, open_file_run, patch_fovs, run_config_for
 from cellpatcher.io import SINGLE_TECHNICAL_REPEAT_LABEL, ConditionRepeatFolder
 from cellpatcher.export import IMAGE_TABLE_FILENAME, save_image_table_csv, save_metadata_csv
 from cellpatcher.positions import POSITION_TABLE_FILENAME, save_position_table_csv
 from cellpatcher.pipeline import RUN_CONFIG_FILENAME, PatchingResult
-from cellpatcher.run_config_file import config_from_dict, run_config_data
+from cellpatcher.run_config_file import run_config_data
 from cellpatcher.run_session import statistics_session
-
-_REMOVED_IN = "v0.11.0"
-"""The release that removes the deprecated JSON config functions (deprecated in v0.10.0, Spec ADR 0011)."""
-
-
-def _deprecated(old: str, new: str) -> None:
-    """Warn that ``old`` is deprecated and removed in :data:`_REMOVED_IN`, naming ``new``."""
-    warnings.warn(
-        f"{old} is deprecated and will be removed in CellPatcher {_REMOVED_IN}; use {new} "
-        "(cellpatcher.settings, MorphoBricks-Spec ADR 0011). Config files written before stay readable "
-        "by cellpatcher.settings.load_settings().",
-        DeprecationWarning,
-        stacklevel=3,
-    )
-
-
-def apply_overrides(config: CellPatcherConfig, overrides: dict[str, Any]) -> CellPatcherConfig:
-    """Return a copy of *config* with dotted-path *overrides* applied.
-
-    .. deprecated:: 0.10.0
-        Removed in v0.11.0. Use :func:`cellpatcher.settings.update_settings` on
-        :func:`cellpatcher.settings.settings_from_config`, then
-        :func:`cellpatcher.settings.config_from_settings`, or set attributes on a copy.
-
-    Each key in *overrides* is ``"mode"``, a top-level section of ``CellPatcherConfig``
-    (``"grid"``, with a mapping or a section dataclass) or ``"<section>.<field>"``
-    (``"grid.tile_size"``). The changes are merged with :func:`cellpatcher.settings.update_settings`,
-    so every value is checked at once.
-
-    Raises
-    ------
-    ValueError
-        If a key refers to an unknown section or field, or a value the config refuses.
-    """
-    _deprecated("apply_overrides()", "update_settings(settings_from_config(config), changes)")
-    return _apply_overrides(config, overrides)
-
-
-def _apply_overrides(config: CellPatcherConfig, overrides: Mapping[str, Any]) -> CellPatcherConfig:
-    """Return a copy of *config* with dotted-path *overrides*, merged by ``settings.update_settings``."""
-    known = [section.name for section in fields(CellPatcherConfig)]
-    mode, changes = config.mode, {}
-    for key, value in overrides.items():
-        section, _, name = key.partition(".")
-        if not name and key == "mode":
-            mode = value
-            continue
-        if section not in known:
-            what = "config section" if name else "top-level config field"
-            raise ValueError(f"Unknown {what}: '{section}'. Valid {'sections' if name else 'fields'}: {known}.")
-        if name:
-            if name not in getattr(getattr(config, section), "__dataclass_fields__", {}):
-                raise ValueError(f"Unknown field '{name}' in config section '{section}'.")
-            value = {name: value}
-        elif is_dataclass(value):
-            value = asdict(value)
-        _settings_place(changes, section).update(value)
-    check_choice(mode, MODES, "mode")
-    settings = update_settings(settings_from_config(config), changes)
-    return config_from_settings(settings, mode)
-
-
-def _settings_place(changes: dict, section: str) -> dict:
-    """Return the mapping of *changes* a config section's fields go to (``common``, a sub-table or a mode)."""
-    if section == COMMON:
-        return changes.setdefault(COMMON, {})
-    if section in SUB_TABLES:
-        return changes.setdefault(COMMON, {}).setdefault(section, {})
-    return changes.setdefault(section, {})
-
-
-def default_config() -> CellPatcherConfig:
-    """Return a fresh default :class:`~cellpatcher.CellPatcherConfig` instance.
-
-    This is the recommended starting point for building a config in code.
-    Attributes can be edited directly on the returned object — you get IDE
-    autocomplete and validation fires immediately::
-
-        from cellpatcher import default_config, run_patching_pipeline
-
-        cfg = default_config()          # mode='cell', all defaults
-        cfg.mode = "grid"
-        cfg.grid.tile_size = 64
-        cfg.grid.overlap = 0.1
-        cfg.common.output_dir = "./patches"
-        cfg.export.enabled = True
-
-        result = run_patching_pipeline("./images", config=cfg)
-
-    Returns
-    -------
-    CellPatcherConfig
-        A new config with all fields set to their defaults.
-    """
-    return CellPatcherConfig()
-
-
-def save_default_config(path: str | os.PathLike) -> Path:
-    """Write the default settings of every mode to *path* (TOML, or JSON for a ``.json`` path).
-
-    .. deprecated:: 0.10.0
-        Removed in v0.11.0. Use ``save_settings(default_settings(), path)`` of
-        :mod:`cellpatcher.settings`, which this calls. The file is a settings file (ADR 0011), no
-        longer the former config JSON; :func:`load_config` and
-        :func:`cellpatcher.settings.load_settings` read both.
-
-    Returns
-    -------
-    Path
-        The path written.
-    """
-    _deprecated("save_default_config()", "save_settings(default_settings(), path)")
-    out = Path(path)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    return save_settings(default_settings(), out)
-
-
-def save_config_for_mode(mode: str, path: str | os.PathLike) -> Path:
-    """Write the default settings of *mode* (``common`` and its section) to *path*.
-
-    .. deprecated:: 0.10.0
-        Removed in v0.11.0. Use ``save_settings(default_settings(mode), path)`` of
-        :mod:`cellpatcher.settings`, which this calls. :func:`load_config` reads the file back
-        as a config of *mode* (its one mode section).
-
-    Raises
-    ------
-    ValueError
-        For a mode other than ``'cell'``, ``'random'``, ``'grid'`` or ``'whole_fov'``.
-    """
-    _deprecated("save_config_for_mode()", "save_settings(default_settings(mode), path)")
-    if mode not in MODES:
-        raise ValueError(f"mode must be one of {sorted(MODES)}.")
-    out = Path(path)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    return save_settings(default_settings(mode), out)
-
-
-def load_config(path: str | os.PathLike) -> CellPatcherConfig:
-    """Load a :class:`~cellpatcher.CellPatcherConfig` from a settings file, an old config JSON or a ``run_config.json``.
-
-    .. deprecated:: 0.10.0
-        Removed in v0.11.0. Use ``config_from_settings(load_settings(path), mode)`` of
-        :mod:`cellpatcher.settings`; ``load_settings`` reads every file this reads, forever.
-
-    A file with ``run_config_version`` (a config JSON written before v0.10.0, or a run's
-    ``run_config.json``) is read as before, with its ``mode``. A settings file (ADR 0011) has no
-    mode: the config's mode is the one mode section the file holds (as
-    :func:`save_config_for_mode` writes it), else ``"cell"``.
-    """
-    _deprecated("load_config()", "config_from_settings(load_settings(path), mode)")
-    data = _brick_settings._read(path)
-    if "run_config_version" in data:
-        return config_from_dict(data, str(path))
-    modes = [section for section in data if section in MODE_SECTIONS]
-    return config_from_settings(load_settings(data), modes[0] if len(modes) == 1 else "cell")
-
 
 def run_patching_pipeline(
     image_folder_path: str | os.PathLike,
     *,
     config: CellPatcherConfig | None = None,
     mask_folder_path: str | os.PathLike | None = None,
-    overrides: dict[str, Any] | None = None,
 ) -> PatchingResult:
     """Patch the images of a clean preprocessing run of one condition and biological repeat.
 
@@ -206,55 +32,8 @@ def run_patching_pipeline(
     gives the preprocessing command. A run with several conditions or
     biological repeats is refused: use :func:`run_patching_condition_repeat_tree`.
 
-    **Typical usage — direct attribute editing (recommended for interactive use)**
-
-    Build a config, set attributes, and pass it in.  This gives you IDE
-    autocomplete and immediate validation::
-
-        from cellpatcher import CellPatcherConfig, run_patching_pipeline
-
-        cfg = CellPatcherConfig(mode="grid")
-        cfg.common.preprocessing_run = "./images_MorphoBricks_Preprocessing"
-        cfg.grid.tile_size = 64
-        cfg.grid.overlap = 0.1
-        cfg.common.output_dir = "./patches"
-        cfg.export.enabled = True
-
-        result = run_patching_pipeline("./images", config=cfg)
-
-    For cell mode you also need to supply a mask folder::
-
-        cfg = CellPatcherConfig(mode="cell")
-        cfg.cell.patch_size = 128
-        cfg.common.output_dir = "./cell_patches"
-        cfg.export.enabled = True
-
-        result = run_patching_pipeline(
-            "./images",
-            mask_folder_path="./masks",
-            config=cfg,
-        )
-
-    **Settings files — load, modify, run** (:mod:`cellpatcher.settings`, Spec ADR 0011)::
-
-        from cellpatcher import run_patching_pipeline
-        from cellpatcher import settings as cp_settings
-
-        base = cp_settings.load_settings("cellpatcher.toml", mode="grid")
-        for tile_size in [64, 128, 256]:
-            settings = cp_settings.update_settings(
-                base, {"grid": {"tile_size": tile_size}, "common": {"output_dir": f"./patches_{tile_size}"}}
-            )
-            run_patching_pipeline("./images", config=cp_settings.config_from_settings(settings, "grid"))
-
-    The *overrides* keyword is an inline shorthand for a copy of *config* with dotted-path
-    changes::
-
-        run_patching_pipeline(
-            "./images",
-            config=base,
-            overrides={"grid.tile_size": 64, "common.output_dir": "./patches_64"},
-        )
+    Internal: the file run of one leaf. Patch a run folder with :func:`cellpatcher.run_folder`
+    and the settings (:mod:`cellpatcher.settings`); this is what it ends in.
 
     Parameters
     ----------
@@ -277,13 +56,6 @@ def run_patching_pipeline(
         * ``'grid'`` and ``'whole_fov'`` read none; given, it only says
           where the run's masks folder is now (its masks are checked there,
           as for the tree run).
-    overrides:
-        Optional dotted-path overrides applied on top of *config* before
-        running: ``"mode"`` or ``"<section>.<field>"``, merged with
-        :func:`cellpatcher.settings.update_settings` (every value checked).
-        The original *config* object is not mutated.  Example::
-
-            overrides={"grid.tile_size": 64, "common.output_dir": "./out"}
 
     Returns
     -------
@@ -302,7 +74,7 @@ def run_patching_pipeline(
         other than ``"single"``, or ``normalization.experiment_root``/``masks_root``:
         file runs read these from the run and its arguments (the message says so).
     """
-    config = _checked_config(config, overrides)
+    config = _checked_config(config)
     with statistics_session():
         # grid/whole_fov read no masks: a masks folder given for them only says where the run's is now.
         use_masks = masks_used(config, mask_folder_path)
@@ -322,13 +94,13 @@ def run_patching_pipeline(
         return patch_fovs(run, run.fovs, leaf_config)
 
 
-def _checked_config(config: CellPatcherConfig | None, overrides: dict[str, Any] | None) -> CellPatcherConfig:
-    """Return *config* (default: ``CellPatcherConfig()``) with *overrides* applied."""
+def _checked_config(config: CellPatcherConfig | None) -> CellPatcherConfig:
+    """Return *config* (default: ``CellPatcherConfig()``), refusing anything else."""
     if config is None:
         config = CellPatcherConfig()
     if not isinstance(config, CellPatcherConfig):
         raise TypeError("config must be a CellPatcherConfig instance.")
-    return _apply_overrides(config, overrides) if overrides else config
+    return config
 
 
 @dataclass
@@ -353,15 +125,15 @@ def run_patching_condition_repeat_tree(
     *,
     config: CellPatcherConfig | None = None,
     mask_root_path: str | os.PathLike | None = None,
-    overrides: dict[str, Any] | None = None,
     combine_metadata: bool = False,
     progress_callback: Callable[[int, int, ConditionRepeatFolder | None], object] | None = None,
 ) -> list[ConditionRepeatResult]:
     """Patch every image of a clean preprocessing run, one leaf per
     ``<condition>/<biological_repeat>[/<technical_repeat>]``.
 
-    (The function keeps its historical ``condition_repeat`` name; the
-    folder level it reads below each condition is the biological repeat.)
+    Internal: the file run :func:`cellpatcher.run_folder` ends in (with
+    ``combine_metadata=True``). Patch a run folder with ``run_folder`` and the
+    settings (:mod:`cellpatcher.settings`).
 
     The run is ``config.common.preprocessing_run``, opened with
     ``RunInputs.open`` with *image_root_path* as the experiment root and
@@ -399,9 +171,6 @@ def run_patching_condition_repeat_tree(
         ``mode='random'`` reads them when this or ``matching.mask_type`` is
         given, and every image must then have one; ``'grid'``/``'whole_fov'``
         read none.
-    overrides:
-        Same as :func:`run_patching_pipeline`, applied to every leaf. The
-        removed matching options are refused by name, as there.
     combine_metadata:
         When ``True`` (requires ``config.export.enabled`` and
         ``config.common.output_dir``), a single ``patches.csv``, a single
@@ -434,7 +203,7 @@ def run_patching_condition_repeat_tree(
         As :func:`run_patching_pipeline`, before any image is read. A
         failing leaf aborts the whole run rather than being skipped.
     """
-    config = _checked_config(config, overrides)
+    config = _checked_config(config)
     if combine_metadata and (not config.export.enabled or config.common.output_dir is None):
         raise ValueError(
             "combine_metadata=True requires config.export.enabled=True and config.common.output_dir to be set."

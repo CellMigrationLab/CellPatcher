@@ -1,18 +1,19 @@
-"""The ``cellpatcher`` command line: ``run``, ``check`` and ``settings`` (Spec ADR 0007, ADR 0011; layer: ui).
+"""The ``cellpatcher`` command line: ``run``, ``check`` and ``settings`` (layer: ui).
 
 .. code-block:: text
 
-    cellpatcher run   RUN_FOLDER --settings FILE [--output DIR] [--set SECTION.KEY=VALUE ...]
+    cellpatcher settings -o FILE [--mode MODE]
+    cellpatcher run   RUN_FOLDER [--settings FILE] [--set KEY=VALUE ...] [--output DIR]
                       [--experiment-root DIR] [--masks-root DIR]
     cellpatcher check RUN_FOLDER (the same options): every check, nothing computed or written
-    cellpatcher settings -o FILE --mode MODE [--run-folder RUN_FOLDER]
 
-``--settings`` is an ADR 0011 settings file, or an earlier output folder (its recorded settings);
-``--set`` changes one setting, its value in TOML (``--set grid.tile_size=64``). ``settings -o``
-writes the settings of one mode with every default written out; with ``--run-folder`` (after the
-folder's checks) each required setting without a default is a ``"<CHOOSE: ...>"`` placeholder
-listing the allowed values, and the border setting ``cell.keep_border_objects`` is written with its
-Spec default. An existing file is never replaced.
+A wrapper of the Python steps (:mod:`cellpatcher.settings`, :func:`cellpatcher.run_folder`): ``settings
+-o`` writes every setting with its default and help (``save_settings(default_settings(mode), FILE)``);
+``run`` loads ``--settings`` (default: every default), applies each ``--set`` (``update_settings``)
+and patches the run folder. ``--set`` names a setting by its path, the value in TOML or a bare word:
+``--set mode=grid``, ``--set grid.tile_size=64``, ``--set common.normalization.scope=fov``.
+``--settings`` may also be an earlier output folder (its recorded settings, without ``--set``). An
+existing settings file is never replaced.
 
 Exit status (Spec ADR 0007, as fiberfeatures' and MorphoRelate's): ``0`` done, reused or checked; ``1``
 refused, with one JSON object on stderr (``code``, ``message``, ``fix``, ``subjects``) and nothing written;
@@ -38,60 +39,61 @@ def _parser() -> argparse.ArgumentParser:
     for name, text in (("run", "patch the run folder"), ("check", "check everything, compute nothing")):
         command = commands.add_parser(name, help=text)
         command.add_argument("run_folder")
-        command.add_argument("--settings", required=True, help="settings file, or an earlier output folder")
+        command.add_argument("--settings", help="settings file (default: every default), or an earlier output folder")
         command.add_argument("--output", help="output folder (default: <run folder>__cellpatcher)")
-        command.add_argument("--set", action="append", default=[], metavar="SECTION.KEY=VALUE")
+        command.add_argument("--set", action="append", default=[], metavar="KEY=VALUE")
         command.add_argument("--experiment-root", help="where the experiment folder is now, if it moved")
         command.add_argument("--masks-root", help="where the masks folder is now, if it moved")
-    settings = commands.add_parser("settings", help="write a settings file to fill")
+    settings = commands.add_parser("settings", help="write every setting with its default, to change")
     settings.add_argument("-o", "--output", required=True)
-    settings.add_argument("--mode", required=True, choices=("cell", "grid", "random", "whole_fov"))
-    settings.add_argument("--run-folder", help="list the allowed values of this run folder")
+    settings.add_argument("--mode", choices=("cell", "grid", "random", "whole_fov"), help="patch mode (default: cell)")
     return parser
 
 
-def _changed(settings: object, changes: Sequence[str]) -> object:
-    """Return the settings with each ``--set SECTION.KEY=VALUE`` applied (the value is TOML)."""
-    if not changes:
-        return settings
-    from cellpatcher import _brick_settings
+def changes_of(changes: Sequence[str]) -> dict:
+    """Return ``--set KEY=VALUE`` arguments as a change of :func:`~cellpatcher.settings.update_settings`.
 
-    data = dict(_brick_settings._read(settings)) if not isinstance(settings, dict) else dict(settings)
+    ``KEY`` is ``mode`` or a dotted path (``grid.tile_size``, ``common.normalization.scope``); the value
+    is TOML (``64``, ``true``, ``[1.0, 99.8]``, ``"fov"``), or else taken as the text given (``fov``).
+    """
+    found: dict = {}
     for change in changes:
-        key, _, text = change.partition("=")
-        section, _, name = key.partition(".")
-        if not text or not name:
-            raise ValueError(f"--set {change!r} is not SECTION.KEY=VALUE")
-        value = tomllib.loads(f"value = {text}")["value"]
-        data[section] = {**data.get(section, {}), name: value}
-    return data
+        key, equals, text = change.partition("=")
+        if not equals or not key.strip():
+            raise ValueError(f"--set {change!r} is not KEY=VALUE")
+        try:
+            value = tomllib.loads(f"value = {text}")["value"]
+        except tomllib.TOMLDecodeError:
+            value = text
+        *path, name = key.strip().split(".")
+        place = found
+        for part in path:
+            place = place.setdefault(part, {})
+        place[name] = value
+    return found
+
+
+def _settings_of(arguments: argparse.Namespace) -> object:
+    """Return what ``run`` and ``check`` patch with: the settings loaded, then each ``--set``."""
+    from cellpatcher.settings import load_settings, update_settings
+
+    given = arguments.settings
+    if given is not None and Path(given).is_dir():
+        if arguments.set:
+            raise ValueError("--set changes a settings file, not an earlier output folder's settings")
+        return given
+    return update_settings(load_settings(given), changes_of(arguments.set))
 
 
 def _write_settings(arguments: argparse.Namespace) -> None:
-    """Write the settings file of ``settings -o`` (never replacing a file): what ``run`` takes.
-
-    Preprocessing's ``settings_template`` of the mode's declaration, with or without a run folder:
-    recorded facts are left out, so ``run`` accepts the file as written once its placeholders are filled.
-    """
-    from morphobricks_preprocessing import settings_template
-
-    from cellpatcher.entry import declaration
-    from cellpatcher.settings import default_settings
+    """Write every setting with its default and help (``settings -o``), never replacing a file."""
+    from cellpatcher.settings import default_settings, settings_text
 
     path = Path(arguments.output)
     if path.exists():
         raise FileExistsError(f"{path} exists: give another file name; a settings file is never replaced.")
-    inputs = None
-    if arguments.run_folder is not None:
-        from morphobricks_preprocessing.run_inputs import RunInputs
-
-        inputs = RunInputs.open(arguments.run_folder)  # the folder's checks first: nothing written when refused
-    export = default_settings(arguments.mode)["common"]["export"]
-    given: dict[str, object] = {"common.export": {**export, "enabled": True}}  # the entry writes its output files
-    # cell.patch_size is written as its default, "auto": the run's fitted crop extent (ADR 0012 FP3)
-    text = settings_template(declaration(arguments.mode), inputs, given)
     with open(path, "x", encoding="utf-8", newline="\n") as handle:
-        handle.write(text)
+        handle.write(settings_text(default_settings(arguments.mode)))
 
 
 EXIT_DONE, EXIT_REFUSED, EXIT_FAILED_IMAGES = 0, 1, 3
@@ -109,13 +111,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             _write_settings(arguments)
             print(f"Wrote {arguments.output}")
             return 0
-        settings = arguments.settings
-        if arguments.set:
-            settings = _changed(settings, arguments.set)
         result = run_folder(
             arguments.run_folder,
             arguments.output,
-            settings=settings,
+            settings=_settings_of(arguments),
             experiment_root=arguments.experiment_root,
             masks_root=arguments.masks_root,
             check=arguments.command == "check",

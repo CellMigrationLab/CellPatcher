@@ -147,8 +147,8 @@ class ConditionRepeatFolder:
     ``technical_repeat`` is the name of a technical-repeat subfolder (a well,
     a dish) inside the biological-repeat folder, or
     ``SINGLE_TECHNICAL_REPEAT_LABEL`` when that folder holds its images
-    directly. :func:`cellpatcher.run_patching_condition_repeat_tree` passes
-    one to its progress callback.
+    directly. The tree run (:func:`cellpatcher.run_folder`'s) passes one to
+    its progress callback.
     """
     condition: str
     biological_repeat: str

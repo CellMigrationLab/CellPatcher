@@ -9,13 +9,13 @@ written last (RE8). The pieces are preprocessing's, the one implementation of ev
 (ADR 0007 J2-0): the declaration reader, the settings resolution, the record, the code identity and
 the reuse-or-refuse rule.
 
-- **The declaration** is CellPatcher's ``defaults.toml`` (ADR 0011) plus ``entry_settings.json``
-  (type, allowed values, when required, facts the run records). The **mode** is the settings file's
-  one mode section (``cell``, ``grid``, ``random`` or ``whole_fov``), as ``cellpatcher settings -o
-  FILE --mode MODE`` writes it: the mode is ADR 0011's selector, never a key, so the declaration of
-  a run is ``common`` and that mode's section. ``cell.keep_border_objects`` (a Spec default,
-  ``false``; ADR 0012 FP9) is the border setting; ``cell.exclude_border`` is its inverse and is
-  refused as a setting of the entry.
+- **The settings** are the one file every route runs (:mod:`cellpatcher.settings`): a settings file
+  or mapping is loaded onto the defaults (``load_settings``: what it leaves out is the default, and
+  what is not a setting is refused naming why), and its ``mode`` picks the section the run uses. The
+  **declaration** is ``defaults.toml`` plus ``entry_settings.json`` (type, allowed values, when
+  required), for ``common`` and that mode's section: those settings are resolved, recorded and in
+  the output's identity. ``cell.keep_border_objects`` (``false``; ADR 0012 FP9) is the border
+  setting.
 - **``cell.patch_size = "auto"``** (owner decision B1 Q8 of 2 December 2026) is the run's crop
   extent, Spec ADR 0012 FP3: :func:`~cellpatcher.object_extent.fit_max_object_extent` of the cell
   mode's object set over every FOV of the run folder, over the objects the run keeps (its border
@@ -26,12 +26,12 @@ the reuse-or-refuse rule.
   (``cell.patch_size``) and records ``patch_size_fit`` (the setting ``"auto"`` and the fit). An
   integer is cut as given. (Outside the entry, ``CellConfig(patch_size="auto")`` sizes each patch
   to its own object.)
-- **No hidden default** (RE5): ``defaults.toml``'s defaults are never applied to a setting of the
-  declaration; only what the settings file gives, an earlier output's settings, a Spec default or a
-  value fixed by the folder reaches the run (``ENTRY_SETTING_MISSING`` lists the rest). Inside a
-  table setting (``common.filters``, ``export``, ``extraction``, ``matching``, ``normalization``),
-  what the file leaves out keeps CellPatcher's default, as ``config_from_settings`` gives it.
-- **Same outputs** (E3): the run is the brick's existing route, ``run_patching_condition_repeat_tree``
+- **Every setting recorded**: since the settings are loaded onto the defaults, the record lists
+  every setting of the run with its value, ``equals_default`` saying which were left at their
+  default (owner decision of 5 December 2026: one settings file for every route). A setting
+  required only with another (``common.t_index`` with ``t_policy = "select"``) is refused when
+  left out.
+- **Same outputs** (E3): the run is the brick's file run, ``orchestration.run_patching_condition_repeat_tree``
   with ``combine_metadata=True`` on the run's experiment and masks folders, into the output folder.
 - **Publication.** The output folder is created exclusively (it fails when it exists) and the run
   writes into it directly, the record last: ``run_config.json`` records the folder it was written
@@ -47,7 +47,6 @@ the reuse-or-refuse rule.
 from __future__ import annotations
 
 import dataclasses
-import functools
 import os
 import shutil
 from collections.abc import Callable, Mapping
@@ -70,19 +69,13 @@ AUTO = "auto"
 PATCH_SIZE, FITTED_KEY = "cell.patch_size", "cell.patch_size_fitted"
 FIT_KEY = "patch_size_fit"
 """The top-level ``run_config.json`` key of an ``"auto"`` patch size's fit."""
-PATH_KEYS = ("plane_histograms", "manifest", "experiment_root", "masks_root")
-"""``common.normalization`` keys the run folder gives: refused as settings of the entry."""
-
-
-@functools.cache
-def _files() -> tuple[str, bytes]:
-    """Return the package's ``defaults.toml`` path text and ``entry_settings.json`` bytes."""
-    package = resources.files(__package__)
-    return str(package / "defaults.toml"), (package / DECLARATION_FILE).read_bytes()
 
 
 def declaration(mode: str | None = None) -> EntryDeclaration:
     """Return CellPatcher's entry declaration: every section, or ``common`` and ``mode``'s.
+
+    ``defaults.toml`` (default, unit, help) with ``entry_settings.json`` (type, allowed values,
+    when required).
 
     Raises
     ------
@@ -93,16 +86,14 @@ def declaration(mode: str | None = None) -> EntryDeclaration:
 
     from morphobricks_preprocessing import read_declaration
 
-    from cellpatcher import _brick_settings
+    from cellpatcher.settings import _defaults
 
-    defaults_path, data = _files()
-    if mode is None:
-        return read_declaration(BRICK_ID, defaults_path, data)
-    if mode not in MODES:
+    if mode is not None and mode not in MODES:
         raise ValueError(f"mode {mode!r} is not one of {list(MODES)}")
-    sections = ("common", mode)
-    defaults = {s: e for s, e in _brick_settings.read_defaults(defaults_path).items() if s in sections}
-    declared = {k: v for k, v in json.loads(data).items() if k.split(".", 1)[0] in sections}
+    sections = ("common", *(MODES if mode is None else (mode,)))
+    defaults = {section: entries for section, entries in _defaults().items() if section in sections}
+    data = json.loads((resources.files(__package__) / DECLARATION_FILE).read_bytes())
+    declared = {key: item for key, item in data.items() if key.split(".", 1)[0] in sections}
     return read_declaration(BRICK_ID, _as_defaults_file(defaults), declared)
 
 
@@ -118,51 +109,28 @@ def _as_defaults_file(table: Mapping) -> dict:
     return found
 
 
-def settings_mode(settings: object) -> str:
-    """Return the patch mode of a settings file or mapping: its one mode section.
+def given_settings(settings: str | os.PathLike | Mapping | None) -> dict:
+    """Return the settings a run uses: a settings file or mapping on the defaults (None: the defaults).
 
     Raises
     ------
     EntryError
-        ``ENTRY_SETTING_MISSING`` when it has no mode section, ``ENTRY_SETTING_INVALID`` when it
-        has several, or when it cannot be read.
-    """
-    from morphobricks_preprocessing.entry_errors import (
-        InvalidSetting,
-        MissingSetting,
-        entry_setting_invalid,
-        entry_setting_missing,
-    )
-
-    data = _read_given(settings)
-    found = [mode for mode in MODES if mode in data]
-    if not found:
-        help_ = "the patch mode: write the settings file with `cellpatcher settings -o FILE --mode MODE`"
-        raise entry_setting_missing(BRICK_ID, [MissingSetting("mode", MODES, help_)])
-    if len(found) > 1:
-        fix = "Keep one mode section (the mode to run)."
-        raise entry_setting_invalid([InvalidSetting("mode", f"the settings hold {len(found)} modes {found}", fix)])
-    return found[0]
-
-
-def _read_given(settings: object) -> Mapping:
-    """Return a settings file's content (a mapping is taken as read).
-
-    Raises
-    ------
-    EntryError
-        ``ENTRY_SETTING_INVALID`` when the file cannot be read.
+        ``ENTRY_SETTING_INVALID`` when the file cannot be read or holds what is not a setting.
     """
     from morphobricks_preprocessing.entry_errors import InvalidSetting, entry_setting_invalid
 
-    from cellpatcher import _brick_settings
+    from cellpatcher.settings import load_settings
 
-    if isinstance(settings, Mapping):
-        return settings
     try:
-        return _brick_settings._read(settings)
-    except (_brick_settings.SettingsError, OSError) as exc:
-        raise entry_setting_invalid([InvalidSetting("settings", str(exc), "Correct the settings file.")]) from exc
+        return load_settings(settings)
+    except (ValueError, TypeError, OSError) as exc:
+        raise entry_setting_invalid([InvalidSetting("settings", str(exc), "Correct the settings.")]) from exc
+
+
+def _run_sections(settings: Mapping) -> dict:
+    """Return the sections a run of ``settings`` uses: ``common`` and its mode's section."""
+    mode = settings["mode"]
+    return {"settings_version": 1, "common": settings["common"], mode: settings[mode]}
 
 
 def with_patch_size(declared: EntryDeclaration, given: Mapping | None) -> EntryDeclaration:
@@ -183,37 +151,18 @@ def with_patch_size(declared: EntryDeclaration, given: Mapping | None) -> EntryD
     return dataclasses.replace(declared, settings=settings)
 
 
-def _checked_tables(values: Mapping[str, object]) -> None:
-    """Refuse the table settings the run folder or the entry gives (``ENTRY_SETTING_INVALID``)."""
-    from morphobricks_preprocessing.entry_errors import InvalidSetting, entry_setting_invalid, recorded_fact
-
-    problems = []
-    normalization = values.get("common.normalization") or {}
-    for key in PATH_KEYS:
-        if key in normalization:
-            problems.append(recorded_fact(f"common.normalization.{key}", "the run folder (and experiment_root)"))
-    if (values.get("common.export") or {}).get("enabled") is False:
-        problems.append(
-            InvalidSetting("common.export.enabled", "the entry writes its output files", "Leave it out or true.")
-        )
-    if problems:
-        raise entry_setting_invalid(problems)
-
-
 def entry_config(entry: EntrySettings, mode: str, inputs: RunInputs, output: Path) -> object:
-    """Return the :class:`~cellpatcher.CellPatcherConfig` of an entry run (its settings, then the folder's facts)."""
+    """Return the :class:`~cellpatcher.CellPatcherConfig` of an entry run (its settings, then the folder's facts).
+
+    The normalization inputs are the run's: the file run reads its ``plane_histograms.parquet``, and
+    the experiment and masks folders are the ones the run is opened with.
+    """
     from cellpatcher.settings import config_from_settings
 
-    sections = entry.as_settings()
-    cell = sections.get("cell")
-    if cell is not None:
-        cell["exclude_border"] = not cell.pop("keep_border_objects")
-    common = sections.setdefault("common", {})
-    common["preprocessing_run"], common["output_dir"] = str(inputs.output_folder), str(output)
-    common["export"] = {**common.get("export", {}), "enabled": True}
-    # The normalization inputs are the run's: the file run reads its plane_histograms.parquet, and the
-    # experiment and masks folders are the ones the run is opened with (no path is set here).
-    return config_from_settings({"settings_version": 1, **sections}, mode)
+    config = config_from_settings({"settings_version": 1, **entry.as_settings()}, mode)
+    config.common.preprocessing_run, config.common.output_dir = str(inputs.output_folder), str(output)
+    config.export.enabled = True
+    return config
 
 
 def _request_parts(inputs: RunInputs, config: object) -> tuple[dict, dict, str | None]:
@@ -292,8 +241,8 @@ def run_folder(
         The output folder; default ``<parent>/<run folder name>__cellpatcher``.
     settings
         An ADR 0011 settings file (TOML, or JSON by its suffix), an earlier entry output (its
-        ``morphobricks_entry.json`` settings are taken, source ``record``) or a settings mapping. It
-        holds ``common`` and one mode section, the mode to run.
+        ``morphobricks_entry.json`` settings are taken, source ``record``) or a settings mapping
+        (:mod:`cellpatcher.settings`; None: every default). Its ``mode`` is the mode run.
     experiment_root, masks_root
         Where the experiment and masks folders are now, only when they moved since the run.
     check
@@ -301,7 +250,7 @@ def run_folder(
         fitted (its masks are read): the fitted side is in the identity a reuse is checked by.
     progress
         Optional ``progress(done, total, leaf)``, called as each output folder is patched (the
-        ``progress_callback`` of :func:`~cellpatcher.run_patching_condition_repeat_tree`).
+        ``progress_callback`` of the tree run).
 
     Returns
     -------
@@ -368,14 +317,14 @@ def _prepare(
     from morphobricks_preprocessing.run_inputs import RunInputs
 
     inputs = RunInputs.open(run_folder, experiment_root, masks_root)  # step 2, refusals unchanged
-    given, recorded = settings, None
+    data, recorded = None, None
     if settings is not None and not isinstance(settings, Mapping) and Path(settings).is_dir():
-        earlier = check_entry_record(Path(settings) / ENTRY_FILENAME)
-        given, recorded = None, recorded_settings(earlier)
-    data = None if given is None else _read_given(given)
-    mode = settings_mode(data if data is not None else _sections(recorded or {}))
+        recorded = recorded_settings(check_entry_record(Path(settings) / ENTRY_FILENAME))
+        mode = _recorded_mode(recorded)
+    else:
+        loaded = given_settings(settings)
+        mode, data = loaded["mode"], _run_sections(loaded)
     entry = resolve_settings(with_patch_size(declaration(mode), data), data, inputs=inputs, recorded=recorded)  # step 3
-    _checked_tables(entry.values)
     target = check_output_place(
         output if output is not None else default_output(inputs.output_folder, BRICK_ID),
         inputs.output_folder,
@@ -418,38 +367,9 @@ def config_for(
     return _prepare(run_folder, output, settings, experiment_root, masks_root).config
 
 
-def settings_for(config: object) -> dict:
-    """Return the entry settings of a :class:`~cellpatcher.CellPatcherConfig`: what :func:`run_folder` takes.
-
-    ``common`` and the config's mode section, without the settings the run folder gives (the
-    declaration's recorded facts and the normalization paths); ``cell.exclude_border`` becomes
-    ``cell.keep_border_objects`` and export is on (the entry writes its output files).
-    """
-    import json
-
-    from cellpatcher.settings import settings_from_config
-
-    data = json.loads(json.dumps(settings_from_config(config)))  # lists, as a settings file gives them
-    facts = {key for key, item in json.loads(_files()[1]).items() if "recorded_fact" in item}
-    found: dict = {"settings_version": data["settings_version"]}
-    for section in ("common", config.mode):
-        found[section] = {k: v for k, v in data.get(section, {}).items() if f"{section}.{k}" not in facts}
-    if config.mode == "cell":
-        found["cell"]["keep_border_objects"] = not config.cell.exclude_border
-    common = found["common"]
-    common["export"] = {**common.get("export", {}), "enabled": True}
-    if "normalization" in common:
-        common["normalization"] = {k: v for k, v in common["normalization"].items() if k not in PATH_KEYS}
-    return found
-
-
-def _sections(recorded: Mapping[str, object]) -> dict:
-    """Return recorded settings (``<section>.<key>`` -> value) as sections, to find their mode."""
-    found: dict = {}
-    for key in recorded:
-        section, name = key.split(".", 1)
-        found.setdefault(section, {})[name] = recorded[key]
-    return found
+def _recorded_mode(recorded: Mapping[str, object]) -> str:
+    """Return the patch mode of an earlier output's settings: its one mode section."""
+    return next(key.split(".", 1)[0] for key in recorded if key.split(".", 1)[0] in MODES)
 
 
 def _text(path: Path | None) -> str | None:
@@ -468,9 +388,9 @@ def _compute(prepared: _Prepared, progress: Callable | None) -> EntryResult:
     from morphobricks_preprocessing import EntryResult, build_record, write_entry_record
     from morphobricks_preprocessing.entry_record import output_files
 
-    from cellpatcher import _brick_settings
     from cellpatcher.orchestration import run_patching_condition_repeat_tree
     from cellpatcher.pipeline import RUN_CONFIG_FILENAME
+    from cellpatcher.settings import save_settings
 
     inputs, config, entry, target, record, fit = (
         prepared.inputs, prepared.config, prepared.entry, prepared.target, prepared.record, prepared.fit
@@ -487,7 +407,7 @@ def _compute(prepared: _Prepared, progress: Callable | None) -> EntryResult:
         )
         if fit is not None:
             _record_fit(target / RUN_CONFIG_FILENAME, fit)
-        _brick_settings.save_settings({"settings_version": 1, **entry.as_settings()}, target / SETTINGS_FILE)
+        save_settings({"settings_version": 1, "mode": config.mode, **entry.as_settings()}, target / SETTINGS_FILE)
         final = build_record(
             brick=record["brick"],
             run_folder=record["run_folder"],

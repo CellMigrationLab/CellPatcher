@@ -23,9 +23,9 @@ with null ``connectivity`` and ``labeller``); ``[]`` when nothing was converted.
 
 A folder or tree run does not record ``common.image_axes``, ``mask_axes`` or the labels: they
 are the run's, not settings (each patch's labels are in ``patches.csv``), so the file loads back
-as a config a file run accepts. Config JSON files written before v0.10.0 carry the same version (since
-v0.10.0 :func:`cellpatcher.save_default_config` writes a settings file, Spec ADR 0011, read by
-:func:`cellpatcher.settings.load_settings`). Every reader refuses any other version, and a file without one.
+as a config a file run accepts. Config JSON files written before v0.10.0 carry the same version
+(settings files are written by :func:`cellpatcher.settings.save_settings`; ``load_settings`` reads
+both). Every reader refuses any other version, and a file without one.
 """
 
 from __future__ import annotations

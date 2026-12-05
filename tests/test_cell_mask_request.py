@@ -295,8 +295,8 @@ def test_f01_corner_touching_blobs_are_one_object_8_connected(tmp_path):
 
 def test_f01_a_config_with_binary_mask_connectivity_is_refused_as_an_unknown_key(tmp_path):
     # AR10: removed keys are refused by name, never mapped (1 gave 4-connected objects before).
-    from cellpatcher import load_config
     from cellpatcher.config import CellConfig
+    from tests.helpers import load_run_config
 
     with pytest.raises(TypeError, match="binary_mask_connectivity"):
         CellConfig(binary_mask_connectivity=2)
@@ -311,7 +311,7 @@ def test_f01_a_config_with_binary_mask_connectivity_is_refused_as_an_unknown_key
     data["cell"]["binary_mask_connectivity"] = 2
     path.write_text(json.dumps(data), "utf-8")
     with pytest.raises(TypeError, match="binary_mask_connectivity"):
-        load_config(path)
+        load_run_config(path)
     with pytest.raises(ValueError, match="binary_mask_connectivity"):
         cp_settings.load_settings(path)
     # A settings file (Spec ADR 0011): refused by name too.

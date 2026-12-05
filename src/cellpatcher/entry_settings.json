@@ -10,15 +10,7 @@
   ],
   "type": "string"
  },
- "cell.exclude_border": {
-  "recorded_fact": "cell.keep_border_objects (inverted), the one border setting (Spec ADR 0012 FP9)",
-  "required": "never",
-  "type": "boolean"
- },
  "cell.keep_border_objects": {
-  "default": false,
-  "help": "Keep the objects touching the image border (false: they get no patch).",
-  "spec": "ADR 0007 revision R1 (owner decision of 30 November 2026); ADR 0012 FP9",
   "type": "boolean"
  },
  "cell.max_area": {
@@ -32,39 +24,14 @@
   "help": "An integer side (px), or \"auto\": the run's crop extent (Spec ADR 0012 FP3), fitted by the entry and recorded next to it as cell.patch_size_fitted (owner decision B1 Q8 of 2 December 2026). Declared integer (one type per setting); the entry accepts the text \"auto\" (cellpatcher.entry.with_patch_size).",
   "type": "integer"
  },
- "common.biological_repeat": {
-  "recorded_fact": "each image's biological repeat as the run records it (RunInputs)",
-  "required": "never",
-  "type": "string"
- },
- "common.condition": {
-  "recorded_fact": "each image's condition as the run records it (RunInputs)",
-  "required": "never",
-  "type": "string"
- },
  "common.export": {
   "type": "table"
- },
- "common.extract_arrays": {
-  "recorded_fact": "not a setting of the entry, which writes files (in-memory runs only)",
-  "required": "never",
-  "type": "boolean"
  },
  "common.extraction": {
   "type": "table"
  },
  "common.filters": {
   "type": "table"
- },
- "common.image_axes": {
-  "recorded_fact": "the axes the run records for each image (RunInputs, Fov.roles)",
-  "required": "never",
-  "type": "string"
- },
- "common.mask_axes": {
-  "recorded_fact": "the axes the run records for each mask (RunInputs)",
-  "required": "never",
-  "type": "string"
  },
  "common.matching": {
   "type": "table"
@@ -73,16 +40,6 @@
   "type": "table"
  },
  "common.object_set": {
-  "required": "never",
-  "type": "string"
- },
- "common.output_dir": {
-  "recorded_fact": "the entry's output folder: output= / --output (Spec ADR 0007 RE9)",
-  "required": "never",
-  "type": "string"
- },
- "common.preprocessing_run": {
-  "recorded_fact": "the run folder given to the entry",
   "required": "never",
   "type": "string"
  },
@@ -102,11 +59,6 @@
    "first",
    "select"
   ],
-  "type": "string"
- },
- "common.technical_repeat": {
-  "recorded_fact": "each image's technical repeat as the run records it (RunInputs)",
-  "required": "never",
   "type": "string"
  },
  "common.z_index": {

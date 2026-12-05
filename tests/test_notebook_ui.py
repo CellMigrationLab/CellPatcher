@@ -49,9 +49,14 @@ def test_the_config_is_a_file_run_of_the_checked_run(clean):
     notebook = _checked(clean)
     notebook.form.mode.value = "grid"
     config = notebook.config()
-    assert config.common.preprocessing_run == str(clean.output)
-    assert (config.common.image_axes, config.common.mask_axes) == ("YX", "YX")
+    assert config.common.preprocessing_run is None  # the run folder is the export's argument, not a setting
+    assert notebook.form.settings(notebook.summary, lambda _: "auto")["mode"] == "grid"
     assert config.matching.mask_type is None  # grid reads no masks
+    from cellpatcher.notebook_session import run_config
+
+    ran = run_config(config, notebook.summary)
+    assert ran.common.preprocessing_run == str(clean.output)
+    assert (ran.common.image_axes, ran.common.mask_axes) == ("YX", "YX")
 
 
 def test_the_split_channels_are_chosen_by_their_ids(clean):
@@ -68,7 +73,7 @@ def test_preview_and_export_through_the_buttons(clean, tmp_path):
     notebook = _checked(clean)
     notebook.form.cell.size.value = "fixed"
     notebook.form.cell.fixed.value = 12
-    notebook.form.cell.exclude_border.value = False
+    notebook.form.cell.keep_border.value = True
     preview = notebook.show_preview()
     assert preview is not None and preview.result.patches, notebook.preview_message.value
     notebook.output_folder.value = str(tmp_path / "out")
@@ -141,7 +146,7 @@ def _normalized(notebook, scope="fov"):
     notebook.form.normalization.scope.value = scope
     notebook.form.cell.size.value = "fixed"
     notebook.form.cell.fixed.value = 12
-    notebook.form.cell.exclude_border.value = False
+    notebook.form.cell.keep_border.value = True
 
 
 def test_show_parameters_per_group_lists_every_group(clean):
@@ -300,7 +305,7 @@ def test_a_run_without_a_conversion_shows_none(tmp_path):
     notebook = _checked(run)
     notebook.form.mode.value = "cell"
     notebook.form.mask_type.value = "cells"
-    notebook.form.cell.exclude_border.value = False
+    notebook.form.cell.keep_border.value = True
     preview = notebook.show_preview()
     assert preview is not None, notebook.preview_message.value
     assert preview.mask_conversions == ()

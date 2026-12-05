@@ -15,10 +15,10 @@ import numpy as np
 import pytest
 
 from cellpatcher.config import CellPatcherConfig, GridConfig, NormalizationConfig
-from cellpatcher.orchestration import load_config, run_patching_condition_repeat_tree, run_patching_pipeline
+from cellpatcher.orchestration import run_patching_condition_repeat_tree, run_patching_pipeline
 from cellpatcher.pipeline import RUN_CONFIG_FILENAME, run_patching
 from cellpatcher.statistics import PreprocessingCheckError
-from tests.helpers import named, refused_by_run_folder, run_described, write_tiff as _write_tiff
+from tests.helpers import load_run_config, named, refused_by_run_folder, run_described, write_tiff as _write_tiff
 
 pytestmark = [
     pytest.mark.skipif(
@@ -163,7 +163,7 @@ def test_config_defaults_and_validation():
 def test_a_run_config_without_normalization_loads_as_off(tmp_path):
     path = tmp_path / "run_config.json"
     path.write_text(json.dumps({"run_config_version": 2, "mode": "grid"}), encoding="utf-8")
-    assert load_config(path).normalization == NormalizationConfig()
+    assert load_run_config(path).normalization == NormalizationConfig()
 
 
 def test_csv_scopes_need_the_table_and_regions_need_cell_mode():
@@ -224,7 +224,7 @@ def test_fov_scope_pools_every_z_plane_of_the_image_per_channel(experiment, tmp_
     from morphobricks_normalization.settings import load_settings, request_parameters
 
     assert inputs["plane_histograms_content_sha256"] == content_sha256(csv_path)  # its identity (ADR 0008 PQ6)
-    assert load_config(tmp_path / "out" / RUN_CONFIG_FILENAME).normalization == config.normalization
+    assert load_run_config(tmp_path / "out" / RUN_CONFIG_FILENAME).normalization == config.normalization
     expected = NormalizationSettings(image_type="fluorescence", method="minmax", scope="fov")  # every key
     assert saved["normalization_settings"] == dict(expected.to_settings()["common"])
     loaded = NormalizationSettings(**request_parameters(load_settings({"common": saved["normalization_settings"]})))
@@ -730,7 +730,7 @@ def test_raw_patches_of_a_removed_scope_are_refused_on_load(experiment, tmp_path
     saved = json.loads(run_config.read_text(encoding="utf-8"))
     run_config.write_text(json.dumps({**saved, "normalization": {**saved["normalization"], "scope": "condition"}}))
     with pytest.raises(ValueError, match="The 'condition' scope was removed.*run CellPatcher again"):
-        load_config(run_config)
+        load_run_config(run_config)
     table.write_text(table.read_text(encoding="utf-8").replace(",image,", ",condition,"), encoding="utf-8")
     with pytest.raises(ValueError, match="Scope 'condition' does not exist"):
         list(iter_exported_patches(table))

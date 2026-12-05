@@ -3,11 +3,12 @@
 The demo pair in ``tests/fixtures`` (a 1024 x 1024 image and its 10-object instance mask) is
 preprocessed once, then patched with the same settings through every route:
 
-- Python, ``run_patching_condition_repeat_tree`` on the run (the file run the others end in);
-- Python, ``cellpatcher.run_folder`` with the settings as a mapping;
-- the command line, ``cellpatcher run`` with the same settings as a file;
+- the file run the others end in, from a config built by hand (``run_patching_condition_repeat_tree``);
+- Python, ``cellpatcher.run_folder`` with the settings loaded and changed (``load_settings``,
+  ``update_settings``);
+- the command line, ``cellpatcher settings -o FILE`` then ``cellpatcher run --settings FILE --set ...``;
 - the notebook, ``CellPatcherNotebook`` driven headlessly, its widgets set to the same settings;
-- Python in memory, ``run_patching`` on the arrays read from the files.
+- Python in memory, ``run_patching(settings=...)`` on the arrays read from the files.
 
 The file routes write the same patch files, ``patches.csv``, ``images.csv`` and ``positions.csv``
 byte for byte, and the same ``run_config.json`` but for the output folder it names. The in-memory
@@ -24,8 +25,9 @@ import numpy as np
 import pytest
 import tifffile
 
-from cellpatcher import CellPatcherConfig, read_patch_table, run_folder, run_patching_condition_repeat_tree
+from cellpatcher import CellPatcherConfig, load_settings, read_patch_table, run_folder, update_settings
 from cellpatcher.cli import main
+from cellpatcher.orchestration import run_patching_condition_repeat_tree
 from cellpatcher.settings import config_from_settings
 from tests.fixtures.helpers import REAL_TIFF_IMAGE_PATH, REAL_TIFF_LABELS_PATH
 from tests.helpers import preprocess
@@ -65,37 +67,37 @@ def demo_run(tmp_path_factory):
 
 
 def _settings(mode, changes):
-    """Return the run-folder settings of a case: the command line's settings file, then the changes."""
-    import tomllib
-
-    from morphobricks_preprocessing import settings_template
-
-    from cellpatcher.entry import declaration
-    from cellpatcher.settings import default_settings
-
-    export = {**default_settings(mode)["common"]["export"], "enabled": True}
-    data = tomllib.loads(settings_template(declaration(mode), None, {"common.export": export}))
-    for section, values in changes.items():
-        for key, value in values.items():
-            current = data[section].get(key)
-            data[section][key] = {**current, **value} if isinstance(current, dict) else value
-    if mode == "cell" or mode == "random":
-        data["common"]["matching"] = {"mask_type": "cells"}
-    return data
+    """Return the settings of a case: every default, then the mode and the changes."""
+    changes = json.loads(json.dumps(changes))
+    if mode in ("cell", "random"):
+        changes.setdefault("common", {})["matching"] = {"mask_type": "cells"}
+    return update_settings(load_settings(), {"mode": mode, **changes})
 
 
-def _tree_config(settings, mode, demo, output, fitted=None):
+def _set_arguments(changes, mode):
+    """Return the ``--set KEY=VALUE`` arguments of a case (each leaf of the changes, by its path)."""
+    found = ["--set", f"mode={mode}"]
+
+    def walk(prefix, value):
+        if isinstance(value, dict):
+            for key, inner in value.items():
+                walk(f"{prefix}.{key}" if prefix else key, inner)
+        else:
+            found.extend(["--set", f"{prefix}={json.dumps(value)}"])
+
+    walk("", changes)
+    if mode in ("cell", "random"):
+        found.extend(["--set", "common.matching.mask_type=cells"])
+    return found
+
+
+def _tree_config(settings, demo, output, fitted=None):
     """Return the ``CellPatcherConfig`` of the settings for the file run, by hand (not through the entry)."""
-    sections = json.loads(json.dumps(settings))
-    common = sections["common"]
-    for key in [k for k, v in common.items() if isinstance(v, str) and v.startswith("<CHOOSE")]:
-        del common[key]
-    if mode == "cell":
-        sections["cell"]["exclude_border"] = not sections["cell"].pop("keep_border_objects")
-        if fitted is not None:
-            sections["cell"]["patch_size"] = fitted
-    config = config_from_settings(sections, mode)
+    config = config_from_settings(settings)
+    if fitted is not None:
+        config.cell.patch_size = fitted
     config.common.preprocessing_run, config.common.output_dir = str(demo), str(output)
+    config.export.enabled = True
     return config
 
 
@@ -131,7 +133,7 @@ def _notebook(demo, mode, settings, output):
         size = cell["patch_size"]
         form.cell.size.value = "auto" if size == "auto" else "fixed"
         form.cell.fixed.value = 64 if size == "auto" else size
-        form.cell.exclude_border.value = not cell["keep_border_objects"]
+        form.cell.keep_border.value = cell["keep_border_objects"]
         form.cell.min_area.value = cell["min_area"]
         form.cell.apply_mask.value = common["extraction"]["apply_mask"]
         if cell.get("center_on", "bbox_center") != "bbox_center":
@@ -174,14 +176,16 @@ def test_every_route_gives_bit_identical_patches_on_the_demo_image(demo_run, tmp
     settings = _settings(mode, changes)
     fitted = _fitted(demo, settings) if mode == "cell" and settings["cell"]["patch_size"] == "auto" else None
 
-    tree = tmp_path / "tree"  # Python: the file run, from a config built by hand
+    tree = tmp_path / "tree"  # the file run, from a config built by hand
     run_patching_condition_repeat_tree(
-        root / "experiment", config=_tree_config(settings, mode, demo, tree, fitted), combine_metadata=True
+        root / "experiment", config=_tree_config(settings, demo, tree, fitted), combine_metadata=True
     )
     entry = run_folder(demo, tmp_path / "run_folder", settings=settings).output  # Python: the entry
-    (tmp_path / "settings.json").write_text(json.dumps(settings), encoding="utf-8")
-    cli = tmp_path / "cli"  # the command line
-    assert main(["run", str(demo), "--settings", str(tmp_path / "settings.json"), "--output", str(cli)]) == 0
+    file = tmp_path / "cellpatcher.toml"
+    cli = tmp_path / "cli"  # the command line: write the settings file, then run it with the changes
+    assert main(["settings", "-o", str(file)]) == 0
+    arguments = ["run", str(demo), "--settings", str(file), "--output", str(cli), *_set_arguments(changes, mode)]
+    assert main(arguments) == 0
     notebook = _notebook(demo, mode, settings, tmp_path / "notebook")
 
     names = _files(tree)
@@ -197,29 +201,33 @@ def test_every_route_gives_bit_identical_patches_on_the_demo_image(demo_run, tmp
         assert (folder / "settings_used.toml").read_bytes() == (entry / "settings_used.toml").read_bytes()
         assert (folder / "morphobricks_entry.json").is_file()
 
-    _check_in_memory(settings, mode, demo, tree, fitted)
+    _check_in_memory(settings, tree, fitted)
 
 
-def _check_in_memory(settings, mode, demo, tree, fitted):
-    """``run_patching`` on the arrays read from the files: the same patch arrays as the exported files."""
+def _check_in_memory(settings, tree, fitted):
+    """``run_patching(settings=...)`` on the arrays read from the files: the exported files' arrays."""
     if settings["common"]["normalization"]["enabled"] and settings["common"]["normalization"]["scope"] != "patch":
         return  # a table scope reads the run's statistics: in memory there is no run (only the patch scope)
-    config = _tree_config(settings, mode, demo, None, fitted)
-    config.common.preprocessing_run, config.common.output_dir = None, None
-    config.common.extract_arrays, config.export.enabled = True, False
-    config.matching = type(config.matching)()  # in memory the mask is given, not chosen by type
-    image, labels = tifffile.imread(REAL_TIFF_IMAGE_PATH), tifffile.imread(REAL_TIFF_LABELS_PATH)
-    config.common.condition, config.common.biological_repeat = "ctrl", "rep1"  # in memory: the config's labels
-    metadata = [{"position_id": "demo", "image_file": "demo.tif"}]
-    masks = [labels] if mode in {"cell", "random"} else None
+    mode = settings["mode"]
+    changes = {"common": {"matching": {"mask_type": None}}}  # in memory the mask is given, not chosen by type
+    if fitted is not None:
+        changes["cell"] = {"patch_size": fitted}
     if mode == "random":
-        config.random.min_mask_fraction = None
-    result = run_patching(images=[image], masks=masks, config=config, image_metadata=metadata)
+        changes["random"] = {"min_mask_fraction": None}
+    image, labels = tifffile.imread(REAL_TIFF_IMAGE_PATH), tifffile.imread(REAL_TIFF_LABELS_PATH)
+    metadata = [{"position_id": "demo", "image_file": "demo.tif", "condition": "ctrl", "biological_repeat": "rep1"}]
+    masks = [labels] if mode in {"cell", "random"} else None
+    if mode == "cell":
+        metadata[0]["object_set"] = "cells"  # a file run's is the mask ID its description binds
+    result = run_patching(
+        images=[image], masks=masks, settings=update_settings(settings, changes), image_metadata=metadata
+    )
     exported, _ = read_patch_table(tree / "patches.csv")
     by_place = {(p.label_id, p.y0, p.y1, p.x0, p.x1): p for p in exported}
     assert len(result.patches) == len(exported) > 0
     for patch, array in zip(result.patches, result.patch_arrays, strict=True):
         twin = by_place[(patch.label_id, patch.y0, patch.y1, patch.x0, patch.x1)]
+        assert patch.patch_id == twin.patch_id
         stored = tifffile.imread(tree / twin.patch_file)
         assert stored.dtype == array.dtype and np.array_equal(stored, np.asarray(array).reshape(stored.shape))
 

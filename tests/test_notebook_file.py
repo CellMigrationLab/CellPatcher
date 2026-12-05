@@ -218,7 +218,7 @@ def test_examples_notebook_names_buttons_and_fields_that_exist():
     for control in (nb.check_button, nb.scan_button, nb.moved, *nb.example_buttons.values()):
         assert f"**{control.description.strip()}**" in text
     form = nb.form
-    for box in (nb.run_folder, nb.image_choice, form.mask_type, form.cell.size, form.cell.exclude_border,
+    for box in (nb.run_folder, nb.image_choice, form.mask_type, form.cell.size, form.cell.keep_border,
                 form.cell.apply_mask, form.grid_size, form.grid_overlap, form.grid_partial,
                 form.random_count, form.random_size, form.random_seed, form.random_masks):
         assert f"**{box.description}**" in text
@@ -324,7 +324,7 @@ def test_examples_notebook_runs_every_example_in_a_kernel(clean, tmp_path):
         "assert notebook.check_run() is not None, notebook.run_message.value\n"
         "notebook.form.cell.size.value = 'fixed'\n"
         "notebook.form.cell.fixed.value = 12\n"
-        "notebook.form.cell.exclude_border.value = False\n"
+        "notebook.form.cell.keep_border.value = True\n"
         "notebook.form.grid_size.value = 16\n"
         "notebook.form.random_size.value, notebook.form.random_count.value = 8, 3"
     )

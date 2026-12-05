@@ -527,14 +527,15 @@ def test_a_folder_run_refuses_config_identity_before_reading(tmp_path, monkeypat
     before the preprocessing run is opened or any file read, on the eager and the plane-split
     routes. Since CP-2a a file run takes its labels from the run and refuses any it is given."""
     from cellpatcher import file_runs
-    from cellpatcher.orchestration import load_config, save_config_for_mode
+    from cellpatcher.run_config_file import RUN_CONFIG_VERSION
+    from tests.helpers import load_run_config
 
     def no_read(*args, **kwargs):
         raise AssertionError("a file was read before the identity refusal")
 
     monkeypatch.setattr(file_runs, "open_run", no_read)
-    path = save_config_for_mode("cell", tmp_path / "config.json")
-    data = json.loads(path.read_text())
+    path = tmp_path / "config.json"
+    data = {"run_config_version": RUN_CONFIG_VERSION, "mode": "cell", "common": {}}
     data["common"][field] = 7
     data["common"]["preprocessing_run"] = str(tmp_path / "run")
     if split:
@@ -542,7 +543,7 @@ def test_a_folder_run_refuses_config_identity_before_reading(tmp_path, monkeypat
     path.write_text(json.dumps(data))
     refusal = "object_set must be" if field == "object_set" else f"common.{field}=7: each image's labels are its folders"
     with pytest.raises(ValueError, match=refusal):
-        run_patching_pipeline(tmp_path / "images", mask_folder_path=tmp_path / "masks", config=load_config(path))
+        run_patching_pipeline(tmp_path / "images", mask_folder_path=tmp_path / "masks", config=load_run_config(path))
 
 
 @pytest.mark.parametrize("planes", ["keep", "all"])

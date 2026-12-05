@@ -8,6 +8,7 @@ from cellpatcher.io import (
     read_array,
     write_array,
 )
+from cellpatcher.settings import config_from_settings, default_settings, load_settings, save_settings
 from tests.helpers import file_run_config, passed_on, preprocess, write_tiff
 
 
@@ -126,12 +127,7 @@ def test_run_patching_pipeline_folder_cell_requires_masks(tmp_path):
     with pytest.raises(ValueError, match="mode='cell' reads masks, but the preprocessing run .* recorded none"):
         run_patching_pipeline(img_dir, config=config)
 
-from cellpatcher.orchestration import (
-    load_config,
-    run_patching_condition_repeat_tree,
-    run_patching_pipeline,
-    save_default_config,
-)
+from cellpatcher.orchestration import run_patching_condition_repeat_tree, run_patching_pipeline
 
 
 def test_run_patching_pipeline_folder_grid_mode(tmp_path):
@@ -202,19 +198,19 @@ def test_run_patching_pipeline_random_mode_without_mask(tmp_path):
     assert len(result.patches) == 3
 
 
-def test_save_and_load_default_config(tmp_path):
+def test_save_and_load_default_settings(tmp_path):
     config_path = tmp_path / "cellpatcher_config.json"
-    save_default_config(config_path)
-    loaded = load_config(config_path)
+    save_settings(default_settings(), config_path)
+    loaded = config_from_settings(load_settings(config_path))
     assert isinstance(loaded, CellPatcherConfig)
     assert loaded.mode == "cell"
 
 
-def test_load_config_nested_types_are_dataclasses(tmp_path):
-    """load_config must reconstruct all nested sub-configs as dataclass instances."""
+def test_loaded_settings_give_nested_dataclasses(tmp_path):
+    """The settings' config holds every nested sub-config as a dataclass instance."""
     config_path = tmp_path / "cfg.json"
-    save_default_config(config_path)
-    loaded = load_config(config_path)
+    save_settings(default_settings(), config_path)
+    loaded = config_from_settings(load_settings(config_path))
 
     assert isinstance(loaded.common, CommonConfig)
     assert isinstance(loaded.grid, GridConfig)
@@ -223,17 +219,16 @@ def test_load_config_nested_types_are_dataclasses(tmp_path):
     assert loaded.grid.tile_size == 128
 
 
-def test_load_config_is_usable_for_patching(tmp_path):
-    """A config saved and loaded must work end-to-end with run_patching_pipeline."""
+def test_loaded_settings_are_usable_for_patching(tmp_path):
+    """Settings saved and loaded work end to end with the file run."""
     img_dir = tmp_path / "images"
     img_dir.mkdir()
     write_array(img_dir / "a.tif", np.arange(64).reshape(8, 8), axes="YX")
 
     config_path = tmp_path / "cfg.json"
-    save_default_config(config_path)
-    loaded = load_config(config_path)
+    save_settings(default_settings(), config_path)
     # Switch to grid so no mask folder is needed
-    loaded.mode = "grid"
+    loaded = config_from_settings(load_settings(config_path, mode="grid"))
     loaded.grid.tile_size = 4
     file_run_config(loaded, img_dir)
 

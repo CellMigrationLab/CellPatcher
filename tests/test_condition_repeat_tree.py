@@ -10,9 +10,9 @@ from cellpatcher.io import (
     SINGLE_TECHNICAL_REPEAT_LABEL,
     write_array,
 )
-from cellpatcher.orchestration import load_config, run_patching_condition_repeat_tree
+from cellpatcher.orchestration import run_patching_condition_repeat_tree
 from cellpatcher.pipeline import RUN_CONFIG_FILENAME, run_patching
-from tests.helpers import make_synthetic_cell_image_and_labels, named
+from tests.helpers import load_run_config, make_synthetic_cell_image_and_labels, named
 from tests.helpers import preprocessed_tree as _tree
 
 
@@ -122,7 +122,7 @@ def test_tree_cell_mode_mask_folder_with_several_masks_per_image(tmp_path):
     assert {patch.mask_file for r in results for patch in r.result.patches} == {"img_cells.tif"}
     assert {patch.object_set for r in results for patch in r.result.patches} == {"cells"}
     # The setting is recorded with the run.
-    restored = load_config(tmp_path / "out" / "control" / "2026_01_01" / RUN_CONFIG_FILENAME)
+    restored = load_run_config(tmp_path / "out" / "control" / "2026_01_01" / RUN_CONFIG_FILENAME)
     assert restored.matching.mask_type == "cells"
 
 
@@ -237,7 +237,7 @@ def test_tree_combine_metadata_writes_single_csv_and_config_at_output_root(tmp_p
         assert row["config_file"] == RUN_CONFIG_FILENAME
     assert all(r.result.metadata_file == str(out / "patches.csv") for r in results)
 
-    restored = load_config(out / RUN_CONFIG_FILENAME)
+    restored = load_run_config(out / RUN_CONFIG_FILENAME)
     assert restored.grid.tile_size == 8
     assert restored.common.output_dir == str(out)
 

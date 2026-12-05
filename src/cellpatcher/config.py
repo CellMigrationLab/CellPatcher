@@ -89,7 +89,7 @@ class CellConfig:
     preprocessing brick's ``check_labels`` (decision D-b): negative labels and
     labels above the int32 maximum are refused.
 
-    ``patch_size="auto"`` here (``run_patching``, ``run_patching_condition_repeat_tree``) sizes each
+    ``patch_size="auto"`` here (``run_patching``, the internal file run) sizes each
     patch to its own object's bounding box. Through the run folder (``cellpatcher.run_folder``,
     ``cellpatcher run`` and the notebook) ``"auto"`` is one size fitted to the run's largest kept
     object (Spec ADR 0012 FP3), and the config holds that fitted integer.
@@ -193,7 +193,7 @@ class ExportConfig:
     save_metadata_csv: bool = True
     image_format: str = "tif"
     # Write run_config.json next to the exported patches. Disabled per folder
-    # by run_patching_condition_repeat_tree(combine_metadata=True), which
+    # by the tree run with combine_metadata=True (cellpatcher.run_folder's), which
     # writes one run_config.json for the whole tree instead.
     save_run_config: bool = True
 

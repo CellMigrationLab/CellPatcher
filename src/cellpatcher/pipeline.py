@@ -49,6 +49,7 @@ from cellpatcher.types import IMAGE_RECORD_TEXTS, ImageRecord, PatchRegion
 # lets a single PatchRegion CSV row (via its `config_file` column) point back
 # to every parameter needed to deterministically reproduce the run.
 RUN_CONFIG_FILENAME = "run_config.json"
+LABEL_KEYS = ("condition", "biological_repeat", "technical_repeat")  # an image_metadata entry may set them
 
 
 def _run_labels(config: CellPatcherConfig) -> tuple[str, str, str]:
@@ -96,13 +97,11 @@ def _stamp_image_metadata(image_list, image_metadata, patches: list[PatchRegion]
     gap where that metadata was available on preprocessing helpers but never
     reached ``PatchRegion``/the export CSV. ``"position_id"`` optionally
     identifies the stable XY acquisition position shared by multiple Z/C/T
-    planes. ``"technical_repeat"`` sets the well/dish of that image,
-    overriding ``config.common.technical_repeat`` (a folder of one
-    repeat can hold images from several wells). ``"image_file"``/
+    planes. ``"condition"``, ``"biological_repeat"`` and ``"technical_repeat"``
+    set that image's labels, overriding ``config.common``'s. ``"image_file"``/
     ``"mask_file"`` stamp source-file provenance, and
     ``"source_relative_path"`` the image's path relative to the experiment
-    root; ``run_patching_pipeline``
-    supplies these automatically from the folders it read. ``"object_set"``
+    root; a file run supplies these from the run folder. ``"object_set"``
     names the mask of a ``cell``-mode patch (ignored in other modes).
     """
     if image_metadata is None:
@@ -124,8 +123,9 @@ def _stamp_image_metadata(image_list, image_metadata, patches: list[PatchRegion]
             patch.c = c
         if meta.get("position_id") is not None:
             patch.position_id = meta["position_id"]  # text, checked by resolve_position_id
-        if meta.get("technical_repeat") is not None:
-            patch.technical_repeat = meta["technical_repeat"]  # text, checked by _image_labels
+        for name in LABEL_KEYS:
+            if meta.get(name) is not None:
+                setattr(patch, name, meta[name])  # text, checked by _image_labels
         if meta.get("image_file") is not None:
             patch.image_file = str(meta["image_file"])
         if meta.get("mask_file") is not None:
@@ -138,11 +138,11 @@ def _stamp_image_metadata(image_list, image_metadata, patches: list[PatchRegion]
 
 
 def _image_labels(config: CellPatcherConfig, meta) -> tuple[str, str, str]:
-    """An image's condition, biological and technical repeat, as :func:`_stamp_image_metadata` sets them."""
-    condition, biological_repeat, technical_repeat = _run_labels(config)
-    if meta.get("technical_repeat") is not None:
-        technical_repeat = identity_text(meta["technical_repeat"], 'image_metadata["technical_repeat"]')
-    return condition, biological_repeat, technical_repeat
+    """An image's condition, biological and technical repeat: its ``image_metadata``'s, else the config's."""
+    return tuple(
+        label if meta.get(name) is None else identity_text(meta[name], f'image_metadata["{name}"]')
+        for name, label in zip(LABEL_KEYS, _run_labels(config), strict=True)
+    )
 
 
 def _check_channel_identity(config: CellPatcherConfig, meta, index: int) -> None:
@@ -540,11 +540,8 @@ def _normalize(config: CellPatcherConfig, image_list, masks, image_metadata, pat
     normalizer = Normalizer.for_config(config)
     if normalizer is None:
         return None
-    condition, biological_repeat, technical_repeat = _run_labels(config)
     metadata = [dict(meta or {}) for meta in image_metadata] if image_metadata is not None else [{} for _ in image_list]
-    labels = [
-        (condition, biological_repeat, str(meta.get("technical_repeat") or technical_repeat)) for meta in metadata
-    ]
+    labels = [_image_labels(config, meta) for meta in metadata]
     mask_list = masks if masks is not None else [None] * len(image_list)
     return normalizer.normalize(
         image_list, config.common.image_axes, mask_list, config.common.mask_axes, metadata, labels, patches
@@ -787,12 +784,26 @@ def _patch_planes(config: CellPatcherConfig, sources) -> PatchingResult:
     return _finish_result(config, patches, patch_arrays, records, export_arrays)
 
 
-@one_session  # the preprocessing run is opened once per call (cellpatcher.run_session)
-def run_patching(images=None, masks=None, config=None, image_metadata=None, fraction_masks=None) -> PatchingResult:
-    """Generate patch regions (and optionally extract arrays) from in-memory images.
+def _given_config(config: object, settings: object, mode: str | None) -> CellPatcherConfig:
+    """Return a ``run_patching`` call's config: the settings' (``settings.in_memory_config``), or ``config``."""
+    if settings is not None or mode is not None:
+        from cellpatcher.settings import in_memory_config
 
-    This is the low-level entry point.  Use :func:`~cellpatcher.run_patching_pipeline`
-    if you want to read images and masks from disk folders automatically.
+        return in_memory_config(settings, mode, config)
+    config = CellPatcherConfig() if config is None else config
+    if not isinstance(config, CellPatcherConfig):
+        raise TypeError("config must be a CellPatcherConfig instance.")
+    return config
+
+
+@one_session  # the preprocessing run is opened once per call (cellpatcher.run_session)
+def run_patching(
+    images=None, masks=None, config=None, image_metadata=None, fraction_masks=None, *,
+    settings: object = None, mode: str | None = None,
+) -> PatchingResult:
+    """Patch in-memory images: ``run_patching(images, settings=load_settings(...), image_metadata=...)``.
+
+    A run folder (images and masks on disk) is patched with :func:`cellpatcher.run_folder`.
 
     Parameters
     ----------
@@ -824,11 +835,10 @@ def run_patching(images=None, masks=None, config=None, image_metadata=None, frac
         and two patches with the same ``patch_id`` stop the run. When supplied, the
         selected plane indices are stamped onto every resulting patch's
         ``t``/``z0``/``z1``/``c`` fields so the exported metadata CSV records
-        exactly which C/Z/T plane each patch came from. The provenance
-        keys ``"technical_repeat"``, ``"image_file"``, ``"mask_file"`` and
-        ``"source_relative_path"`` are stamped onto the ``PatchRegion``
-        fields of the same name; ``"image_type"`` (``"channels"``/``"rgb"``)
-        how a TIFF patch is written (:func:`~cellpatcher.run_open.image_type_of`).
+        exactly which C/Z/T plane each patch came from. The keys ``"condition"``, ``"biological_repeat"``,
+        ``"technical_repeat"`` (else ``config.common``'s), ``"image_file"``, ``"mask_file"`` and
+        ``"source_relative_path"`` are stamped onto the ``PatchRegion`` fields of the same name;
+        ``"image_type"`` (``"channels"``/``"rgb"``) how a TIFF patch is written (``run_open.image_type_of``).
     fraction_masks:
         Optional list, one entry per image, of ``{name: 2-D mask}`` with the image's Y/X shape, a mask
         being an array or a :class:`~cellpatcher.WindowedMask` (read by patch windows, never whole, with
@@ -836,20 +846,12 @@ def run_patching(images=None, masks=None, config=None, image_metadata=None, frac
         in that mask's non-zero pixels (:mod:`cellpatcher.fractions`, :mod:`cellpatcher.mask_windows`).
         Names are letters, digits, ``.``, ``_`` or ``-``, never ``"own_object"`` (the share a cell patch
         always carries). Refused when ``z_policy``/``t_policy`` split planes.
+    settings, mode:
+        The settings every route takes (:func:`cellpatcher.settings.in_memory_config`): YX arrays,
+        the patch arrays kept in ``patch_arrays``, nothing exported. Not with ``config``.
     config:
-        A :class:`~cellpatcher.CellPatcherConfig` instance.  Defaults to
-        ``CellPatcherConfig()`` (cell mode with all defaults).
-
-        The easiest way to customise behaviour is to edit attributes directly::
-
-            cfg = CellPatcherConfig(mode="grid")
-            cfg.grid.tile_size = 64
-            cfg.export.enabled = True
-            cfg.common.output_dir = "./patches"
-            result = run_patching(
-                images=my_images, config=cfg,
-                image_metadata=[{"position_id": f"fov{i}"} for i in range(len(my_images))],
-            )
+        A :class:`~cellpatcher.CellPatcherConfig`, for what the settings leave out (other axes,
+        export to ``output_dir``). Default: ``CellPatcherConfig()`` (cell mode with all defaults).
 
     Returns
     -------
@@ -873,9 +875,7 @@ def run_patching(images=None, masks=None, config=None, image_metadata=None, frac
         If required arguments are missing for the chosen mode, or if
         images/masks counts do not match.
     """
-    config = CellPatcherConfig() if config is None else config
-    if not isinstance(config, CellPatcherConfig):
-        raise TypeError("config must be a CellPatcherConfig instance.")
+    config = _given_config(config, settings, mode)
     check_run_settings(config)
     if config.normalization.enabled:
         validate_normalization(config)

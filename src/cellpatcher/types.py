@@ -23,7 +23,7 @@ class PatchRegion:
       patch currently returned by the pipeline — these fields are reserved for
       future rejected-patch reporting and are not yet populated.
 
-    Ecosystem/provenance fields (populated by ``run_patching_pipeline``/
+    Ecosystem/provenance fields (populated by a file run (:func:`cellpatcher.run_folder`)/
     ``export_patches`` when the corresponding information is available;
     ``None`` when a caller uses the low-level ``run_patching`` directly
     without supplying it). ``condition``/``biological_repeat``/``technical_repeat``/

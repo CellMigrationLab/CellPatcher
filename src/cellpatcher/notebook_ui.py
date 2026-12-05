@@ -208,7 +208,7 @@ class CellPatcherNotebook:
         self.form.cell.size.observe(lambda _: self._show_mode(), names="value")
         for control in (self.form.mode, self.form.mask_type, self.form.random_masks):
             control.observe(lambda _: self.form.show_conversions(()), names="value")  # shown again by a preview
-        for control in (self.form.cell.exclude_border, self.form.cell.min_area, self.form.cell.max_area,
+        for control in (self.form.cell.keep_border, self.form.cell.min_area, self.form.cell.max_area,
                         self.form.mask_type):
             control.observe(lambda _: self._forget_scan(), names="value")
         self._show_moved()

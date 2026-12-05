@@ -13,11 +13,11 @@ import pytest
 
 from cellpatcher.config import CellPatcherConfig, GridConfig, NormalizationConfig
 from cellpatcher.delivery import iter_exported_patches, iter_patch_arrays
-from cellpatcher.orchestration import load_config, run_patching_condition_repeat_tree, run_patching_pipeline
+from cellpatcher.orchestration import run_patching_condition_repeat_tree, run_patching_pipeline
 from cellpatcher.pipeline import RUN_CONFIG_FILENAME, run_patching
 from cellpatcher.run_open import recorded_image_type
 from cellpatcher.statistics import PreprocessingCheckError
-from tests.helpers import as_file_run, passed_on, run_described
+from tests.helpers import as_file_run, load_run_config, passed_on, run_described
 
 pytestmark = [
     pytest.mark.skipif(
@@ -102,7 +102,7 @@ def test_image_type_defaults_to_fluorescence_and_round_trips(tmp_path):
     config.export.enabled = True
     config.common.output_dir = str(tmp_path / "out")
     _run(_rgb_images(1), config)
-    assert load_config(tmp_path / "out" / RUN_CONFIG_FILENAME).normalization.image_type == "rgb"
+    assert load_run_config(tmp_path / "out" / RUN_CONFIG_FILENAME).normalization.image_type == "rgb"
 
 
 def test_an_unknown_image_type_is_refused():

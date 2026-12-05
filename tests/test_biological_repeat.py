@@ -21,9 +21,10 @@ from cellpatcher.io import (
     SINGLE_CONDITION_LABEL,
     write_array,
 )
-from cellpatcher.orchestration import ConditionRepeatResult, apply_overrides, load_config
+from cellpatcher.orchestration import ConditionRepeatResult
 from cellpatcher.pipeline import RUN_CONFIG_FILENAME, run_patching
 from cellpatcher.types import PatchRegion
+from tests.helpers import load_run_config
 from tests.helpers import preprocessed_tree as _tree
 
 
@@ -168,14 +169,16 @@ def test_the_repeat_attribute_is_refused():
     assert "repeat" not in {field.name for field in dataclasses.fields(ConditionRepeatResult)}
 
 
-def test_apply_overrides_refuses_the_repeat_key():
-    with pytest.raises(ValueError, match="Unknown field 'repeat'"):
-        apply_overrides(CellPatcherConfig(), {"common.repeat": "2026_01_01"})
+def test_the_settings_refuse_the_repeat_key():
+    from cellpatcher.settings import default_settings, update_settings
+
+    with pytest.raises(ValueError, match="common.repeat"):
+        update_settings(default_settings(), {"common": {"repeat": "2026_01_01"}})
 
 
-def test_load_config_refuses_a_repeat_key(tmp_path):
+def test_a_run_config_with_a_repeat_key_is_refused(tmp_path):
     legacy = {"run_config_version": 2, "mode": "whole_fov", "common": {"condition": "treated", "repeat": "2026_01_01"}}
     path = tmp_path / "legacy_config.json"
     path.write_text(json.dumps(legacy))
     with pytest.raises(TypeError, match="repeat"):
-        load_config(path)
+        load_run_config(path)

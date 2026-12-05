@@ -48,7 +48,7 @@ def iter_run_patch_arrays(
     patches
         ``PatchRegion`` objects of a folder or tree run (its ``result.patches``, any leaves).
     config
-        The run's config (the one given to the run, or ``load_config`` of its
+        The run's config (the one it ran, or ``read_patch_table``'s of its
         ``run_config.json``), with ``common.preprocessing_run``.
     experiment_root, masks_root
         Where the experiment and the run's masks folder are now; None: where the run recorded

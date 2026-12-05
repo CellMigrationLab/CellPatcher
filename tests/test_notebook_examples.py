@@ -36,7 +36,7 @@ def _checked(run):
     notebook.image_choice.value = "drug/rep1/b.ome.tif"
     notebook.form.grid_size.value = 16
     notebook.form.random_size.value, notebook.form.random_count.value = 8, 3
-    notebook.form.cell.exclude_border.value = False
+    notebook.form.cell.keep_border.value = True
     return notebook
 
 
@@ -60,7 +60,7 @@ def test_every_strategy_shows_its_own_settings_on_its_page(clean):
         notebook.show_example(mode)  # the last example shown does not hide the other pages' settings
     from morphobricks_preprocessing import notebook_style as style
 
-    for control in (notebook.form.grid_size, notebook.form.random_seed, notebook.form.cell.exclude_border,
+    for control in (notebook.form.grid_size, notebook.form.random_seed, notebook.form.cell.keep_border,
                     notebook.form.mask_type):
         assert style.is_visible(control)
     assert not style.is_visible(notebook.form.cell.fixed)  # only for a fixed cell size

@@ -1,53 +1,23 @@
-# CellPatcher's settings and their defaults (MorphoBricks-Spec ADR 0011).
+# CellPatcher's settings: every setting, its default, unit and help (MorphoBricks-Spec ADR 0011).
 # The one source of the defaults: tests/test_settings.py keeps every value equal to the field
-# defaults of the config dataclasses (cellpatcher.config). Load, modify and save settings with
-# cellpatcher.settings (load_settings, update_settings, save_settings, request_parameters).
+# defaults of the config dataclasses (cellpatcher.config).
 #
-# Sections: [common] is what every patch mode shares (CommonConfig's fields, then the shared
-# sub-tables filters, export, extraction, matching and normalization, each a mapping of its own
-# dataclass's fields); then one section per patch mode: cell, grid, random, whole_fov. The mode is
-# the selector of request_parameters(settings, mode), never a key. A setting without `default`
-# is off (None) unless a settings file sets it; inside a sub-table, a field whose default is None
-# is left out of the default mapping and may still be set.
+# Every route reads one settings file of this shape: load it (cellpatcher.settings.load_settings,
+# `cellpatcher settings -o FILE`), change what you need (update_settings, `--set KEY=VALUE`, the
+# notebook's widgets), then patch a preprocessing run folder (cellpatcher.run_folder,
+# `cellpatcher run`, the notebook's export) or arrays in memory (cellpatcher.run_patching).
+#
+# `mode` picks the patch mode: cell, grid, random or whole_fov. [common] is what every mode shares
+# (with the sub-tables filters, export, extraction, matching and normalization); then one section
+# per mode. A file holds every section; the sections of the other modes are kept but not used.
+# A setting without `default` is off unless a settings file sets it; inside a sub-table, a field
+# off by default is left out of the default mapping and may still be set.
+#
+# Only choices are settings. What the run folder records (each image's condition, repeats, axes,
+# the run's statistics and folders) and where the outputs go (the output folder of run_folder) are
+# never settings.
 settings_version = 1
-
-[common.image_axes]
-default = "YX"
-unit = ""
-help = "Axes of in-memory arrays given to run_patching (Y before X). Folder and tree runs use the preprocessing run's roles and refuse anything but YX."
-
-[common.mask_axes]
-default = "YX"
-unit = ""
-help = "Axes of in-memory masks given to run_patching (Y before X). Folder and tree runs refuse anything but YX."
-
-[common.output_dir]
-unit = ""
-help = "Folder the patches, patches.csv and run_config.json are written to (off: nothing is exported)."
-
-[common.extract_arrays]
-default = false
-unit = ""
-help = "Keep every patch array in memory (within normalization.memory_limit)."
-
-[common.preprocessing_run]
-unit = ""
-help = "Output folder of the clean preprocessing run that folder and tree runs read their images, masks and labels through; required for file runs."
-
-[common.condition]
-default = "single"
-unit = ""
-help = "Condition label of an in-memory run_patching call; folder and tree runs take each image's from the preprocessing run."
-
-[common.biological_repeat]
-default = "single"
-unit = ""
-help = "Biological repeat label of an in-memory run_patching call; folder and tree runs take each image's from the preprocessing run."
-
-[common.technical_repeat]
-default = "single"
-unit = ""
-help = "Technical repeat (well, dish or coverslip) of an in-memory run_patching call; image_metadata overrides it per image."
+mode = "cell"
 
 [common.z_policy]
 default = "keep"
@@ -69,7 +39,7 @@ help = "The time point of t_policy = select (0-based)."
 
 [common.object_set]
 unit = ""
-help = "Object set of cell-mode patches (the object_set column and a level of patch_id); off: the mask type of a file run, mask in memory."
+help = "Object set of cell-mode patches (the object_set column and a level of patch_id); off: the mask ID a run folder's description gives, mask in memory."
 
 [common.filters]
 default = {}
@@ -77,9 +47,9 @@ unit = ""
 help = "Foreground and intensity filters applied after region generation: min_foreground_fraction, foreground_threshold (a number, mean, median, otsu or percentile:<0-100>), min_mean_intensity; all off by default."
 
 [common.export]
-default = { enabled = false, save_metadata_csv = true, image_format = "tif", save_run_config = true }
+default = { save_metadata_csv = true, image_format = "tif", save_run_config = true }
 unit = ""
-help = "File export: enabled, save_metadata_csv (patches.csv, images.csv, positions.csv), image_format (tif, tiff or npy) and save_run_config (run_config.json)."
+help = "File export (a run folder is always exported; run_patching in memory keeps the arrays): save_metadata_csv (patches.csv, images.csv, positions.csv), image_format (tif, tiff or npy) and save_run_config (run_config.json)."
 
 [common.extraction]
 default = { pad_mode = "clip", constant_values = 0.0, resize_order = 1, apply_mask = false, mask_fill_value = 0.0, split_channels = false }
@@ -94,7 +64,7 @@ help = "Which masks to use: mask_type (the preprocessing run's mask type; off: i
 [common.normalization]
 default = { enabled = false, method = "percentile", percentile = [1.0, 99.8], scope = "biological_repeat", per_time_point = false, export_values = "normalized", memory_limit = 4294967296, pooling = "pixels", image_type = "fluorescence", partial_channels = "refuse" }
 unit = ""
-help = "Normalization with the preprocessing statistics: enabled, plane_histograms, manifest, experiment_root, masks_root, method, percentile (%), clip, scope (biological_repeat, fov or patch; image is read as fov), per_time_point, patch_region, export_values, memory_limit (bytes), pooling, image_type and partial_channels."
+help = "Normalization with the preprocessing statistics (the run folder's): enabled, method, percentile (%), clip, scope (biological_repeat, fov or patch; image is read as fov), per_time_point, patch_region, export_values, memory_limit (bytes), pooling, image_type and partial_channels."
 
 [cell.patch_size]
 default = "auto"
@@ -106,10 +76,10 @@ default = "bbox_center"
 unit = ""
 help = "Where each patch is centred: bbox_center or centroid."
 
-[cell.exclude_border]
-default = true
+[cell.keep_border_objects]
+default = false
 unit = ""
-help = "Leave out objects that touch the image border."
+help = "Keep the objects that touch the image border (false: they get no patch; Spec ADR 0012 FP9)."
 
 [cell.min_area]
 default = 1
