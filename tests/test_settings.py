@@ -9,7 +9,6 @@ import json
 import tomllib
 from dataclasses import MISSING, asdict, fields
 from importlib import resources
-from pathlib import Path
 
 import pytest
 from morphobricks_normalization import scope_words
@@ -415,35 +414,3 @@ def test_a_mode_section_the_settings_lack_is_at_its_defaults(tmp_path):
     path = cp_settings.save_settings({"common": {"z_policy": "first"}}, tmp_path / "common_only.toml")
     assert cp_settings.config_from_settings(cp_settings.load_settings(path), "random").common.z_policy == "first"
 
-
-V0_10 = Path(__file__).parent / "fixtures" / "v0_10_settings"
-
-
-@pytest.mark.parametrize("name, mode", [
-    ("template_cell.toml", "cell"),
-    ("template_grid_run_folder.toml", "grid"),
-    ("settings_used_grid.toml", "grid"),
-])
-def test_a_settings_file_of_v0_10_still_loads_with_the_same_values(name, mode):
-    # v0.10.0 had no common.mode, wrote run facts at fixed values, the cell-only settings in [common],
-    # cell.exclude_border and "<CHOOSE: ...>" for unset values: read as these settings, never refused.
-    loaded = cp_settings.load_settings(V0_10 / name)
-    assert loaded["common"]["mode"] == mode
-    config = cp_settings.config_from_settings(loaded)
-    assert config.cell.exclude_border is True and config.extraction.apply_mask is False
-    assert config.common.z_index is None and config.common.t_index is None
-
-
-def test_a_v0_10_file_with_a_run_fact_at_another_value_is_still_refused():
-    data = tomllib.loads((V0_10 / "template_cell.toml").read_text(encoding="utf-8"))
-    data["common"]["image_axes"] = "CYX"
-    with pytest.raises(ValueError, match="common.image_axes"):
-        cp_settings.load_settings(data)
-
-
-def test_a_v0_10_file_keeps_its_cell_only_and_border_values():
-    data = tomllib.loads((V0_10 / "template_cell.toml").read_text(encoding="utf-8"))
-    data["common"]["extraction"]["apply_mask"] = True
-    data["cell"]["exclude_border"] = False
-    loaded = cp_settings.load_settings(data)
-    assert loaded["cell"]["apply_mask"] is True and loaded["cell"]["keep_border_objects"] is True

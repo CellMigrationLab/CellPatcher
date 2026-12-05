@@ -513,9 +513,8 @@ def test_the_settings_file_the_command_line_writes_is_one_it_runs(tmp_path, mode
     assert (tmp_path / "out" / "patches.csv").is_file()
 
 
-def test_an_output_of_v0_10_without_common_mode_gives_its_settings(tmp_path, monkeypatch):
-    # v0.10.0 recorded no common.mode and its cell-only settings in common: its output's settings are
-    # read as a v0.10.0 settings file (the same files as those settings given), never a KeyError.
+def test_an_earlier_output_without_common_mode_is_refused_naming_it(tmp_path, monkeypatch):
+    # An output of v0.10.0 recorded no common.mode: refused with the entry's code, never a KeyError.
     import morphobricks_preprocessing.entry_record as entry_record
 
     run = _run(tmp_path)
@@ -523,12 +522,9 @@ def test_an_output_of_v0_10_without_common_mode_gives_its_settings(tmp_path, mon
                        output=tmp_path / "first")
     record = json.loads((first.output / "morphobricks_entry.json").read_text(encoding="utf-8"))
     recorded = {key: value["value"] for key, value in record["settings"].items() if key != "common.mode"}
-    extraction = dict(recorded["common.extraction"], apply_mask=False, mask_fill_value=0.0)
-    recorded["common.extraction"] = extraction
-    recorded["common.export"] = dict(recorded["common.export"], enabled=True)
     monkeypatch.setattr(entry_record, "recorded_settings", lambda record: recorded)
-    again = run_folder(run.output, settings=first.output, output=tmp_path / "again")
-    assert filecmp.cmp(first.output / "patches.csv", again.output / "patches.csv", shallow=False)
+    with pytest.raises(EntryError, match="ENTRY_SETTING_INVALID.*common.mode"):
+        run_folder(run.output, settings=first.output, output=tmp_path / "again")
 
 
 @pytest.mark.parametrize("changes", [
