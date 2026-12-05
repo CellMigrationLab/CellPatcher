@@ -141,7 +141,7 @@ def test_run_patching_at_a_csv_scope_opens_a_moved_experiment_where_normalizatio
     # A folder or tree run is told where the experiment is by its arguments, not by these settings.
     file_config = _cell_config(run)
     file_config.normalization.experiment_root = str(moved)
-    with pytest.raises(ValueError, match=r"normalization.experiment_root=.*the image folder or root"):
+    with pytest.raises(ValueError, match=r"normalization.experiment_root=.*run_folder's experiment_root"):
         patch_run(moved, masks_root=moved_masks, config=file_config)
 
 

@@ -162,7 +162,7 @@ result = run_patching(image, settings=settings, image_metadata=[{"position_id": 
 print(len(result.patches))  # 1
 ```
 
-## Example 5 — Folder matching and loading
+## Example 5 — List a run's image and mask pairs
 
 Use this to list the image/mask pairs of a preprocessing run. The pairing is the preprocessing run's:
 masks are TIFF files named `<image name>_<mask type>.tif` or `<mask type>/<image name>.tif` (see

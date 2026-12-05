@@ -84,7 +84,7 @@ helpers:
 | `TCYX` image + `TYX` labels (cell mode) | Expand T, keep channels | `iter_cell_planes_for_patching(image, "TCYX", labels, "TYX", t_policy="all")` | Sequence of `CYX` images with `YX` labels |
 | Any layout without labels (`random`, `grid`, `whole_fov`) | Select one plane, or one run per plane | `prepare_image_for_patching(...)` to select; `iter_image_planes_for_patching(...)` per plane | `YX` array or sequence of `YX` arrays |
 
-> **Z projection:** CellPatcher projects no Z axis: `z_policy="max"`, `"mean"` and `"sum"` are refused (`project_axis` refuses them over Z too). The valid values are `keep`, `all`, `first` and `select`. A real Z stack raises `ZStackNotSupportedError` under every `z_policy`, as do the public helpers `select_axis_index` and `project_axis`. To reduce a stack to one plane, use a recorded projection step in [morphobricks-preprocessing](https://github.com/CellMigrationLab/morphobricks-preprocessing) (`morphobricks-preprocessing convert --project`).
+> **Z projection:** CellPatcher projects no Z axis: `z_policy="max"`, `"mean"` and `"sum"` are refused (`project_axis` refuses them over Z too). The valid values are `keep`, `all`, `first` and `select`, and Z>1 is refused under each: a real Z stack raises `ZStackNotSupportedError` under every `z_policy`, as do the public helpers `select_axis_index` and `project_axis`. To reduce a stack to one plane, use a recorded projection step in [morphobricks-preprocessing](https://github.com/CellMigrationLab/morphobricks-preprocessing) (`morphobricks-preprocessing convert --project`).
 
 > **Principle:** CellPatcher never silently projects Z/T axes, merges channels, or normalizes intensities. All preprocessing is explicit.
 

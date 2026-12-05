@@ -147,7 +147,7 @@ Folder rules (layout, empty folders, links, system files) are the preprocessing 
 | Setting | Default | Allowed values | Description |
 |---|---|---|---|
 | `mode` | `"cell"` | `cell`, `grid`, `random`, `whole_fov` | The patch mode |
-| `z_policy` | `"keep"` | `keep`, `all`, `first`, `select` | How a Z axis becomes 2-D planes |
+| `z_policy` | `"keep"` | `keep`, `all`, `first`, `select` | Names the one Z plane of an image (Z=1); an image with Z>1 is refused |
 | `z_index` | off | integer ≥ 0 | Z plane for `z_policy = "select"` |
 | `t_policy` | `"keep"` | `keep`, `all`, `first`, `select` | How a T axis becomes 2-D planes |
 | `t_index` | off | integer ≥ 0 | Time point for `t_policy = "select"` |
@@ -353,10 +353,10 @@ masked patches up to float32 rounding):
 | In memory, one at a time | `iter_run_patch_arrays(patches, config)` for a run folder's patches; `iter_patch_arrays(patches, images, config, masks=...)` for arrays | float32 |
 
 ```python
-from cellpatcher import iter_run_patch_arrays, read_patch_table, run_folder
+from cellpatcher import iter_run_patch_arrays, load_settings, read_patch_table, run_folder
 from cellpatcher.run_config_file import config_from_dict
 
-result = run_folder(run, settings=settings)
+result = run_folder("experiment_MorphoBricks_Preprocessing", settings=load_settings("cellpatcher.toml"))
 patches, run_config = read_patch_table(result.output / "patches.csv")
 for patch, array in iter_run_patch_arrays(patches, config_from_dict(run_config)):  # experiment_root=, masks_root= if moved
     ...  # one patch at a time, read again through the run
