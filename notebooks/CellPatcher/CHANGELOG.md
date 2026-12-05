@@ -43,6 +43,13 @@ using CellPatcher does the same.
   `condition`, `biological_repeat`, `technical_repeat`, `common.export.enabled` and
   `common.normalization.plane_histograms`/`manifest`/`experiment_root`/`masks_root`
   (`settings.NOT_SETTINGS`). Old config JSON files and every `run_config.json` stay readable.
+- **Breaking:** `[common]` holds only what every mode uses and each mode section only what that mode
+  uses, so `[common]` plus the mode's section is exactly one run's settings. The cell-only settings
+  are written in `[cell]`: `cell.object_set`, `cell.mask_id`, `cell.apply_mask` and
+  `cell.mask_fill_value` (before: `common.object_set`, `common.matching.mask_id`,
+  `common.extraction.apply_mask`/`mask_fill_value`, now refused there naming `[cell]`). They reach
+  the config (`CommonConfig.object_set`, `MatchConfig.mask_id`, `ExtractionConfig`, unchanged) in
+  cell mode only. Old config JSON files and `run_config.json` are read with them moved.
 - **Breaking:** `cell.exclude_border` is `cell.keep_border_objects` in the settings (default false:
   objects touching the border are left out, as before). `CellConfig.exclude_border` is unchanged.
 - **Breaking, removed:** `save_default_config`, `save_config_for_mode`, `load_config`,

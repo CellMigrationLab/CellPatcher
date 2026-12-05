@@ -34,8 +34,8 @@ GRID = {"settings_version": 1, "mode": "grid", "grid": {"tile_size": 8}}
 
 def _cell(**cell):
     """Cell settings on the run's Cells mask; a 9 px side unless *cell* says otherwise."""
-    values = {"patch_size": 9, "center_on": "bbox_center", "min_area": 1, **cell}
-    return {"settings_version": 1, "mode": "cell", "cell": values, "common": {"matching": dict(CELLS)}}
+    values = {"patch_size": 9, "center_on": "bbox_center", "min_area": 1, **CELLS, **cell}
+    return {"settings_version": 1, "mode": "cell", "cell": values}
 
 
 def _run(tmp_path, name="v07", masks=("Nuclei", "Cells")):
@@ -141,7 +141,7 @@ def test_e2_a_binary_mask_without_its_policy_is_the_resolvers_refusal(tmp_path):
     from cellpatcher.statistics import PreprocessingCheckError
 
     run = _run(tmp_path, "v08", masks=("Nuclei", "TumorRegion"))
-    settings = _with(_cell(), "common", matching={"mask_id": "TumorRegion"})
+    settings = _cell(mask_id="TumorRegion")
     with decoder_spy() as calls, pytest.raises(PreprocessingCheckError) as error:
         run_folder(run.output, settings=settings)
     assert [issue.code for issue in error.value.issues] == ["A_MASK_NOT_INSTANCES"] and calls.total == 0
@@ -230,7 +230,8 @@ def test_e4_the_settings_file_written_then_changed_reproduces_the_run(tmp_path, 
     text = path.read_text(encoding="utf-8")
     assert 'mode = "cell"' in text and 'patch_size = "auto"' in text  # auto: the run's crop extent
     assert "keep_border_objects = false" in text and "# max_area =" in text  # every setting, the off ones too
-    path.write_text(text.replace("matching = {}", 'matching = {mask_id = "Cells"}'), encoding="utf-8")
+    off_mask_id = "# mask_id =   (off: uncomment and set a value to use it)"
+    path.write_text(text.replace(off_mask_id, 'mask_id = "Cells"'), encoding="utf-8")
     assert main(["run", str(run.output), "--settings", str(path)]) == 0
     first = run.output.parent / f"{run.output.name}__cellpatcher"
     assert (first / SETTINGS_FILE).is_file()
@@ -266,8 +267,8 @@ def test_e5_every_setting_of_the_file_is_declared():
     full = declaration()
     settings = default_settings()
     declared = {f"{section}.{key}" for section in SECTIONS for key in settings[section]}
-    off = {"common.z_index", "common.t_index", "common.object_set", "cell.max_area", "cell.binary_mask_policy",
-           "random.min_mask_fraction"}
+    off = {"common.z_index", "common.t_index", "cell.object_set", "cell.mask_id", "cell.max_area",
+           "cell.binary_mask_policy", "random.min_mask_fraction"}
     assert set(full.settings) == declared | off
     assert set(settings) - {"settings_version", "mode"} == set(SECTIONS)
 

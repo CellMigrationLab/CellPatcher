@@ -18,10 +18,15 @@ A brick that patches with CellPatcher does the same.
 The file (``defaults.toml`` declares every setting, its default, unit and help):
 
 - ``mode``: the patch mode, ``cell``, ``grid``, ``random`` or ``whole_fov``;
-- ``[common]``: what every mode shares, with the sub-tables ``filters``, ``export``,
+- ``[common]``: what every mode uses, with the sub-tables ``filters``, ``export``,
   ``extraction``, ``matching`` and ``normalization``;
-- ``[cell]``, ``[grid]``, ``[random]``, ``[whole_fov]``: one section per mode. A file holds every
-  section; the sections of the other modes are kept, checked, and not used.
+- ``[cell]``, ``[grid]``, ``[random]``, ``[whole_fov]``: what only that mode uses. A file holds
+  every section; the sections of the other modes are kept, checked, and not used.
+
+So ``common`` overlaid with the mode's section (:func:`request_parameters`) is exactly what one
+run uses. The cell-only settings that the config keeps in shared places (:data:`CELL_ONLY`:
+``object_set``, ``mask_id``, ``apply_mask``, ``mask_fill_value``) are in ``[cell]`` and reach
+the config in cell mode only.
 
 Only choices are settings. What a run folder records (each image's condition and repeats, the
 axes, the statistics and the folders: ``CommonConfig.condition``, ``image_axes``,
@@ -35,8 +40,8 @@ removes it (TOML has no null). The old scope word ``image`` is read as ``fov`` a
 
 **Old files stay readable:** a settings file without ``mode`` (its one mode section is the mode),
 a JSON config of CellPatcher before v0.10.0, and a ``run_config.json`` are read as settings; what
-in them is not a setting is left out, and ``cell.exclude_border`` becomes
-``cell.keep_border_objects``.
+in them is not a setting is left out, ``cell.exclude_border`` becomes
+``cell.keep_border_objects``, and the cell-only fields move to ``[cell]``.
 """
 
 from __future__ import annotations
@@ -91,6 +96,13 @@ MODE_SECTIONS: dict[str, type] = {
     "whole_fov": WholeFOVConfig,
 }
 """One section per patch mode, and its dataclass."""
+CELL_ONLY: dict[str, tuple[str | None, str]] = {
+    "object_set": (None, "object_set"),
+    "mask_id": ("matching", "mask_id"),
+    "apply_mask": ("extraction", "apply_mask"),
+    "mask_fill_value": ("extraction", "mask_fill_value"),
+}
+"""Settings of ``[cell]`` that the config keeps in ``common`` (sub-table None) or a shared sub-table."""
 NOT_SETTINGS: dict[str, str] = {
     "common.image_axes": "the run folder records each image's axes (in memory: the run_patching call's)",
     "common.mask_axes": "the run folder records each mask's axes (in memory: the run_patching call's)",
@@ -106,11 +118,16 @@ NOT_SETTINGS: dict[str, str] = {
     "common.normalization.experiment_root": "run_folder's experiment_root says where a moved experiment is",
     "common.normalization.masks_root": "run_folder's masks_root says where a moved masks folder is",
     "cell.exclude_border": "write cell.keep_border_objects (its inverse)",
+    **{
+        f"{COMMON}.{name}" if table is None else f"{COMMON}.{table}.{name}": f"cell mode only: write cell.{name}"
+        for name, (table, _) in CELL_ONLY.items()
+    },
 }
 """Config fields that are not settings, and why: refused in a settings file or change."""
 SettingsError = _brick_settings.SettingsError
 
 __all__ = [
+    "CELL_ONLY",
     "DEFAULTS_FILE",
     "MODE",
     "MODE_SECTIONS",
@@ -275,7 +292,8 @@ def config_from_settings(settings: Mapping, mode: str | None = None) -> CellPatc
 
     ``mode`` None: the settings' ``mode``. Every mode section the settings hold is kept in its
     field of the config, and a section they lack is at its defaults; the fields that are not
-    settings (:data:`NOT_SETTINGS`) are at theirs. Every value is checked by the dataclasses.
+    settings (:data:`NOT_SETTINGS`) are at theirs, and those of :data:`CELL_ONLY` outside cell
+    mode too. Every value is checked by the dataclasses.
 
     Raises
     ------
@@ -285,7 +303,11 @@ def config_from_settings(settings: Mapping, mode: str | None = None) -> CellPatc
     mode = _checked_mode(mode if mode is not None else settings.get(MODE, _default_mode()))
     parameters = request_parameters(settings, mode)
     common = {field.name: parameters[field.name] for field in fields(CommonConfig) if field.name in parameters}
-    built = {name: kind(**parameters.get(name, {})) for name, kind in SUB_TABLES.items()}
+    tables = {name: dict(parameters.get(name, {})) for name in SUB_TABLES}
+    for name, (table, field_name) in CELL_ONLY.items():
+        if mode == "cell" and table is not None and name in parameters:
+            tables[table][field_name] = parameters[name]
+    built = {name: kind(**tables[name]) for name, kind in SUB_TABLES.items()}
     for name, kind in MODE_SECTIONS.items():
         values = dict(parameters if name == mode else settings.get(name, {}))
         if name == "cell" and "keep_border_objects" in values:
@@ -329,6 +351,7 @@ def settings_from_config(config: CellPatcherConfig) -> dict[str, Any]:
     settings[COMMON] = common
     for name in MODE_SECTIONS:
         settings[name] = {k: v for k, v in data[name].items() if f"{name}.{k}" not in NOT_SETTINGS}
+    settings["cell"].update(_cell_only(data["common"], data))
     settings["cell"]["keep_border_objects"] = not config.cell.exclude_border
     return _without_off_values(_ordered(settings))
 
@@ -484,6 +507,19 @@ def _from_config_file(data: Mapping, where: str | None) -> dict[str, Any]:
     for name in MODE_SECTIONS:
         if name in data:
             settings[name] = {k: v for k, v in data[name].items() if f"{name}.{k}" not in NOT_SETTINGS}
+    cell_only = _cell_only(data.get(COMMON) or {}, data)
+    if cell_only:
+        settings.setdefault("cell", {}).update(cell_only)
     if "exclude_border" in data.get("cell", {}):
         settings["cell"]["keep_border_objects"] = not data["cell"]["exclude_border"]
     return _without_off_values(settings)
+
+
+def _cell_only(common: Mapping, tables: Mapping) -> dict[str, Any]:
+    """Return the :data:`CELL_ONLY` values a config holds in ``common`` and its shared tables, by setting name."""
+    found = {}
+    for name, (table, field_name) in CELL_ONLY.items():
+        source = common if table is None else (tables.get(table) or {})
+        if field_name in source:
+            found[name] = source[field_name]
+    return found

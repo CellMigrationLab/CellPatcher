@@ -41,8 +41,9 @@ CASES = {
     "cell_fixed": ("cell", {"cell": {"patch_size": 96, "keep_border_objects": True, "min_area": 5}}),
     "cell_auto": ("cell", {"cell": {"patch_size": "auto", "keep_border_objects": True, "min_area": 5}}),
     "cell_mask_resize_normalized": ("cell", {
-        "cell": {"patch_size": 64, "keep_border_objects": True, "min_area": 5, "center_on": "centroid"},
-        "common": {"extraction": {"apply_mask": True, "output_size": 32},
+        "cell": {"patch_size": 64, "keep_border_objects": True, "min_area": 5, "center_on": "centroid",
+                 "apply_mask": True},
+        "common": {"extraction": {"output_size": 32},
                    "normalization": {"enabled": True, "scope": "fov"}},
     }),
     "grid_normalized": ("grid", {
@@ -135,7 +136,7 @@ def _notebook(demo, mode, settings, output):
         form.cell.fixed.value = 64 if size == "auto" else size
         form.cell.keep_border.value = cell["keep_border_objects"]
         form.cell.min_area.value = cell["min_area"]
-        form.cell.apply_mask.value = common["extraction"]["apply_mask"]
+        form.cell.apply_mask.value = cell.get("apply_mask", False)
         if cell.get("center_on", "bbox_center") != "bbox_center":
             return None  # the notebook offers no center_on: bbox_center, the default, only
     if mode == "grid":

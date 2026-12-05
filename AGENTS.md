@@ -243,7 +243,10 @@ CellPatcher-specific conventions:
   `src/cellpatcher/defaults.toml` (package data; `tests/test_settings.py` holds it equal to the config
   dataclasses, and the percentile and scope words equal to normalization's). Sections: `common`
   (`CommonConfig`'s fields plus the sub-tables `filters`, `export`, `extraction`, `matching`,
-  `normalization`) and all four mode sections (`cell`, `grid`, `random`, `whole_fov`), with the mode
+  `normalization`: only what every mode uses) and all four mode sections (`cell`, `grid`, `random`,
+  `whole_fov`: only what that mode uses; the cell-only config fields `common.object_set`,
+  `matching.mask_id`, `extraction.apply_mask`/`mask_fill_value` are written `cell.<name>`,
+  `settings.CELL_ONLY`, and reach the config in cell mode only), with the mode
   as the top-level key `mode` (default `cell`; owner decision of 2026-12-05: one file, every
   setting). **Every route is the same: load the settings, change what is needed, patch a
   registered run folder** (`run_folder`; `cellpatcher run --settings FILE --set KEY=VALUE` and the

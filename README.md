@@ -126,8 +126,10 @@ Open the notebook in Colab:
 
 One settings file drives every route. `defaults.toml` (package data) declares every setting, its
 default, unit and help. The file holds `mode` (`cell`, `grid`, `random` or `whole_fov`), `[common]`
-(shared by every mode, with the sub-tables `filters`, `export`, `extraction`, `matching` and
-`normalization`) and one section per mode; only the sections of `mode` and `[common]` are used.
+(what every mode uses, with the sub-tables `filters`, `export`, `extraction`, `matching` and
+`normalization`) and one section per mode with what only that mode uses (cell mode's mask ID,
+object set and `apply_mask` are in `[cell]`). `[common]` plus the mode's section is exactly one
+run's settings; the other sections are kept but not used.
 
 ```python
 from cellpatcher import load_settings, run_folder, save_settings, update_settings

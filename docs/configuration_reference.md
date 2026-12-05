@@ -304,8 +304,15 @@ what it changes (the rest is the default):
 | Key or section | Holds |
 |---|---|
 | `mode` | The patch mode: `cell` (default), `grid`, `random` or `whole_fov` |
-| `common` | What every mode shares: `z_policy`, `z_index`, `t_policy`, `t_index`, `object_set`, and the sub-tables `filters`, `export`, `extraction`, `matching` and `normalization` (merged key by key) |
-| `cell`, `grid`, `random`, `whole_fov` | One section per patch mode; only `mode`'s is used, the others are kept and checked |
+| `common` | What every mode uses: `z_policy`, `z_index`, `t_policy`, `t_index`, and the sub-tables `filters`, `export`, `extraction` (`pad_mode`, `constant_values`, `output_size`, `resize_order`, `split_channels`), `matching` (`mask_type`) and `normalization` (merged key by key) |
+| `cell`, `grid`, `random`, `whole_fov` | What only that mode uses; only `mode`'s section is used, the others are kept and checked |
+
+`[common]` plus the mode's section is exactly what one run uses (`request_parameters(settings)`
+gives them as one flat mapping), so a brick can read or change a mode's settings without knowing the
+others. Four cell-only settings are fields of shared config objects and are written in `[cell]`
+(`settings.CELL_ONLY`): `cell.object_set` (`CommonConfig.object_set`), `cell.mask_id`
+(`MatchConfig.mask_id`), `cell.apply_mask` and `cell.mask_fill_value` (`ExtractionConfig`). They
+reach the config in cell mode only; under `[common]` they are refused, naming `[cell]`.
 
 ```toml
 settings_version = 1
@@ -336,7 +343,7 @@ folder's). `cell.exclude_border` is written `cell.keep_border_objects`.
 **Old files stay readable.** `load_settings` reads a settings file of one mode section without
 `mode` (that section is the mode), a JSON config written before v0.10.0 and a `run_config.json`,
 as settings: what is not a setting and the run records are left out, `exclude_border` becomes
-`keep_border_objects`, and the old scope word `image` is read as `fov`. The functions
+`keep_border_objects`, the cell-only fields move to `[cell]`, and the old scope word `image` is read as `fov`. The functions
 `save_default_config`, `save_config_for_mode`, `load_config`, `apply_overrides`, `default_config`,
 `run_patching_pipeline` and `run_patching_condition_repeat_tree` were removed (owner decision of
 5 December 2026). `run_config.json` is a run record, not a settings file; its format (version 2) is

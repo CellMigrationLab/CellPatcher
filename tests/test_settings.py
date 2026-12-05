@@ -86,6 +86,7 @@ def test_every_mode_section_equals_its_dataclass(mode):
     if mode == "cell":  # the border setting is written as its inverse, false: no border object kept
         names[names.index("exclude_border")] = "keep_border_objects"
         assert section["keep_border_objects"]["default"] is (not CellPatcherConfig().cell.exclude_border)
+        names += list(cp_settings.CELL_ONLY)  # cell-only settings the config keeps in shared places
     assert list(section) == names
     for field in fields(kind):
         if field.name == "exclude_border":
@@ -94,6 +95,48 @@ def test_every_mode_section_equals_its_dataclass(mode):
             assert "default" not in section[field.name], (mode, field.name)
         else:
             assert section[field.name]["default"] == _default(field), (mode, field.name)
+
+
+def test_the_cell_only_settings_are_in_the_cell_section_with_the_configs_defaults():
+    config = CellPatcherConfig()
+    for name, (table, field_name) in cp_settings.CELL_ONLY.items():
+        held = config.common if table is None else getattr(config, table)
+        entry = _declared()["cell"][name]
+        assert entry.get("default") == getattr(held, field_name), name
+        assert name not in (_declared()["common"] if table is None else _declared()["common"][table]["default"])
+
+
+@pytest.mark.parametrize(
+    ("changes", "written"),
+    [
+        ({"common": {"object_set": "cells"}}, "cell.object_set"),
+        ({"common": {"matching": {"mask_id": "Cells"}}}, "cell.mask_id"),
+        ({"common": {"extraction": {"apply_mask": True}}}, "cell.apply_mask"),
+        ({"common": {"extraction": {"mask_fill_value": 1.0}}}, "cell.mask_fill_value"),
+    ],
+)
+def test_a_cell_only_setting_in_common_is_refused_naming_its_place(changes, written):
+    with pytest.raises(cp_settings.SettingsError, match=f"cell mode only: write {written}"):
+        cp_settings.load_settings(changes)
+
+
+def test_the_cell_only_settings_reach_the_config_in_cell_mode_only():
+    cell = {"object_set": "cells", "mask_id": "Cells", "apply_mask": True, "mask_fill_value": 2.0}
+    settings = cp_settings.load_settings({"cell": cell})
+    config = cp_settings.config_from_settings(settings, "cell")
+    assert (config.common.object_set, config.matching.mask_id) == ("cells", "Cells")
+    assert (config.extraction.apply_mask, config.extraction.mask_fill_value) == (True, 2.0)
+    grid = cp_settings.config_from_settings(settings, "grid")  # kept in [cell], not used by grid
+    assert grid.common == CellPatcherConfig().common and grid.extraction == CellPatcherConfig().extraction
+    assert grid.matching == CellPatcherConfig().matching
+    assert cp_settings.settings_from_config(config)["cell"] == {**settings["cell"]}
+
+
+def test_common_with_the_mode_section_is_what_a_run_uses():
+    for mode in MODES:
+        parameters = cp_settings.request_parameters(cp_settings.default_settings(mode))
+        others = {key for other in MODES if other != mode for key in _declared()[other]}
+        assert not (set(parameters) & others - set(_declared()[mode])), mode
 
 
 def test_every_setting_has_help_and_a_unit():
@@ -201,7 +244,7 @@ def test_request_parameters_overlay_common_with_the_modes_section():
 @pytest.mark.parametrize("suffix", [".toml", ".json"])
 def test_load_modify_save_load_gives_the_same_config(tmp_path, suffix):
     settings = cp_settings.load_settings(
-        {"common": {"object_set": "cells", "normalization": {"enabled": True, "scope": "fov"}}}, mode="random"
+        {"cell": {"object_set": "cells"}, "common": {"normalization": {"enabled": True, "scope": "fov"}}}, mode="cell"
     )
     settings = cp_settings.update_settings(
         settings,
@@ -217,7 +260,8 @@ def test_load_modify_save_load_gives_the_same_config(tmp_path, suffix):
     assert config.random.n_patches == 7 and config.random.min_mask_fraction == 0.5
     assert config.matching.mask_type == "cells"
     assert config.normalization.clip == (0.0, 1.0)
-    assert config.common.object_set == "cells"
+    assert config.common.object_set is None  # a cell-only setting: not used in random mode
+    assert cp_settings.config_from_settings(again, "cell").common.object_set == "cells"
     assert cp_settings.request_parameters(again, "random") == cp_settings.request_parameters(settings, "random")
 
 
@@ -363,7 +407,7 @@ def test_a_config_json_written_before_v0_10_is_still_read_with_its_mode(tmp_path
 
 
 def test_a_mode_section_the_settings_lack_is_at_its_defaults(tmp_path):
-    settings = cp_settings.load_settings({"common": {"object_set": "cells"}}, mode="grid")
+    settings = cp_settings.load_settings({"common": {"z_policy": "first"}}, mode="grid")
     assert cp_settings.config_from_settings(settings, "cell").cell == CellPatcherConfig().cell
-    path = cp_settings.save_settings({"common": {"object_set": "cells"}}, tmp_path / "common_only.toml")
-    assert cp_settings.config_from_settings(cp_settings.load_settings(path), "random").common.object_set == "cells"
+    path = cp_settings.save_settings({"common": {"z_policy": "first"}}, tmp_path / "common_only.toml")
+    assert cp_settings.config_from_settings(cp_settings.load_settings(path), "random").common.z_policy == "first"

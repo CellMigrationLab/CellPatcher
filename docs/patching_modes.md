@@ -54,9 +54,12 @@ Key parameters to know:
 - `center_on`
 - `min_area` / `max_area`
 - `binary_mask_policy` (file runs only: the request field passed to the resolver)
-- `matching.mask_id` (file runs: the description's mask ID of the object set)
-- `apply_mask` (in `ExtractionConfig`)
+- `mask_id` (file runs: the description's mask ID of the object set; `MatchConfig.mask_id`)
+- `apply_mask` (`ExtractionConfig.apply_mask`)
 - `mask_fill_value` (fill value used when `apply_mask=True`)
+- `object_set` (the name in `patch_id`; `CommonConfig.object_set`)
+
+In a settings file all of these are in `[cell]` (`cell.mask_id`, `cell.apply_mask`, ...).
 - one label layer per mask: an in-memory label array may have a C axis of length 1 (named in `common.mask_axes`), and a mask of several layers is refused, never one layer chosen by its position (owner decision of 13 November 2026; `mask_channel` was removed). Mask files with a channel axis are refused: save one mask type per file, e.g. `<image>_cells.tif` and `<image>_nuclei.tif`
 - labels must resolve to one 2D `YX` plane (use preprocessing helpers for C/Z/T labels)
 

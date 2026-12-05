@@ -145,6 +145,7 @@ class CellControls:
             "keep_border_objects": self.keep_border.value,
             "min_area": self.min_area.value,
             "max_area": self.max_area.value or None,
+            "apply_mask": self.apply_mask.value,
         }
 
 
@@ -325,7 +326,6 @@ class SettingsForm:
                 "extraction": {
                     "output_size": self.output_size.value or None,
                     "pad_mode": "constant" if self.pad.value else "clip",
-                    "apply_mask": mode == "cell" and self.cell.apply_mask.value,
                     "split_channels": list(self.channels.value) or False,
                 },
                 "export": {"image_format": self.file_format.value},
