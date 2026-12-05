@@ -850,8 +850,8 @@ def run_patching(
         The settings every route takes (:func:`cellpatcher.settings.in_memory_config`): YX arrays,
         the patch arrays kept in ``patch_arrays``, nothing exported. Not with ``config``.
     config:
-        A :class:`~cellpatcher.CellPatcherConfig`, for what the settings leave out (other axes,
-        export to ``output_dir``). Default: ``CellPatcherConfig()`` (cell mode with all defaults).
+        Instead of ``settings``/``mode`` (not with them), for what they leave out (other axes, export
+        to ``output_dir``). Default: ``CellPatcherConfig()`` (cell mode with all defaults).
 
     Returns
     -------

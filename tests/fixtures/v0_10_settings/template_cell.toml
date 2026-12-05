@@ -1,0 +1,22 @@
+settings_version = 1
+
+[common]
+image_axes = "YX"
+mask_axes = "YX"
+extract_arrays = false
+condition = "single"
+biological_repeat = "single"
+technical_repeat = "single"
+z_policy = "keep"
+t_policy = "keep"
+filters = {}
+export = {enabled = true, save_metadata_csv = true, image_format = "tif", save_run_config = true}
+extraction = {pad_mode = "clip", constant_values = 0.0, resize_order = 1, apply_mask = false, mask_fill_value = 0.0, split_channels = false}
+matching = {}
+normalization = {enabled = false, method = "percentile", percentile = [1.0, 99.8], scope = "biological_repeat", per_time_point = false, export_values = "normalized", memory_limit = 4294967296, pooling = "pixels", image_type = "fluorescence", partial_channels = "refuse"}
+
+[cell]
+patch_size = "auto"
+center_on = "bbox_center"
+exclude_border = true
+min_area = 1

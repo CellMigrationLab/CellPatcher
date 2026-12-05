@@ -511,3 +511,43 @@ def test_the_settings_file_the_command_line_writes_is_one_it_runs(tmp_path, mode
     assert main(["settings", "-o", str(path), "--mode", mode]) == 0
     assert main(["run", str(run.output), "--settings", str(path), "--output", str(tmp_path / "out")]) == 0
     assert (tmp_path / "out" / "patches.csv").is_file()
+
+
+def test_an_output_of_v0_10_without_common_mode_gives_its_settings(tmp_path, monkeypatch):
+    # v0.10.0 recorded no common.mode and its cell-only settings in common: its output's settings are
+    # read as a v0.10.0 settings file (the same files as those settings given), never a KeyError.
+    import morphobricks_preprocessing.entry_record as entry_record
+
+    run = _run(tmp_path)
+    first = run_folder(run.output, settings=_with(default_settings("grid"), "grid", tile_size=64),
+                       output=tmp_path / "first")
+    record = json.loads((first.output / "morphobricks_entry.json").read_text(encoding="utf-8"))
+    recorded = {key: value["value"] for key, value in record["settings"].items() if key != "common.mode"}
+    extraction = dict(recorded["common.extraction"], apply_mask=False, mask_fill_value=0.0)
+    recorded["common.extraction"] = extraction
+    recorded["common.export"] = dict(recorded["common.export"], enabled=True)
+    monkeypatch.setattr(entry_record, "recorded_settings", lambda record: recorded)
+    again = run_folder(run.output, settings=first.output, output=tmp_path / "again")
+    assert filecmp.cmp(first.output / "patches.csv", again.output / "patches.csv", shallow=False)
+
+
+@pytest.mark.parametrize("changes", [
+    ["grid=1", "grid.tile_size=64"],
+    ["grid.tile_size=64", "grid=1"],
+])
+def test_set_refuses_a_key_that_is_both_a_value_and_a_table(changes):
+    from cellpatcher.cli import changes_of
+
+    with pytest.raises(ValueError, match="another --set"):
+        changes_of(changes)
+
+
+def test_the_notebook_card_refuses_another_cards_mode(monkeypatch, tmp_path):
+    import morphobricks_preprocessing.notebook_entry_card as card_module
+
+    from cellpatcher.notebook_entry import entry_card
+
+    monkeypatch.setattr(card_module, "entry_card", lambda declared, run, notebook_device=None: run)
+    run = entry_card("cell")
+    with pytest.raises(ValueError, match="cell mode; common.mode 'grid'"):
+        run(tmp_path, tmp_path / "out", {"common": {"mode": "grid"}}, True)

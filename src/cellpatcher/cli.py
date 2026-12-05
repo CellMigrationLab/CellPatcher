@@ -69,6 +69,10 @@ def changes_of(changes: Sequence[str]) -> dict:
         place = found
         for part in path:
             place = place.setdefault(part, {})
+            if not isinstance(place, dict):
+                raise ValueError(f"--set {change!r}: {part} is set to a value by another --set, not a table")
+        if isinstance(place.get(name), dict):
+            raise ValueError(f"--set {change!r}: {key.strip()} is a table set by another --set")
         place[name] = value
     return found
 

@@ -70,6 +70,13 @@ using CellPatcher does the same.
   re-checked preprocessing's folder rules (links, flat roots, wells in `single`, label images that do
   not fit, header axes, multi-series files, duplicate positions) are left to preprocessing; CellPatcher
   keeps the tests of its own behaviour and one test that a refusal of the run is passed on.
+- Settings files of v0.10.0 stay readable: its template (also with `--run-folder`'s `<CHOOSE: ...>`
+  values), its `settings_used.toml` and an earlier v0.10.0 output given as `--settings` load with the
+  same values. Their mode is their one mode section, the run facts written at the template's values
+  are left out (another value is still refused), the cell-only settings move to `[cell]` and
+  `cell.exclude_border` becomes `keep_border_objects`.
+- The notebook card refuses a `common.mode` other than its own, and `--set` refuses a key given both
+  as a value and as a table (before: ignored, and an `AttributeError`).
 - **Breaking, command line:** `cellpatcher settings -o FILE [--mode MODE]` writes every setting with
   its default and help (an existing file is never replaced); `cellpatcher run|check RUN [--settings
   FILE | earlier output] [--set KEY=VALUE ...]` changes settings by dotted path (`--set

@@ -188,6 +188,8 @@ def load_settings(
     data = _brick_settings._read(path_or_mapping)
     if _is_config_file(data):
         data = _from_config_file(data, None if isinstance(path_or_mapping, Mapping) else str(path_or_mapping))
+    elif _is_v0_10_file(data):
+        data = _from_v0_10_file(data)
     _brick_settings._version(data, "settings")
     common = data.setdefault(COMMON, {})
     if isinstance(common, dict) and MODE not in common:  # a file of one mode section is that mode
@@ -484,6 +486,83 @@ def _from_config_file(data: Mapping, where: str | None) -> dict[str, Any]:
     if "exclude_border" in data.get("cell", {}):
         settings["cell"]["keep_border_objects"] = not data["cell"]["exclude_border"]
     return _without_off_values(settings)
+
+
+V0_10_TEMPLATE_VALUES: dict[str, object] = {
+    "common.image_axes": "YX",
+    "common.mask_axes": "YX",
+    "common.extract_arrays": False,
+    "common.condition": "single",
+    "common.biological_repeat": "single",
+    "common.technical_repeat": "single",
+    "common.export.enabled": True,
+}
+"""The run facts v0.10.0's settings files hold at these values (its template and ``settings_used.toml``)."""
+
+
+def _is_v0_10_file(data: Mapping) -> bool:
+    """Return whether ``data`` is a settings file of v0.10.0.
+
+    Every one (its template, ``settings_used.toml``, an output's record) holds ``common.export.enabled``
+    and ``common.extraction.apply_mask`` and no ``common.mode``; a file of this format holds none of
+    them, and a key misplaced in one is refused, naming its place.
+    """
+    common = data.get(COMMON)
+    if not isinstance(common, Mapping) or MODE in common:
+        return False
+    export, extraction = common.get("export"), common.get("extraction")
+    return isinstance(export, Mapping) and "enabled" in export and isinstance(extraction, Mapping) and (
+        "apply_mask" in extraction
+    )
+
+
+def _from_v0_10_file(data: Mapping) -> dict[str, Any]:
+    """Return a settings file of v0.10.0 (no ``common.mode``) in this format.
+
+    v0.10.0 wrote the run facts of :data:`V0_10_TEMPLATE_VALUES` at those values, the cell-only
+    settings in ``[common]`` and ``cell.exclude_border``: the run facts at those values are left out
+    (any other value is still refused, naming why), the cell-only settings move to ``[cell]`` and
+    ``exclude_border`` becomes ``keep_border_objects``. Its mode is its one mode section, and its
+    ``"<CHOOSE: ...>"`` values (``cellpatcher settings -o --run-folder``) are settings left unset.
+    """
+    from morphobricks_preprocessing.entry_settings import PLACEHOLDER
+
+    settings = _without_placeholders(data, PLACEHOLDER)
+    common = settings.get(COMMON)
+    if not isinstance(common, dict):
+        return settings
+    found = [section for section in settings if section in MODE_SECTIONS]
+    if len(found) == 1:  # its mode, taken before the cell-only settings add a [cell] section
+        common[MODE] = found[0]
+    tables = {name: dict(common[name]) for name in SUB_TABLES if isinstance(common.get(name), Mapping)}
+    common.update(tables)
+    for key, value in V0_10_TEMPLATE_VALUES.items():
+        path = key.split(".")[1:]
+        place = common if len(path) == 1 else tables.get(path[0], {})
+        if place.get(path[-1], object()) == value and type(place[path[-1]]) is type(value):
+            del place[path[-1]]
+    cell_only = _cell_only(common, tables)
+    if cell_only:
+        for name, (table, field_name) in CELL_ONLY.items():
+            if name in cell_only:
+                del (common if table is None else tables[table])[field_name]
+        cell = settings.setdefault("cell", {})
+        if isinstance(cell, dict):
+            for name, value in cell_only.items():
+                cell.setdefault(name, value)
+    cell = settings.get("cell")
+    if isinstance(cell, dict) and "exclude_border" in cell and "keep_border_objects" not in cell:
+        cell["keep_border_objects"] = not cell.pop("exclude_border")
+    return settings
+
+
+def _without_placeholders(data: Mapping, placeholder: str) -> dict[str, Any]:
+    """Return a copy of ``data`` without the ``"<CHOOSE: ...>"`` values v0.10.0 wrote for settings left unset."""
+    return {
+        key: _without_placeholders(value, placeholder) if isinstance(value, Mapping) else value
+        for key, value in data.items()
+        if not (isinstance(value, str) and value.startswith(placeholder))
+    }
 
 
 def _cell_only(common: Mapping, tables: Mapping) -> dict[str, Any]:

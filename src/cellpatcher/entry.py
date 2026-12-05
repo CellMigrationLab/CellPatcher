@@ -320,7 +320,10 @@ def _prepare(
     data, recorded = None, None
     if settings is not None and not isinstance(settings, Mapping) and Path(settings).is_dir():
         recorded = recorded_settings(check_entry_record(Path(settings) / ENTRY_FILENAME))
-        mode = _recorded_mode(recorded)
+        if "common.mode" not in recorded:  # an output of v0.10.0: its settings, read as a file of v0.10.0
+            settings, recorded = _sections(recorded), None
+    if recorded is not None:
+        mode = str(recorded["common.mode"])
     else:
         loaded = given_settings(settings)
         mode, data = loaded["common"]["mode"], _run_sections(loaded)
@@ -367,9 +370,13 @@ def config_for(
     return _prepare(run_folder, output, settings, experiment_root, masks_root).config
 
 
-def _recorded_mode(recorded: Mapping[str, object]) -> str:
-    """Return the patch mode of an earlier output's settings: its ``common.mode``."""
-    return str(recorded["common.mode"])
+def _sections(recorded: Mapping[str, object]) -> dict:
+    """Return recorded settings (``<section>.<key>`` -> value) as a settings mapping."""
+    found: dict = {"settings_version": 1}
+    for key, value in recorded.items():
+        section, name = key.split(".", 1)
+        found.setdefault(section, {})[name] = value
+    return found
 
 
 def _text(path: Path | None) -> str | None:

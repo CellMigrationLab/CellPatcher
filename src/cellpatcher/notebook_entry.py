@@ -19,11 +19,14 @@ def entry_card(mode: str, *, notebook_device: str | None = None) -> object:
     Raises
     ------
     ValueError
-        For another mode.
+        For another mode; when run, for a ``common.mode`` other than ``mode``.
     """
     from morphobricks_preprocessing.notebook_entry_card import entry_card as card
 
     def run(folder: Path, output: Path, settings: Mapping, check: bool) -> object:
+        chosen = settings.get("common", {}).get("mode", mode)
+        if chosen != mode:
+            raise ValueError(f"This card patches in {mode} mode; common.mode {chosen!r} is another card's.")
         given = {**settings, "common": {**settings.get("common", {}), "mode": mode}}
         return run_folder(folder, output, settings=given, check=check)
 
