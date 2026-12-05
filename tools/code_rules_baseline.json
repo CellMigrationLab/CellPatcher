@@ -10,7 +10,6 @@
     "import cycle: cellpatcher.io -> cellpatcher.statistics -> cellpatcher.io": 0,
     "import cycle: cellpatcher.statistics -> cellpatcher.io -> cellpatcher.statistics": 0,
     "src/cellpatcher/__init__.py <module>: # Ruff findings missing-required-import": 1,
-    "src/cellpatcher/__init__.py <module>: # Ruff findings undocumented-public-package": 1,
     "src/cellpatcher/__init__.py <module>: # Ruff findings unsorted-imports": 1,
     "src/cellpatcher/axes.py <module>: # Ruff findings missing-required-import": 1,
     "src/cellpatcher/axes.py <module>: # Ruff findings undocumented-public-module": 1,
