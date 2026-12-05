@@ -4,15 +4,49 @@
 
 ## Architecture
 
-CellPatcher is coordinate-first: strategies generate `PatchRegion` metadata, then downstream steps optionally filter, extract arrays, apply label masks, resize, and export. Keep mode logic in the package backend and keep notebooks as API consumers.
+CellPatcher is coordinate-first: strategies (`src/cellpatcher/strategies/`) generate `PatchRegion` metadata only, then the pipeline optionally filters, extracts arrays, normalizes, applies the label mask, resizes and exports. Keep mode logic in the package backend and keep notebooks as API consumers.
 
 ## Pipeline order
 
-`generate regions → filter → extract → apply mask → resize → export`
+`generate regions → filter → extract → normalize → apply label mask (cell mode) → resize → export`
+
+Filters see raw values; normalization comes before the mask and the resize.
+
+## One core, every route
+
+Every file route runs the same code:
+
+```text
+cellpatcher run / the notebook / cellpatcher.run_folder
+  → entry.run_folder             (settings, output folder, morphobricks_entry.json)
+  → orchestration.patch_run      (opens the preprocessing run, every leaf, writes the tables)
+  → file_runs.patch_fovs         (reads each image through RunInputs, in its own layout)
+  → the pipeline of run_patching (pipeline._patch_planes)
+```
+
+The command line (`cellpatcher.cli`) and the notebook's export (`cellpatcher.notebook_session`,
+`notebook_entry`) only build settings and call `run_folder`; the notebook's preview patches one
+image with `file_runs.patch_fovs` and the config the export runs (`entry.config_for`). In memory, `pipeline.run_patching` is
+called directly; it runs the same `_patch_planes` as a file run. Tests that need the patches of a
+file run in memory call `orchestration.patch_run` with a config.
+
+**Patch finishing.** Every delivery finishes each patch with one function,
+`delivery.finish_patch` (crop, take the split channel, normalize, apply the mask, resize): the eager
+arrays and exported files of the pipeline, `iter_patch_arrays`, `iter_run_patch_arrays`
+(`run_delivery`) and the Torch datasets. Change a finishing step there, never in a caller.
+
+**Settings.** `cellpatcher.settings` holds `default_settings`, `load_settings`, `update_settings`,
+`save_settings`, `request_parameters`, `config_from_settings` and `settings_from_config`. The defaults
+are declared once, in `src/cellpatcher/defaults.toml` (`tests/test_settings.py` holds it equal to the
+config dataclasses). `src/cellpatcher/_brick_settings.py` and its `.PIN` are the Spec's vendored
+settings module: never edit them, re-vendor them with the Spec's `tools/vendor_settings.py`.
 
 ## Preprocessing boundary
 
-C/Z/T handling is explicit preprocessing (`prepare_*` helpers and iterators). Core patching modes remain 2D `Y/X` and do not perform true 3D patching or automatic model prep.
+Images are read only through a preprocessing run (`RunInputs`); CellPatcher discovers, pairs and
+reads no file itself. Z/T stacks become 2D planes with `common.z_policy`/`t_policy`
+(`cellpatcher.planes`), and in memory with the `prepare_*` helpers and iterators (`preprocess.py`).
+Core patching modes remain 2D `Y/X` and do not perform true 3D patching or automatic model prep.
 
 ## Notebook hygiene
 
