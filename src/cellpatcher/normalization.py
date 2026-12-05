@@ -57,9 +57,13 @@ from cellpatcher.axes import normalize_axes
 from cellpatcher.masking import _label_to_2d
 from cellpatcher.patch_normalization import (
     PatchNormalization,
-    channel_order_from_row,
     image_channel_ids,
-    refuse_earlier_parameter_row,
+)
+from cellpatcher.patch_normalization import (
+    normalization_fields as normalization_fields,
+)
+from cellpatcher.patch_normalization import (
+    parameters_from_row as parameters_from_row,
 )
 from cellpatcher.run_open import check_image_type, settings_statistics
 from cellpatcher.scope_check import group_failures, refuse_unnamed_channels
@@ -207,35 +211,6 @@ def run_settings(config) -> dict | None:
     if not settings.enabled:
         return None
     return dict(fit_settings(settings).to_settings()["common"])
-
-
-def parameters_from_row(row: Mapping, settings: Mapping) -> object | None:
-    """Read the brick ``Parameters`` of a ``patches.csv`` row, at its run's scope (brick #37); None if it has none.
-
-    *settings*: the row's ``run_config.json`` ``normalization``. Rows written before normalization v0.5.0
-    (``Normalization_*_C<i>`` columns without ``normalization_parameters_version``) are refused, never converted
-    (Spec ADR 0002 AR10): run CellPatcher again.
-
-    Raises
-    ------
-    ValueError
-        If the row's scope is not its run's, or its parameters cannot be read.
-    """
-    mbn = require_normalization()
-    if not refuse_earlier_parameter_row(row):  # no parameters; a row of an earlier table is refused
-        return None
-    # A missing key is the brick's default (CellPatcher's, tests/test_settings.py); a missing scope was "image": fov.
-    keys = [key for key in ("image_type", "method", "percentile", "partial_channels") if key in settings]
-    brick = mbn.NormalizationSettings(**{key: settings[key] for key in keys}, scope=settings.get("scope", "fov"))
-    return mbn.Parameters.from_columns(row, brick)
-
-
-def normalization_fields(row: Mapping, settings: Mapping) -> dict:
-    """Return a ``patches.csv`` row's ``normalization_parameters`` and ``normalization_channels`` (its C order)."""
-    return {
-        "normalization_parameters": parameters_from_row(row, settings),
-        "normalization_channels": channel_order_from_row(row),
-    }
 
 
 def group_parameters(config) -> list[dict]:

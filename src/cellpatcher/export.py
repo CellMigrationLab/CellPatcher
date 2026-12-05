@@ -393,7 +393,7 @@ def _read_run_config(
     if not isinstance(run_config, dict):
         problems.append(f"config file {path} holds a {type(run_config).__name__}, not the JSON object CellPatcher writes")
         return None
-    from cellpatcher.run_config_file import run_config_version
+    from cellpatcher.config import run_config_version
 
     try:
         run_config_version(run_config, f"config file {path}")
@@ -571,7 +571,7 @@ def read_patch_table(csv_path) -> tuple[list[PatchRegion], dict | None]:
                     "normalization settings (no config_file)"
                 )
             else:
-                from cellpatcher.normalization import normalization_fields
+                from cellpatcher.patch_normalization import normalization_fields
 
                 try:
                     values.update(normalization_fields(row, settings))

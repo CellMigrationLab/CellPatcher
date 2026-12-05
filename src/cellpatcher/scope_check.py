@@ -106,7 +106,7 @@ def refuse_unnamed_channels(meta: Mapping, channel_records: list) -> None:
     """
     from morphobricks_preprocessing.validation import error
 
-    from cellpatcher.statistics import PreprocessingCheckError
+    from cellpatcher.errors import PreprocessingCheckError
 
     ids = meta.get("channel_ids")
     if ids is not None and (len(ids) <= len(channel_records) or meta.get("c") is not None):

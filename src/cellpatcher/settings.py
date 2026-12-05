@@ -465,7 +465,7 @@ def _from_config_file(data: Mapping, where: str | None) -> dict[str, Any]:
     ``common`` keeps its settings, the shared sections move under it as sub-tables, and the mode
     sections and ``mode`` stay; what is not a setting, and the record's other keys, are left out.
     """
-    from cellpatcher.run_config_file import run_config_version
+    from cellpatcher.config import run_config_version
 
     run_config_version(data, where or "The config")
     common = {key: value for key, value in (data.get(COMMON) or {}).items() if key in _defaults()[COMMON]}

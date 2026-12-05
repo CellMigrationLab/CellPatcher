@@ -30,29 +30,28 @@ both). Every reader refuses any other version, and a file without one.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
 from cellpatcher.config import (
-    CellConfig,
+    RUN_CONFIG_VERSION as RUN_CONFIG_VERSION,
+)
+from cellpatcher.config import (
     CellPatcherConfig,
-    CommonConfig,
-    ExportConfig,
-    ExtractionConfig,
-    FilterConfig,
-    GridConfig,
-    MatchConfig,
-    NormalizationConfig,
-    RandomConfig,
-    WholeFOVConfig,
+)
+from cellpatcher.config import (
+    config_from_dict as config_from_dict,
+)
+from cellpatcher.config import (
+    delivery_config as delivery_config,
+)
+from cellpatcher.config import (
+    run_config_version as run_config_version,
 )
 from cellpatcher.normalization import CSV_SCOPES, normalization_inputs, run_settings
 from cellpatcher.run_open import refuse_changed_manifest
 from cellpatcher.run_session import recalled, recalled_conversions, recalled_layouts
-
-RUN_CONFIG_VERSION = 2
 
 # The common settings a file run takes from the preprocessing run, not recorded.
 _RUN_SETTINGS = ("image_axes", "mask_axes", "condition", "biological_repeat", "technical_repeat")
@@ -120,83 +119,3 @@ def _preprocessing_section(config: CellPatcherConfig) -> dict | None:
         if any(layout != section["layout"] for layout in images.values()):
             section["layout"]["images"] = images
     return section
-
-
-def run_config_version(data: Mapping, where: str) -> int:
-    """Return the version of a config or ``run_config.json`` content, refusing one this CellPatcher cannot read.
-
-    Raises
-    ------
-    ValueError
-        For a ``run_config_version`` other than 2, or none.
-    """
-    if "run_config_version" not in data:
-        raise ValueError(
-            f"{where} has no run_config_version; this CellPatcher reads version {RUN_CONFIG_VERSION} only. "
-            f"Add \"run_config_version\": {RUN_CONFIG_VERSION} to a config file you wrote, or write a settings "
-            "file instead (cellpatcher.settings.save_settings); run the patching again for an older run."
-        )
-    version = data["run_config_version"]
-    if type(version) is not int or version != RUN_CONFIG_VERSION:
-        raise ValueError(
-            f"{where} has run_config_version {version!r}; this CellPatcher reads version {RUN_CONFIG_VERSION} "
-            "only. It was written by another CellPatcher version: read it with that version, or run the "
-            "patching again."
-        )
-    return version
-
-
-def config_from_dict(data: Mapping, where: str = "The config") -> CellPatcherConfig:
-    """Build a config from the content of a config or ``run_config.json`` file (other keys are ignored).
-
-    Each section is built only when present (a mode-specific save leaves others out), otherwise
-    from its defaults. A key a section does not have is refused (``TypeError``).
-
-    Raises
-    ------
-    ValueError
-        For a version this CellPatcher cannot read (:func:`run_config_version`).
-    """
-    run_config_version(data, where)
-    sections = {
-        "common": CommonConfig,
-        "cell": CellConfig,
-        "random": RandomConfig,
-        "grid": GridConfig,
-        "whole_fov": WholeFOVConfig,
-        "filters": FilterConfig,
-        "export": ExportConfig,
-        "extraction": ExtractionConfig,
-        "matching": MatchConfig,
-        "normalization": NormalizationConfig,
-    }
-    built = {name: kind(**data[name]) if name in data else kind() for name, kind in sections.items()}
-    return CellPatcherConfig(mode=data.get("mode", "cell"), **built)
-
-
-def delivery_config(data: Mapping, where: str, source: str | None = None) -> CellPatcherConfig:
-    """Return the config of a ``run_config.json`` for delivering its exported patches.
-
-    A file run's arrays are in its recorded ``preprocessing.layout``, put back into
-    ``common.image_axes``/``mask_axes`` (the axes of its patches): the layout of the image at
-    *source* (a patch's ``source_relative_path``) when the run recorded one per image.
-
-    Raises
-    ------
-    ValueError
-        If the run recorded a layout per image and *source* is not one of its images: the run's
-        union of axes is not that patch's layout, so none is guessed.
-    """
-    config = config_from_dict(data, where)
-    layout = (data.get("preprocessing") or {}).get("layout")
-    if layout is not None:
-        images = layout.get("images")
-        if images is not None:
-            if source not in images:
-                raise ValueError(
-                    f"{where} records each image's layout, and {source!r} is not one of its images: "
-                    "the patch's axes are unknown (is its source_relative_path missing or edited?)."
-                )
-            layout = images[source]
-        config.common.image_axes, config.common.mask_axes = layout["image"], layout["mask"]
-    return config

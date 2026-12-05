@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 from morphobricks_normalization import compute_plane_histogram
+from morphobricks_normalization.settings import DEFAULT_PERCENTILE
 
 if TYPE_CHECKING:
     from morphobricks_normalization import PlaneHistogram
@@ -28,6 +29,16 @@ DISPLAY_BINS = 64
 """Bins of the histograms shown (for display only; the statistics are never computed from them)."""
 PAIRS_SHOWN = 4
 """Patches shown before and after normalization."""
+
+
+def display_range(plane: np.ndarray) -> tuple[float, float]:
+    """Return a plane's grey-value range for display: the normalization brick's default percentiles.
+
+    For drawing only; nothing is normalized with it. The upper bound is above the lower one, so a
+    flat plane still draws.
+    """
+    low, high = np.percentile(plane, DEFAULT_PERCENTILE)
+    return float(low), float(max(high, low + 1e-9))
 
 
 @dataclass(frozen=True)
