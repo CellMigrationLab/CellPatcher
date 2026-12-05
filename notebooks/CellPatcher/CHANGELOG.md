@@ -6,8 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased] - One route for the notebook, the command line and Python
 
-The notebook, `cellpatcher run` and `cellpatcher.run_folder` now run the same steps with the same
-defaults: the notebook's export is `run_folder`, and the same settings give the same files.
+**A major, breaking release.** The notebook, `cellpatcher run` and `cellpatcher.run_folder` now run
+the same steps with the same defaults: the notebook's export is `run_folder`, and the same settings
+give the same files.
+
+### Upgrading
+1. **Make a new settings file** with `cellpatcher settings -o cellpatcher.toml [--mode MODE]` and copy
+   your values over. Settings files of v0.10.0 (its template and `settings_used.toml`) and v0.10.0
+   outputs given as `--settings` are refused. Old config JSON files and `run_config.json` still load
+   with `load_settings`.
+2. **The cell-only settings moved to `[cell]`:** `cell.object_set`, `cell.mask_id`, `cell.apply_mask`
+   and `cell.mask_fill_value` (before: `common.object_set`, `common.matching.mask_id`,
+   `common.extraction.apply_mask`/`mask_fill_value`), and the border choice is
+   `cell.keep_border_objects` (default false).
+3. **The patch mode is `common.mode`**; a top-level `mode` is refused.
+4. **Removed functions and what to use instead:** `run_patching_pipeline` and
+   `run_patching_condition_repeat_tree` → `run_folder(run_folder, settings=...)` (or `cellpatcher
+   run`); `save_default_config`, `save_config_for_mode`, `load_config`, `apply_overrides`,
+   `default_config` and `overrides=` → `load_settings`, `update_settings` and `save_settings`
+   (`cellpatcher settings -o` and `--set` on the command line).
 
 ### Notebook
 - **Breaking:** the export is `cellpatcher.run_folder`, the command line's route (Spec ADR 0007). The
@@ -21,8 +38,8 @@ defaults: the notebook's export is `run_folder`, and the same settings give the 
   `run_config.json`'s `patch_size_fit`. Before, *Per object* sized each patch to its own object; that
   choice and *Largest object of the dataset* (the same as *Auto*) are removed. Fixed sizes and the
   dataset's median, 90th and 95th percentiles (from the object scan) stay.
-- **Breaking:** a run with several mask types has none chosen; a run without one is refused, as in
-  Python and on the command line (before: the first type was chosen silently).
+- **Breaking:** a run with several mask types needs `common.matching.mask_type`, and is refused
+  without it, as in Python and on the command line (before: the first type was chosen silently).
 - The preview, the object scan and *Show parameters per group* patch with the config the export runs
   (`entry.config_for`). The form starts at `defaults.toml`'s values.
 - Removed: `notebook_session.file_run_config` (now `run_config`, the entry's config) and
@@ -92,10 +109,13 @@ using CellPatcher does the same.
   `biological_repeat` scope (`normalization.experiment_root=...: leave it unset`). The entry now sets
   no normalization path: the file run reads the run's table and folders.
 - Tests: `tests/test_routes_demo_image.py` patches the repository's demo image through every route
-  (the tree run, `run_folder`, `cellpatcher run`, the notebook, and `run_patching` in memory) in every
+  (`orchestration.patch_run`, `run_folder`, `cellpatcher run`, the notebook, and `run_patching` in memory) in every
   patch mode and checks the patches are bit-identical.
 - `CellConfig(patch_size="auto")` in memory (`run_patching`) is
   unchanged: each patch covers its own object. The run-folder route fits one size instead.
+- Internal: patch finishing (crop, normalize, mask, resize) has one implementation,
+  `delivery.finish_patch`, used by every delivery (eager arrays, exported files, `iter_patch_arrays`,
+  `iter_run_patch_arrays` and the Torch datasets). The files are unchanged.
 - Internal: one object rule (`object_geometry.kept_objects`, with `object_centroids`) for the cell
   strategy, the object scan and the crop-extent fit; the cell strategy takes boxes from
   `object_boxes` in one pass. One request to the resolver (`run_request.request_for`, `ask`,

@@ -472,7 +472,7 @@ settings = update_settings(load_settings(), {"common": {"mode": "grid"}, "grid":
 result = run_patching(
     [np.broadcast_to(np.uint8(0), (height, width))],  # only the shape is used
     settings=settings,
-    image_metadata=[{"position_id": fov.position_id}],
+    image_metadata=[{"position_id": fov.key[3]}],
     fraction_masks=[{"tissue": tissue}],
 )
 ```
