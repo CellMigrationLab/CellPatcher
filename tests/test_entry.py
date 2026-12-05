@@ -494,3 +494,14 @@ def test_the_entry_normalizes_at_a_table_scope_as_the_existing_route(tmp_path, s
     run_folder(run.output, output, settings=settings)
     for name in _files(tmp_path / "direct"):
         assert filecmp.cmp(output / name, tmp_path / "direct" / name, shallow=False), name
+
+
+def test_settings_for_gives_the_settings_a_file_gives(tmp_path):
+    """A config's entry settings are recorded as the same settings written in a file (tuples become lists)."""
+    from cellpatcher.entry import settings_for
+
+    run = _run(tmp_path)
+    config = config_from_settings(json.loads(json.dumps(GRID)), "grid")
+    mine = run_folder(run.output, tmp_path / "a", settings=settings_for(config), check=True)
+    theirs = run_folder(run.output, tmp_path / "b", settings=json.loads(json.dumps(settings_for(config))), check=True)
+    assert mine.record["settings"] == theirs.record["settings"]

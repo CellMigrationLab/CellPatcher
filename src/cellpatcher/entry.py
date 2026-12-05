@@ -429,7 +429,7 @@ def settings_for(config: object) -> dict:
 
     from cellpatcher.settings import settings_from_config
 
-    data = settings_from_config(config)
+    data = json.loads(json.dumps(settings_from_config(config)))  # lists, as a settings file gives them
     facts = {key for key, item in json.loads(_files()[1]).items() if "recorded_fact" in item}
     found: dict = {"settings_version": data["settings_version"]}
     for section in ("common", config.mode):
