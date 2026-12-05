@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import json
 from collections import Counter
 from contextvars import ContextVar
@@ -8,9 +10,8 @@ import numpy as np
 
 from cellpatcher.axes import normalize_axes, refuse_unsupported_inputs, require_spatial_axes
 from cellpatcher.config import CellPatcherConfig
-from cellpatcher.extract import extract_patches
+from cellpatcher.delivery import finish_patch, raw_export_array
 from cellpatcher.export import IMAGE_TABLE_FILENAME, export_patches
-from cellpatcher.positions import position_table_beside
 from cellpatcher.filters import filter_regions
 from cellpatcher.fractions import check_fraction_masks, stamp_mask_fractions
 from cellpatcher.ids import (
@@ -19,28 +20,27 @@ from cellpatcher.ids import (
     check_unique_position,
     identity_text,
     plane_index,
-    validate_object_set,
     random_seed,
     resolve_object_set,
     resolve_position_id,
     stamp_channel_ids,
+    validate_object_set,
 )
 from cellpatcher.io import SINGLE_BIOLOGICAL_REPEAT_LABEL, SINGLE_CONDITION_LABEL, SINGLE_TECHNICAL_REPEAT_LABEL
 from cellpatcher.mask_policy import check_in_memory_objects
-from cellpatcher.masking import apply_label_masks_to_patches
-from cellpatcher.delivery import raw_export_array
 from cellpatcher.normalization import Normalizer, finish_patch_groups, validate_normalization
 from cellpatcher.patch_normalization import split_channel_normalization
+from cellpatcher.planes import iter_image_planes, plane_choices, splits_planes
+from cellpatcher.positions import position_table_beside
+from cellpatcher.resize import normalize_output_size
 from cellpatcher.run_config_file import run_config_data
 from cellpatcher.run_open import image_type_of
 from cellpatcher.run_session import one_session
+from cellpatcher.setting_checks import check_run_settings
 from cellpatcher.statistics import _preprocessing
-from cellpatcher.planes import iter_image_planes, plane_choices, splits_planes
-from cellpatcher.resize import normalize_output_size, resize_patches
 from cellpatcher.strategies.base import _spatial_shape_from_axes
 from cellpatcher.strategies.cell import CellSegmentationStrategy
 from cellpatcher.strategies.grid import GridStrategy
-from cellpatcher.setting_checks import check_run_settings
 from cellpatcher.strategies.random import RandomPatchStrategy
 from cellpatcher.strategies.whole_fov import WholeFOVStrategy
 from cellpatcher.types import IMAGE_RECORD_TEXTS, ImageRecord, PatchRegion
@@ -427,69 +427,25 @@ def _maybe_extract_arrays(
             raise ValueError("Number of images and masks must match when extraction.apply_mask=True.")
         mask_lookup = {f"image_{idx:04d}": mask for idx, mask in enumerate(masks)}
 
-    # Group patches by source image so extract_patches can be called once
-    # per image rather than once per patch.
-    grouped: dict[str, list[PatchRegion]] = {}
+    # One patch at a time, through the one implementation every delivery uses (delivery.finish_patch);
+    # in image order, as the patches are numbered.
+    order = sorted(range(len(patches)), key=lambda index: patches[index].image_id)
     for patch in patches:
         if patch.image_id is None or patch.image_id not in image_lookup:
             raise ValueError(f"Unknown image_id for extraction: {patch.image_id}")
-        grouped.setdefault(patch.image_id, []).append(patch)
-
     extracted = []
-    for image_id in sorted(grouped.keys()):
-        image = image_lookup[image_id]
-        image_patches = grouped[image_id]
-        # Step 1: crop each region's pixels out of the source image.
-        per_image_arrays = extract_patches(
-            image,
-            image_patches,
-            axes=config.common.image_axes,
-            pad_mode=config.extraction.pad_mode,
-            constant_values=config.extraction.constant_values,
-        )
-        if normalizations is not None:
-            # Step 1b: normalize the raw crop per channel (float32), so the
-            # mask fill value below and resizing work in normalized units
-            # (docs/normalization_contract.md §9).
-            per_image_arrays = [
-                normalizations[id(patch)].apply(
-                    array, config.common.image_axes, clip=config.normalization.clip
-                )
-                for patch, array in zip(image_patches, per_image_arrays)
-            ]
-
-        if config.extraction.apply_mask:
-            if mask_lookup is None or image_id not in mask_lookup:
-                raise ValueError(f"Unknown image_id for mask extraction: {image_id}")
-
-            # Step 2 (cell mode only): crop the matching mask region too,
-            # then zero out pixels that don't belong to the patch's own
-            # label so only the segmented object remains.
-            label_patches = extract_patches(
-                mask_lookup[image_id],
-                image_patches,
-                axes=config.common.mask_axes,
-                pad_mode=config.extraction.pad_mode,
-                constant_values=0,
-            )
-            per_image_arrays = apply_label_masks_to_patches(
-                per_image_arrays,
-                label_patches,
-                image_patches,
-                image_axes=config.common.image_axes,
-                label_axes=config.common.mask_axes,
-                fill_value=config.extraction.mask_fill_value,
-            )
-
-        # Step 3: optionally resize every patch to a uniform output size.
-        if config.extraction.output_size is not None:
-            per_image_arrays = resize_patches(
-                per_image_arrays,
-                axes=config.common.image_axes,
-                output_size=config.extraction.output_size,
-                order=config.extraction.resize_order,
-            )
-        extracted.extend(per_image_arrays)
+    for index in order:
+        patch = patches[index]
+        mask = None if mask_lookup is None else mask_lookup[patch.image_id]
+        extracted.append(finish_patch(
+            patch,
+            image_lookup[patch.image_id],
+            config.common.image_axes,
+            mask,
+            config.common.mask_axes,
+            config,
+            normalization=None if normalizations is None else normalizations[id(patch)],
+        ))
     return extracted
 
 

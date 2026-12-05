@@ -15,7 +15,7 @@ import os
 from collections.abc import Iterable, Iterator, Mapping
 from typing import TYPE_CHECKING
 
-from cellpatcher.delivery import _finish_patch
+from cellpatcher.delivery import finish_patch
 from cellpatcher.file_runs import open_file_run, read_run_mask, run_config_for
 from cellpatcher.io import SINGLE_CONDITION_LABEL
 from cellpatcher.planes import patch_plane_choice, select_mask_plane
@@ -84,7 +84,7 @@ def iter_run_patch_arrays(
             if mask is None or mask[0] != fov.relative_path:
                 mask = (fov.relative_path, read_run_mask(run, fov))  # one image's mask in memory at a time
             mask_plane, mask_axes = select_mask_plane(mask[1], run.mask_layout(fov), choice)
-        yield patch, _finish_patch(patch, plane, axes, mask_plane, mask_axes, delivered)
+        yield patch, finish_patch(patch, plane, axes, mask_plane, mask_axes, delivered)
 
 
 def _patch_fov(fovs: Mapping[str, Fov], patch: PatchRegion) -> Fov:
