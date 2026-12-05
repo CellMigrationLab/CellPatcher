@@ -18,8 +18,10 @@ Since v0.2.0 CellPatcher reads image and mask files only through a clean run of 
 preprocessing brick (v0.5) with a published experiment description: describe the experiment and
 run preprocessing in its notebook first (a run without a description is refused,
 `A_DESCRIPTION_REQUIRED`). CellPatcher then takes the run's images, labels, IDs, axis roles and
-mask pairing; no axes are given. The notebook (`notebooks/CellPatcher/CellPatcher.ipynb`)
-does the same from its four steps.
+mask pairing; no axes are given. The notebook (`notebooks/CellPatcher/CellPatcher.ipynb`) and
+`cellpatcher run` do the same through `cellpatcher.run_folder`, which also writes the run's record
+(`morphobricks_entry.json`) and settings (`settings_used.toml`), and fits `cell.patch_size = "auto"`
+to the run (see below).
 
 ```python
 from cellpatcher import CellPatcherConfig, run_patching_condition_repeat_tree
@@ -78,7 +80,7 @@ Once you have a 2D image (and labels for cell mode), choose a patching mode.
 | Deterministic full-image tiling | `grid` | `GridConfig(tile_size=128, overlap=0.0)` |
 | One patch per full field of view | `whole_fov` | `ExtractionConfig(output_size=...)` for a fixed resize |
 
-**Cell mode sizing tip:** use `scan_cell_patch_size(...)` to get a dataset-wide recommended fixed patch size. `patch_size="auto"` gives each cell its own adaptive size based on its bounding box — not a single shared size.
+**Cell mode sizing tip:** use `scan_cell_patch_size(...)` to get a dataset-wide recommended fixed patch size. `patch_size="auto"` gives each cell its own adaptive size based on its bounding box — not a single shared size — in `run_patching` and `run_patching_condition_repeat_tree`. Through the run folder (`cellpatcher.run_folder`, `cellpatcher run` and the notebook) `"auto"` is one size for every object, fitted to the run's largest kept object (Spec ADR 0012 FP3).
 
 See [Patching modes](patching_modes.md) for mode details, figures, and common pitfalls.
 
@@ -253,7 +255,7 @@ sample = torch_ds[0]  # CHW tensor compatible with common DINO pipelines
 Notes:
 
 - `scan_cell_patch_size` reports dataset-wide `max_bbox_height` and `max_bbox_width`.
-- `CellConfig(patch_size="auto")` is per-object/per-image (each cell gets its own square size), not dataset-wide fixed sizing.
+- `CellConfig(patch_size="auto")` is per-object/per-image (each cell gets its own square size), not dataset-wide fixed sizing, in memory and in `run_patching_condition_repeat_tree`; through `run_folder`, the command line and the notebook it is one size fitted to the run.
 - For one fixed size across the whole dataset, use `summary.recommended_size("max")`.
 - Cell mode uses square patches, so dataset-wide fixed sizing should be a single int.
 - `apply_mask=True` clears pixels outside each selected label before resize/export.

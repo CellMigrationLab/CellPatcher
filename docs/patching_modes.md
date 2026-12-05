@@ -62,7 +62,7 @@ Key parameters to know:
 
 Notes:
 
-- `patch_size="auto"` is per-object adaptive sizing.
+- `patch_size="auto"` is per-object adaptive sizing in `run_patching` and `run_patching_condition_repeat_tree`; through the run folder (`cellpatcher.run_folder`, `cellpatcher run`, the notebook) it is one size fitted to the run's largest kept object (Spec ADR 0012 FP3).
 - `scan_cell_patch_size(...)` gives dataset-level recommendations for a fixed patch size.
 - `recommended_size("max")` returns the largest included bounding-box square size across the dataset — closest to legacy fixed-size behavior.
 - `recommended_size("p95")` returns the 95th-percentile square size — often a practical compromise for model workflows.

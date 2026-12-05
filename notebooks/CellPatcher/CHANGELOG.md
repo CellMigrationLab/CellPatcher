@@ -35,6 +35,13 @@ defaults: the notebook's export is `run_folder`, and the same settings give the 
 - **Fixed:** `run_folder` and `cellpatcher run` refused every normalization at the `fov`, `plane` or
   `biological_repeat` scope (`normalization.experiment_root=...: leave it unset`). The entry now sets
   no normalization path: the file run reads the run's table and folders.
+- **Fixed:** `cellpatcher settings -o FILE --mode MODE` without `--run-folder` wrote recorded facts
+  (`common.image_axes`, `condition`, `extract_arrays`, `cell.exclude_border`, ...), so `cellpatcher
+  run` refused the file it had written. It now writes the same template as with `--run-folder`,
+  without the folder's choices.
+- Tests: `tests/test_routes_demo_image.py` patches the repository's demo image through every route
+  (the tree run, `run_folder`, `cellpatcher run`, the notebook, and `run_patching` in memory) in every
+  patch mode and checks the patches are bit-identical.
 - `CellConfig(patch_size="auto")` in memory (`run_patching`, `run_patching_condition_repeat_tree`) is
   unchanged: each patch covers its own object. The run-folder route fits one size instead.
 - Internal: one object rule (`object_geometry.kept_objects`, with `object_centroids`) for the cell

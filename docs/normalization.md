@@ -29,11 +29,11 @@ before.
    statistics (see [Checks](#checks-and-messages)).
 
 In the CellPatcher notebook (v0.2), normalization is the **Normalization** card of step 2:
-**Normalize the patches**, **Statistics from** (image, biological repeat or patch), the
+**Normalize the patches**, **Statistics from** (biological repeat, FOV, plane or patch), the
 method and percentiles, **Normalize each time point separately**, and whether the files hold
 normalized or raw values. The image type is the one the experiment description declares for
 the run's images (`Fov.image_type`: RGB, or ordinary channels, normalized per channel as
-fluorescence). **Show parameters per group** (image and biological-repeat scopes)
+fluorescence). **Show parameters per group** (biological-repeat, FOV and plane scopes)
 lists the offset and scale of every group and channel of the run's table before anything is
 patched, the ones the patches get (`cellpatcher.notebook_session.group_parameters_of_run`, which
 calls `cellpatcher.normalization.group_parameters`); a group that cannot be normalized (no finite

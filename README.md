@@ -23,9 +23,12 @@ other bricks, is in the [CHANGELOG](notebooks/CellPatcher/CHANGELOG.md) (v0.2.0r
   cellpatcher run RUN_FOLDER --settings grid.toml      # or: cellpatcher check ...
   ```
 
-  In Python: `cellpatcher.run_folder(RUN_FOLDER, settings="grid.toml")`. In `cell` mode, `patch_size =
-  "auto"` (written by `settings -o`) is the run's crop extent (Spec ADR 0012 FP3), one side for every
-  object, recorded next to `"auto"`; or give a side in pixels.
+  In Python: `cellpatcher.run_folder(RUN_FOLDER, settings="grid.toml")`. The notebook's export is the
+  same route: the same settings give the same files from the notebook, the command line and
+  `run_folder` (`tests/test_routes_demo_image.py` checks it on the demo image). Without
+  `--run-folder`, `settings -o` writes the defaults with nothing to choose from the folder. In
+  `cell` mode, `patch_size = "auto"` (written by `settings -o`) is the run's crop extent (Spec ADR
+  0012 FP3), one side for every object, recorded next to `"auto"`; or give a side in pixels.
 - **Patch sets and the run-level crop extent** for other bricks (Spec ADR 0012): `cellpatcher.PatchSet`,
   `cut_patch_set`, `cut_run_patch_sets`, `max_object_extent` and `fit_max_object_extent`.
 - **API copy-paste examples:** read `docs/api_examples.md`.
@@ -80,11 +83,11 @@ Every region also records:
 images/masks → CellPatcherConfig → run_patching → PatchRegion metadata + patch arrays and/or exported files
 ```
 
-All four modes use the same orchestration function: `run_patching`. The notebooks build `CellPatcherConfig` for you and call the same backend API.
+All four modes use the same orchestration function: `run_patching` in memory, and on a preprocessing run `run_patching_condition_repeat_tree`, which `cellpatcher.run_folder` calls. The command line and the notebook are thin wrappers of `run_folder`: they parse arguments or show widgets, and run the same steps with the same defaults.
 
 ## Quick start: notebooks
 
-- **Recommended:** `notebooks/CellPatcher/CellPatcher.ipynb` (app-style workflow and preferred manual testing path). Its four steps: the preprocessing run (and, only if the experiment was moved, where it is now), the settings, a preview of one image, and the export. It runs in JupyterLab and in Google Colab, where its first cell mounts Google Drive and installs CellPatcher's release tag.
+- **Recommended:** `notebooks/CellPatcher/CellPatcher.ipynb` (app-style workflow and preferred manual testing path). Its four steps: the preprocessing run (and, only if the experiment was moved, where it is now), the settings, a preview of one image, and the export. The export is `cellpatcher.run_folder`, as `cellpatcher run`: the output goes to `<run folder>__cellpatcher` by default, with the same files. It runs in JupyterLab and in Google Colab, where its first cell mounts Google Drive and installs CellPatcher's release tag.
 - **Strategy examples:** `notebooks/CellPatcher_Strategy_Examples/CellPatcher_Strategy_Examples.ipynb` previews the cell, grid, random and whole-FOV strategies on one image of the same preprocessing run (the main notebook's preview, nothing written).
 - **PyTorch:** `notebooks/CellPatcher_Pytorch/CellPatcher_Pytorch.ipynb` loads an export of the main notebook with `ExportedPatchTorchDataset` and shows the first batch (needs the `torch` extra; Colab has PyTorch).
 
