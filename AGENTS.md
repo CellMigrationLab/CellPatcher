@@ -162,8 +162,9 @@ notebooks/
     requirements.yaml
     CHANGELOG.md          # the package's changelog too (breaking changes, brick migration notes)
 
-tools/                # code standards (design v0.4 §9): check.py, the shared code_rules.py
-                      # (identical in every MorphoBricks repo), code_rules_baseline.json
+tools/                # code standards (design v0.4 §9): check.py, code_rules_baseline.json;
+                      # gates/: the Spec's ADR 0014 gates and code_rules.py (vendored, gates.PIN;
+                      # never edited here), gates_register.toml, gates_baseline.json
 
 references/
   legacy_patch_generation/   # reference-only; DO NOT import from here

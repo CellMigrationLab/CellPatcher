@@ -18,6 +18,18 @@ give the same files.
   bin centre between values), so a patch set filtered with `otsu` can change slightly at the
   boundary. Floats are binned (10,000 bins) and NaN pixels are ignored.
 
+### Command line
+- **Fixed:** a settings file or `--set` change that is not a setting is now refused with
+  `ENTRY_SETTING_INVALID`, as `run_folder` refuses it; the command line printed the same message with
+  no code (`"code": null`). Found by the Spec's ADR 0014 route-refusal check (G10).
+
+### ADR 0014 gates
+- The Spec's shared gates (ADR 0014 S9) are vendored in `tools/gates/`, pinned in `tools/gates.PIN`
+  (checked by `tests/test_gates_pin.py`), and run by `tools/check.py` and CI against
+  `tools/gates_baseline.json` (32 existing findings, to shrink) with the register
+  `tools/gates_register.toml`. The shared `code_rules.py` comes with them; the brick's own copy and
+  its SHA-256 test are gone. `tests/test_route_equivalence.py` checks the routes' refusals.
+
 ### Upgrading
 1. **Make a new settings file** with `cellpatcher settings -o cellpatcher.toml [--mode MODE]` and copy
    your values over. Settings files of v0.10.0 (its template and `settings_used.toml`) and v0.10.0

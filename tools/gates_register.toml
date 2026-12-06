@@ -1,0 +1,144 @@
+# The register of CellPatcher's canonical math and the configuration of the shared ADR 0014 gates (G3).
+# The format is in tools/gates/README.md (the Spec's, vendored; never edited here). A new formula, edge
+# rule or constant is added here, with its home, before it is used anywhere else.
+
+[brick]
+package = "cellpatcher"
+# app/ and .tools/ are the LabConstrictor template's installer files, not the brick's routes.
+notebooks = ["notebooks/**/*.ipynb"]
+exclude = ["tests/guard_fixtures/**", "tests/spec_fixtures/**"]
+other_baselines = ["tools/code_rules_baseline.json"]  # G2: --check-against also refuses their growth
+
+# G3: canonical math. CellPatcher cuts patches; the statistics behind them are the other bricks'
+# (preprocessing's Otsu and border objects, normalization's histograms), called, never copied (S8).
+[[math]]
+name = "compute_threshold"
+home = "cellpatcher.filters"
+what = "the foreground threshold of an image: a number, a percentile, the mean, the median or Otsu, over all its values"
+edge_rules = "None is no filter; a bool, NaN or list is refused; text is resolved against the image's own values"
+
+[[math]]
+name = "otsu_threshold"
+home = "cellpatcher.filters"
+what = "Otsu over the image's finite values: normalization's compute_plane_histogram split by preprocessing's histogram_metrics"
+edge_rules = "one value: that value (no pixel above it); no finite value: refused; NaN pixels ignored"
+
+[[math]]
+name = "histogram_metrics"
+home = "morphobricks_preprocessing.image_qc"
+what = "the Otsu threshold CellPatcher uses (the preprocessing brick's, ADR 0014 S8)"
+edge_rules = "the brick's"
+
+[[math]]
+name = "foreground_fraction"
+home = "cellpatcher.filters"
+what = "the fraction of a patch's values above the threshold"
+edge_rules = "threshold None: refused; all axes counted"
+
+[[math]]
+name = "stamp_mask_fractions"
+home = "cellpatcher.fractions"
+what = "each patch's fraction of a mask's foreground, by summed-area tables"
+edge_rules = "a mask of another shape refused; windowed masks counted per window"
+
+[[math]]
+name = "object_boxes"
+home = "cellpatcher.object_geometry"
+what = "each object's bounding box, area and side (the larger of height and width)"
+edge_rules = "label 0 is background; an empty mask has no object"
+
+[[math]]
+name = "object_centroids"
+home = "cellpatcher.object_geometry"
+what = "each object's pixel centroid (row and column means)"
+edge_rules = "no object: empty arrays"
+
+[[math]]
+name = "object_sides"
+home = "cellpatcher.object_geometry"
+what = "the side of every interior object; border objects by preprocessing's border_labels"
+edge_rules = "objects touching the image border are left out"
+
+[[math]]
+name = "border_labels"
+home = "morphobricks_preprocessing"
+what = "the objects touching the image border (the preprocessing brick's)"
+edge_rules = "the brick's"
+
+[[math]]
+name = "resize_patch"
+home = "cellpatcher.resize"
+what = "a patch resized to the output size, spatial axes only"
+edge_rules = "None keeps the size; order 0 for masks"
+
+[[math]]
+name = "compute_plane_histogram"
+home = "morphobricks_normalization"
+what = "the histograms behind Otsu and normalization (the normalization brick's)"
+edge_rules = "the brick's"
+
+# G4: the random strategy's draws of patch positions are the one primitive the package calls.
+[primitives]
+extra = []
+
+[primitives.homes]
+"cellpatcher.strategies.random" = ["*"]
+
+# G8, G9: wrappers are the code-rules "ui" layer (the notebooks' modules and the command line).
+[wrappers]
+layers = ["ui"]
+commands = ["cellpatcher.cli.main"]
+forbidden_imports = ["numpy", "pandas", "scipy", "tifffile", "zarr", "torch"]
+display_imports = ["IPython", "ipywidgets", "matplotlib", "google.colab"]
+display_calls = []
+
+# G10: routes. The demo-image test runs Python, the command line and the notebook on one run and
+# compares every file bit for bit; tests/test_route_equivalence.py compares their refusals.
+[route_callables]
+python = "run_folder"
+cli = "main"
+notebook = "CellPatcherNotebook"
+
+[[routes]]
+name = "cli"
+ships = "script:cellpatcher"
+tests = ["tests/test_routes_demo_image.py::test_every_route_gives_bit_identical_patches_on_the_demo_image"]
+
+[[routes]]
+name = "notebook"
+ships = "notebook:notebooks/CellPatcher/CellPatcher.ipynb"
+tests = ["tests/test_routes_demo_image.py::test_every_route_gives_bit_identical_patches_on_the_demo_image"]
+
+[[routes]]
+name = "examples_notebook"
+ships = "notebook:notebooks/CellPatcher_Strategy_Examples/CellPatcher_Strategy_Examples.ipynb"
+tests = ["tests/test_notebook_file.py::test_examples_notebook_runs_every_example_in_a_kernel"]
+
+[[routes]]
+name = "torch_notebook"
+ships = "notebook:notebooks/CellPatcher_Pytorch/CellPatcher_Pytorch.ipynb"
+tests = ["tests/test_notebook_file.py::test_torch_notebook_loads_an_export_in_a_kernel"]
+
+[[refusals]]
+code = "ENTRY_SETTING_INVALID"
+rule = "a setting that is unknown, out of its choices, a fact the run records, or missing its conditional setting"
+applies_to = ["python", "cli"]
+tests = ["tests/test_route_equivalence.py::test_the_command_line_refuses_as_the_python_route"]
+
+# G9: notebook execution. The three notebooks run in the brick's own kernel tests
+# (tests/test_notebook_file.py), which pin the release install and give them their data; running
+# them through tools/gates/notebooks.py too is a follow-up.
+[notebooks]
+timeout = 600
+
+[[notebooks.excluded]]
+path = "notebooks/CellPatcher/CellPatcher.ipynb"
+why = "runs in tests/test_notebook_file.py::test_notebook_runs_in_a_kernel; shared runner pending (S9 migration, 6 December 2026)"
+
+[[notebooks.excluded]]
+path = "notebooks/CellPatcher_Strategy_Examples/CellPatcher_Strategy_Examples.ipynb"
+why = "runs in tests/test_notebook_file.py; shared runner pending (S9 migration, 6 December 2026)"
+
+[[notebooks.excluded]]
+path = "notebooks/CellPatcher_Pytorch/CellPatcher_Pytorch.ipynb"
+why = "needs torch; runs in tests/test_notebook_file.py in the torch job; shared runner pending (S9 migration)"

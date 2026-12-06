@@ -78,15 +78,26 @@ def changes_of(changes: Sequence[str]) -> dict:
 
 
 def _settings_of(arguments: argparse.Namespace) -> object:
-    """Return what ``run`` and ``check`` patch with: the settings loaded, then each ``--set``."""
-    from cellpatcher.settings import load_settings, update_settings
+    """Return what ``run`` and ``check`` patch with: the settings loaded, then each ``--set``.
+
+    A settings file or ``--set`` change that is not a setting is the Python route's refusal,
+    ``ENTRY_SETTING_INVALID`` (Spec ADR 0014 G10), not an error without a code.
+    """
+    from morphobricks_preprocessing.entry_errors import InvalidSetting, entry_setting_invalid
+
+    from cellpatcher.entry import given_settings
+    from cellpatcher.settings import update_settings
 
     given = arguments.settings
     if given is not None and Path(given).is_dir():
         if arguments.set:
             raise ValueError("--set changes a settings file, not an earlier output folder's settings")
         return given
-    return update_settings(load_settings(given), changes_of(arguments.set))
+    loaded = given_settings(given)
+    try:
+        return update_settings(loaded, changes_of(arguments.set))
+    except (ValueError, TypeError) as exc:
+        raise entry_setting_invalid([InvalidSetting("settings", str(exc), "Correct the settings.")]) from exc
 
 
 def _write_settings(arguments: argparse.Namespace) -> None:

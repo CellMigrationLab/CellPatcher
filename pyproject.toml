@@ -6,7 +6,8 @@ line-length = 120
 target-version = "py311"
 src = ["src", "tests", "tools"]
 # The vendored Spec files are byte-exact copies (tests/spec_fixtures/README.md).
-extend-exclude = ["tests/guard_fixtures", "tests/spec_fixtures", "references", ".tools", "app"]
+# tools/gates is the Spec's vendored copy (ADR 0014 S9), checked in the Spec, never edited here.
+extend-exclude = ["tests/guard_fixtures", "tests/spec_fixtures", "references", ".tools", "app", "tools/gates"]
 
 [tool.ruff.lint]
 # The MorphoBricks code standards (design v0.4 §9), as in morphobricks-preprocessing. Findings
@@ -42,7 +43,7 @@ max-args = 8
 max-statements = 50
 
 [tool.ruff.lint.isort]
-known-first-party = ["cellpatcher", "code_rules", "check"]
+known-first-party = ["cellpatcher", "code_rules", "check", "gates", "equivalence"]
 # Spec §9: annotations come with postponed evaluation (I002 enforces it).
 required-imports = ["from __future__ import annotations"]
 
@@ -52,7 +53,7 @@ required-imports = ["from __future__ import annotations"]
 "notebooks/**" = ["I002"]  # notebook cells are not modules
 
 [tool.morphobricks.code-rules]
-# The shared tools/code_rules.py (spec §9), configured for this repository.
+# The shared tools/gates/code_rules.py (spec §9, vendored with the ADR 0014 gates), configured here.
 owner = "cellpatcher"
 package = "src/cellpatcher"
 baseline = "tools/code_rules_baseline.json"
