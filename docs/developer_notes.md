@@ -189,6 +189,11 @@ function and rule, are in `tools/code_rules_baseline.json`, which may only shrin
 (`--update-baseline` lowers it; it never adds an entry), with a ratchet on `# noqa` counts. New
 and moved code must comply.
 
+**Run the gates on Python 3.11** (what CI uses) until MorphoBricks-Spec issue #103 is fixed: the G5
+duplicate sizes differ on 3.12 and later, because `tokenize` splits f-strings (PEP 701). `tools/check.py`
+prints a warning on any other Python but still runs the gates; lower `tools/gates_baseline.json` and
+`tools/code_rules_baseline.json` only on 3.11.
+
 ## Demo fixture (for smoke tests and docs demos)
 
 A small real TIFF fixture is bundled for smoke tests and notebook demos:

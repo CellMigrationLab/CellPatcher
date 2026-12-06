@@ -34,6 +34,10 @@ def test_the_command_line_refuses_as_the_python_route(tmp_path, capsys, rule):
     assert main(["settings", "-o", str(settings), "--mode", "grid"]) == 0
     changes = [argument for change in REFUSED[rule] for argument in ("--set", change)]
     arguments = ["check", str(run.output), "--settings", str(settings), *changes]
+    # The Python route's minimal dict (settings_version, the mode and the broken setting) and the CLI's
+    # template (every default of the grid mode, written by ``cellpatcher settings --mode grid``) plus
+    # ``--set`` are equivalent settings: a setting the dict leaves out takes the same default the template
+    # writes, so both routes read the same values and must refuse with the same code.
     python = {}
     for change in REFUSED[rule]:
         key, value = change.split("=", 1)
