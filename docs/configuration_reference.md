@@ -185,8 +185,10 @@ Filters run after the regions are generated, on raw values, in every mode. All a
 The threshold words are computed over the whole image array (all channels and planes): `mean`,
 `median`, `otsu` and `percentile:<N>` (the N-th percentile, e.g. `percentile:75`). `otsu` is the
 preprocessing brick's, the one its image check reports: computed on the normalization brick's
-histogram, exact for 8- and 16-bit images, and the threshold is the highest value of the darker
-class, so foreground is the pixels above it.
+histogram. For integer images up to 16 bits it equals the scikit-image Otsu (same threshold, same
+foreground fraction); for floats (10,000 bins) and wider integers (65,536 bins) it is the midpoint of
+a bin and can differ slightly. NaN and inf pixels are ignored for the threshold; `bool` and `float16`
+images are cast losslessly (to `uint8`, `float32`) first. Foreground is the pixels above the threshold.
 
 ---
 
