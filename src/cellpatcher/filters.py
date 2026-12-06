@@ -43,6 +43,11 @@ def otsu_threshold(image: np.typing.ArrayLike) -> float:
     value of the highest bin of the lower class, so pixels *above* it are foreground. An image of
     one value has no split; its value is returned (no pixel is above it).
 
+    A ``bool`` image is cast to ``uint8`` and a ``float16`` image to ``float32``, both lossless, as
+    the histogram does not take those types. NaN and +/-inf pixels are ignored for the threshold
+    (they fall in no bin). :func:`foreground_fraction` still counts every pixel of a patch in its
+    denominator: NaN and -inf are never above a threshold, and +inf always is.
+
     Raises
     ------
     ValueError
@@ -52,6 +57,10 @@ def otsu_threshold(image: np.typing.ArrayLike) -> float:
     from morphobricks_preprocessing.image_qc import histogram_metrics
 
     arr = np.asarray(image)
+    if arr.dtype == np.bool_:
+        arr = arr.astype(np.uint8)
+    elif arr.dtype == np.float16:
+        arr = arr.astype(np.float32)
     finite = arr[np.isfinite(arr)] if arr.dtype.kind == "f" else arr.ravel()
     if finite.size == 0:
         raise ValueError("foreground_threshold='otsu' needs an image with at least one finite value.")
