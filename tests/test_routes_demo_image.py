@@ -17,10 +17,11 @@ route gives the same patch arrays as the exported files, patch by patch.
 
 from __future__ import annotations
 
-import filecmp
 import importlib.util
 import json
 import shutil
+import sys
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -32,6 +33,9 @@ from cellpatcher.orchestration import patch_run
 from cellpatcher.settings import config_from_settings
 from tests.fixtures.helpers import REAL_TIFF_IMAGE_PATH, REAL_TIFF_LABELS_PATH
 from tests.helpers import preprocess
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools" / "gates"))
+from equivalence import Volatile, assert_routes_identical, read_output, value_differences  # noqa: E402  (the Spec's, vendored in tools/gates)
 
 IMAGE = "ctrl/rep1/demo.tif"
 ENTRY_ONLY = {"morphobricks_entry.json", "settings_used.toml"}
@@ -120,11 +124,14 @@ def _fitted(demo, settings):
 def _notebook(demo, mode, settings, output):
     """Export through the notebook, its widgets set to *settings*; return the output folder.
 
-    None for settings the notebook does not offer (the case is checked on the other routes), and
-    without the notebook extra (ipywidgets), whose job checks this route.
+    None for settings the notebook does not offer (the case is checked on the other routes). Without
+    the notebook extra (ipywidgets) the test is skipped, so that the gates' ``--test-report`` counts it;
+    the job that installs every extra (torch) runs it.
     """
+    if mode == "cell" and settings["cell"].get("center_on", "bbox_center") != "bbox_center":
+        return None  # the notebook offers no center_on: bbox_center, the default, only
     if importlib.util.find_spec("ipywidgets") is None:
-        return None
+        pytest.skip("notebook extra not installed")
     from cellpatcher.notebook_ui import CellPatcherNotebook
 
     notebook = CellPatcherNotebook()
@@ -141,8 +148,6 @@ def _notebook(demo, mode, settings, output):
         form.cell.keep_border.value = cell["keep_border_objects"]
         form.cell.min_area.value = cell["min_area"]
         form.cell.apply_mask.value = cell.get("apply_mask", False)
-        if cell.get("center_on", "bbox_center") != "bbox_center":
-            return None  # the notebook offers no center_on: bbox_center, the default, only
     if mode == "grid":
         form.grid_size.value = settings["grid"]["tile_size"]
     if mode == "random":
@@ -159,19 +164,23 @@ def _notebook(demo, mode, settings, output):
     return result.output
 
 
-def _files(folder):
-    return sorted(p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file())
+def _entry_record(folder):
+    """Return the folder's ``morphobricks_entry.json`` as the shared reader gives it (volatile keys masked, the
+    folder's run root replaced), but for the hash of ``run_config.json`` in its ``outputs``.
+
+    That file names its own output folder, so its hash differs between any two folders; its content is
+    compared with the run root replaced (``_run_config_differences``). Every other output hash is kept.
+    """
+    record = read_output(folder, Volatile())["morphobricks_entry.json"]
+    record["outputs"] = {name: digest for name, digest in record["outputs"].items() if name != "run_config.json"}
+    return record
 
 
-def _same_run_config(first, second):
-    """``run_config.json`` equal but for the output folder and an ``"auto"`` size's fit record."""
-    found = []
-    for folder in (first, second):
-        data = json.loads((folder / "run_config.json").read_text(encoding="utf-8"))
-        data["common"].pop("output_dir")
-        data.pop("patch_size_fit", None)
-        found.append(data)
-    return found[0] == found[1]
+def _run_config_differences(first, second, name):
+    """``run_config.json`` equal but for an ``"auto"`` size's fit record (the hand-built file run fits
+    outside the run, so it records none); the output folder is a run root the shared reader replaces."""
+    return value_differences(*({k: v for k, v in data.items() if k != "patch_size_fit"} for data in (first, second)),
+                             name)
 
 
 @pytest.mark.parametrize("case", list(CASES))
@@ -191,22 +200,34 @@ def test_every_route_gives_bit_identical_patches_on_the_demo_image(demo_run, tmp
     assert main(["settings", "-o", str(file)]) == 0
     arguments = ["run", str(demo), "--settings", str(file), "--output", str(cli), *_set_arguments(changes, mode)]
     assert main(arguments) == 0
-    notebook = _notebook(demo, mode, settings, tmp_path / "notebook")
+    try:
+        notebook, notebook_skipped = _notebook(demo, mode, settings, tmp_path / "notebook"), False
+    except pytest.skip.Exception:
+        # A skip in the helper would end the case before the other routes are compared: note it and
+        # skip at the end instead.
+        notebook, notebook_skipped = None, True
 
-    names = _files(tree)
-    assert any(name.endswith(".tif") for name in names), "no patch exported"
-    routes = [folder for folder in (entry, cli, notebook) if folder is not None]
-    for folder in routes:
-        assert set(_files(folder)) - ENTRY_ONLY == set(names), folder.name
-        for name in names:
-            if name != "run_config.json":
-                assert filecmp.cmp(tree / name, folder / name, shallow=False), f"{folder.name}: {name}"
-        assert _same_run_config(tree, folder), folder.name
-    for folder in routes:  # the entry routes record the same settings
-        assert (folder / "settings_used.toml").read_bytes() == (entry / "settings_used.toml").read_bytes()
-        assert (folder / "morphobricks_entry.json").is_file()
+    assert any(p.suffix == ".tif" for p in tree.rglob("*")), "no patch exported"
+    routes = {name: folder for name, folder in (("python", entry), ("cli", cli), ("notebook", notebook))
+              if folder is not None}
+    # The file run writes no entry record: those files are compared among the entry routes below.
+    every_file = Volatile(files=["morphobricks_entry.json", "settings_used.toml"])
+    assert_routes_identical(
+        {"tree": read_output(tree, every_file), **{name: read_output(f, every_file) for name, f in routes.items()}},
+        compare={"run_config.json": _run_config_differences},
+    )
+    for folder in routes.values():
+        assert {p.name for p in folder.iterdir()} >= ENTRY_ONLY, folder.name
+    # the entry routes record the same settings, byte for byte
+    assert_routes_identical({name: {"settings_used.toml": (f / "settings_used.toml").read_bytes()}
+                             for name, f in routes.items()})
+    # and the same entry record, through the shared reader (default volatile keys, each route's own
+    # run root replaced)
+    assert_routes_identical({name: {"morphobricks_entry.json": _entry_record(f)} for name, f in routes.items()})
 
     _check_in_memory(settings, tree, fitted)
+    if notebook_skipped:
+        pytest.skip("notebook extra not installed")  # every other route of the case was checked above
 
 
 def _check_in_memory(settings, tree, fitted):

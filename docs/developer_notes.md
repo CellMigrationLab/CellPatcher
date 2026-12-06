@@ -180,11 +180,19 @@ python tools/check.py --rules   # only Ruff and the code rules (CI)
 ```
 
 The code rules are the MorphoBricks standards (design v0.4 §9): the shared
-`tools/code_rules.py` (identical in every MorphoBricks repository, checked by its SHA-256),
-configured in `pyproject.toml`. Existing violations, and Ruff's findings counted per file,
+`tools/gates/code_rules.py`, vendored with the Spec's ADR 0014 gates (`tools/gates/`, pinned in
+`tools/gates.PIN` and checked by `tests/test_gates_pin.py`; never edited here: a fix goes to the Spec,
+then the brick re-pins), configured in `pyproject.toml`. The gates themselves run last in
+`tools/check.py`, against `tools/gates_baseline.json` and the register `tools/gates_register.toml`
+(canonical math, constants, wrappers, routes and notebooks; the format is in `tools/gates/README.md`). Existing violations, and Ruff's findings counted per file,
 function and rule, are in `tools/code_rules_baseline.json`, which may only shrink
 (`--update-baseline` lowers it; it never adds an entry), with a ratchet on `# noqa` counts. New
 and moved code must comply.
+
+**Run the gates on Python 3.11** (what CI uses) until MorphoBricks-Spec issue #103 is fixed: the G5
+duplicate sizes differ on 3.12 and later, because `tokenize` splits f-strings (PEP 701). `tools/check.py`
+prints a warning on any other Python but still runs the gates; lower `tools/gates_baseline.json` and
+`tools/code_rules_baseline.json` only on 3.11.
 
 ## Demo fixture (for smoke tests and docs demos)
 

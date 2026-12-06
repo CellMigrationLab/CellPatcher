@@ -1,4 +1,4 @@
-"""Run every local check a pull request must pass: the code rules, Ruff and pytest.
+"""Run every local check a pull request must pass: the code rules, Ruff, the ADR 0014 gates and pytest.
 
 Usage:
 
@@ -13,8 +13,10 @@ Usage:
   moves code; then ``--update-baseline`` drops what the move removed. Nothing is added or
   raised: an entry whose new key already exists keeps the smaller size.
 
-The code rules are the shared ``tools/code_rules.py``, configured in ``pyproject.toml``
-under ``[tool.morphobricks.code-rules]`` (owner, package, layers, baseline file).
+The code rules are the shared ``tools/gates/code_rules.py``, configured in ``pyproject.toml``
+under ``[tool.morphobricks.code-rules]`` (owner, package, layers, baseline file). They come with
+the Spec's ADR 0014 gates (``tools/gates/``, pinned in ``tools/gates.PIN``; never edited here),
+which run last against ``tools/gates_baseline.json`` with the register ``tools/gates_register.toml``.
 
 CellPatcher adopted the standards (design v0.4 §9) with existing debt, so Ruff's findings
 go through the same shrink-only baseline as the code rules: each is counted per file,
@@ -34,7 +36,10 @@ import tomllib
 from collections import Counter
 from pathlib import Path
 
-from code_rules import (
+sys.path.insert(0, str(Path(__file__).resolve().parent / "gates"))
+
+import gates  # noqa: E402  (the Spec's shared ADR 0014 gates, vendored in tools/gates)
+from code_rules import (  # noqa: E402
     check_source,
     compare_with_baseline,
     duplicate_bodies,
@@ -66,10 +71,11 @@ def config() -> dict:
 def _python_files() -> list[Path]:
     """Return the repository's checked Python files.
 
-    The guard fixtures are deliberately bad and ``spec_fixtures`` holds byte-exact copies of the Spec's
-    files (never edited here), so neither is checked.
+    The guard fixtures are deliberately bad, and ``spec_fixtures`` and ``tools/gates`` hold byte-exact copies
+    of the Spec's files (never edited here), so none is checked.
     """
     files = [path for folder in LINTED for path in sorted((ROOT / folder).rglob("*.py"))]
+    files = [path for path in files if not path.is_relative_to(ROOT / "tools" / "gates")]
     return [path for path in files if not {"guard_fixtures", "spec_fixtures"} & set(path.parts)]
 
 
@@ -185,6 +191,23 @@ def rename_baseline(renames: list[str]) -> Path:
     return path
 
 
+GATES_PYTHON = (3, 11)
+"""The Python the ADR 0014 gates must run on until MorphoBricks-Spec issue #103 is fixed: G5 sizes differ
+on 3.12 and later, where ``tokenize`` splits f-strings (PEP 701), so the baseline (CI, 3.11) is not met."""
+
+
+def python_warning(version: tuple[int, int] | None = None) -> str | None:
+    """Return the warning for running the gates off Python 3.11, or None on 3.11."""
+    version = version or sys.version_info[:2]
+    if version == GATES_PYTHON:
+        return None
+    return (
+        f"WARNING: running the gates on Python {version[0]}.{version[1]}; they must run on "
+        f"{GATES_PYTHON[0]}.{GATES_PYTHON[1]} until MorphoBricks-Spec issue #103 is fixed (G5 sizes differ on "
+        "3.12+ because tokenize splits f-strings, PEP 701). Their result here may differ from CI's."
+    )
+
+
 def main(argv: list[str]) -> int:
     """Run the checks and return the process exit code."""
     if "--rename" in argv:
@@ -203,6 +226,11 @@ def main(argv: list[str]) -> int:
     problems = baseline_problems()
     for problem in problems:
         print(problem)
+    warning = python_warning()
+    if warning:
+        print(warning, file=sys.stderr, flush=True)
+    print("$ python tools/gates/gates.py", flush=True)
+    failed |= gates.run(["--root", str(ROOT)]) != 0
     return 1 if failed or problems else 0
 
 
