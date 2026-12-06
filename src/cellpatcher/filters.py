@@ -31,11 +31,41 @@ def compute_threshold(image, threshold):
         return float(np.mean(arr))
     if spec == "median":
         return float(np.median(arr))
-    try:
-        from skimage.filters import threshold_otsu
-    except ImportError as exc:
-        raise ImportError("foreground_threshold='otsu' requires scikit-image.") from exc
-    return float(threshold_otsu(arr))
+    return otsu_threshold(arr)
+
+
+def otsu_threshold(image: np.typing.ArrayLike) -> float:
+    """Return the Otsu threshold of all of *image*'s finite values: the preprocessing brick's.
+
+    Spec ADR 0014 S8: one Otsu in MorphoBricks. The image is binned by the normalization brick's
+    ``compute_plane_histogram`` (one bin per value for 8- and 16-bit images, so exact there) and
+    split by ``image_qc.histogram_metrics``, the threshold preprocessing's image check reports: the
+    value of the highest bin of the lower class, so pixels *above* it are foreground. An image of
+    one value has no split; its value is returned (no pixel is above it).
+
+    A ``bool`` image is cast to ``uint8`` and a ``float16`` image to ``float32``, both lossless, as
+    the histogram does not take those types. NaN and +/-inf pixels are ignored for the threshold
+    (they fall in no bin). :func:`foreground_fraction` still counts every pixel of a patch in its
+    denominator: NaN and -inf are never above a threshold, and +inf always is.
+
+    Raises
+    ------
+    ValueError
+        If *image* has no finite value.
+    """
+    from morphobricks_normalization import compute_plane_histogram
+    from morphobricks_preprocessing.image_qc import histogram_metrics
+
+    arr = np.asarray(image)
+    if arr.dtype == np.bool_:
+        arr = arr.astype(np.uint8)
+    elif arr.dtype == np.float16:
+        arr = arr.astype(np.float32)
+    finite = arr[np.isfinite(arr)] if arr.dtype.kind == "f" else arr.ravel()
+    if finite.size == 0:
+        raise ValueError("foreground_threshold='otsu' needs an image with at least one finite value.")
+    threshold = histogram_metrics(compute_plane_histogram(arr))["otsu_threshold"]
+    return float(finite[0]) if threshold is None else float(threshold)
 
 
 def foreground_fraction(patch, threshold) -> float:

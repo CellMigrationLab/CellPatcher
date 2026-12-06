@@ -35,13 +35,81 @@ def test_compute_threshold_unknown_string_raises():
         compute_threshold(np.arange(10), "unknown")
 
 
-def test_compute_threshold_otsu_optional_dependency_behavior():
-    arr = np.array([0, 0, 1, 1], dtype=float)
-    try:
-        val = compute_threshold(arr, "otsu")
-        assert isinstance(val, float)
-    except ImportError as exc:
-        assert "scikit-image" in str(exc)
+def _exact_otsu(values):
+    """Otsu over the distinct values: the highest value of the class below the best split."""
+    levels, counts = np.unique(values.ravel(), return_counts=True)
+    counts = counts.astype(float)
+    weight = np.cumsum(counts)[:-1] / counts.sum()
+    moment = np.cumsum(counts * levels)[:-1] / counts.sum()
+    mean = (counts * levels).sum() / counts.sum()
+    return float(levels[np.argmax((mean * weight - moment) ** 2 / (weight * (1 - weight)))])
+
+
+@pytest.mark.parametrize("dtype", [np.uint8, np.uint16])
+def test_compute_threshold_otsu_is_the_preprocessing_bricks_and_exact_for_integers(dtype):
+    from morphobricks_normalization import compute_plane_histogram
+    from morphobricks_preprocessing.image_qc import histogram_metrics
+
+    rng = np.random.default_rng(0)
+    image = np.concatenate([rng.normal(60, 8, 600), rng.normal(180, 12, 400)]).astype(dtype).reshape(2, 20, 25)
+    threshold = compute_threshold(image, "otsu")
+    assert threshold == histogram_metrics(compute_plane_histogram(image))["otsu_threshold"]
+    assert threshold == _exact_otsu(image)
+    assert foreground_fraction(image, threshold) == pytest.approx(0.4, abs=0.01)
+
+
+def _binned_otsu(image, bits):
+    """Otsu from its definition over ``2**bits`` bins, one per value: the highest bin of the lower class.
+
+    Written here from the between-class variance, not taken from scikit-image (not a dependency).
+    The first bin reaching the maximum is an occupied one: the variance only changes after one.
+    """
+    counts = np.bincount(image.ravel().astype(np.int64), minlength=2**bits).astype(float)
+    levels = np.arange(2**bits)
+    weight = np.cumsum(counts) / counts.sum()
+    moment = np.cumsum(counts * levels) / counts.sum()
+    mean = moment[-1]
+    with np.errstate(divide="ignore", invalid="ignore"):
+        variance = (mean * weight - moment) ** 2 / (weight * (1 - weight))
+    variance[~np.isfinite(variance)] = -1.0
+    return float(np.argmax(variance))
+
+
+@pytest.mark.parametrize(("dtype", "bits"), [(np.uint8, 8), (np.uint16, 16)])
+def test_compute_threshold_otsu_equals_a_hand_computed_binned_reference(dtype, bits):
+    rng = np.random.default_rng(1)
+    image = np.concatenate([rng.normal(60, 8, 600), rng.normal(180, 12, 400)]).astype(dtype).reshape(2, 20, 25)
+    assert compute_threshold(image, "otsu") == _binned_otsu(image, bits)
+
+
+def test_compute_threshold_otsu_of_a_float_image_is_pinned():
+    # Pinned from this implementation on a fixed seeded image: a midpoint of one of 10,000 bins.
+    rng = np.random.default_rng(0)
+    image = np.concatenate([rng.normal(0.3, 0.05, 600), rng.normal(0.7, 0.08, 400)]).astype(np.float32)
+    assert compute_threshold(image.reshape(2, 20, 25), "otsu") == 0.4963132340796292
+
+
+def test_compute_threshold_otsu_casts_bool_and_float16_losslessly():
+    boolean = np.array([[True, False], [True, True]])
+    assert compute_threshold(boolean, "otsu") == compute_threshold(boolean.astype(np.uint8), "otsu") == 0.0
+    half = np.array([0, 0, 1, 1, 1, 2], np.float16)
+    assert compute_threshold(half, "otsu") == compute_threshold(half.astype(np.float32), "otsu")
+
+
+def test_compute_threshold_otsu_ignores_nan_and_inf_and_foreground_fraction_counts_them():
+    clean = np.array([0.0, 0.0, 1.0, 1.0], np.float32)
+    dirty = np.array([0.0, 0.0, 1.0, 1.0, np.nan, np.inf, -np.inf], np.float32)
+    assert compute_threshold(dirty, "otsu") == compute_threshold(clean, "otsu")
+    # +inf is above any threshold; NaN and -inf are not; all stay in the denominator.
+    assert foreground_fraction(dirty, 0.5) == pytest.approx(3 / 7)
+
+
+def test_compute_threshold_otsu_of_floats_and_of_one_value():
+    image = np.array([0.0, 0.0, 1.0, 1.0, np.nan])
+    assert 0.0 <= compute_threshold(image, "otsu") < 1.0  # NaN is not a pixel
+    assert compute_threshold(np.full((3, 3), 7, np.uint8), "otsu") == 7.0  # no split: nothing above it
+    with pytest.raises(ValueError, match="finite value"):
+        compute_threshold(np.full(3, np.nan), "otsu")
 
 
 def test_foreground_fraction_expected():

@@ -10,6 +10,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 the same steps with the same defaults: the notebook's export is `run_folder`, and the same settings
 give the same files.
 
+### Filters
+- **Changed:** `foreground_threshold = "otsu"` is the preprocessing brick's Otsu
+  (`image_qc.histogram_metrics` on the normalization brick's histogram; Spec ADR 0014 S8), not
+  scikit-image's, which CellPatcher never declared (the setting failed without it).
+  - Integer images up to 16 bits: the threshold and the foreground fraction are unchanged
+    (identical to the earlier scikit-image result).
+  - Floats and integers wider than 16 bits: the threshold is the midpoint of a histogram bin
+    (10,000 bins for floats, 65,536 for wider integers), so it can differ slightly from
+    scikit-image's, and a patch set filtered with `otsu` can change at the boundary.
+  - NaN and inf pixels are ignored for the threshold (scikit-image raised on them).
+  - `bool` images are cast to `uint8` and `float16` images to `float32`, both lossless, before the
+    threshold (the histogram does not take those types).
+
 ### Upgrading
 1. **Make a new settings file** with `cellpatcher settings -o cellpatcher.toml [--mode MODE]` and copy
    your values over. Settings files of v0.10.0 (its template and `settings_used.toml`) and v0.10.0
