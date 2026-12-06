@@ -53,6 +53,9 @@ setup(
     extras_require={
         "test": [
             "pytest",
+            # tools/gates/equivalence.py (the vendored ADR 0014 gate tool) imports pandas;
+            # tests/test_routes_demo_image.py runs it.
+            "pandas",
             # tests/test_installers.py pip-installs the installer's layouts (a venv made
             # without pip, such as uv's, has none).
             "pip",

@@ -29,7 +29,7 @@
    "function": "#Run to start the CellPatcher notebook",
    "gate": "G5",
    "reason": "ADR 0014 S9 migration of 6 December 2026: CellPatcher's first gate baseline; existing code, to shrink",
-   "size": 737,
+   "size": 610,
    "what": "clone ~ notebooks/CellPatcher_Pytorch/CellPatcher_Pytorch.ipynb#Run to start the CellPatcher PyTorch notebook"
   },
   "G5 notebooks/CellPatcher/CellPatcher.ipynb::#Run to start the CellPatcher notebook clone ~ notebooks/CellPatcher_Strategy_Examples/CellPatcher_Strategy_Examples.ipynb#Run to start the CellPatcher strategy examples": {
@@ -37,7 +37,7 @@
    "function": "#Run to start the CellPatcher notebook",
    "gate": "G5",
    "reason": "ADR 0014 S9 migration of 6 December 2026: CellPatcher's first gate baseline; existing code, to shrink",
-   "size": 737,
+   "size": 610,
    "what": "clone ~ notebooks/CellPatcher_Strategy_Examples/CellPatcher_Strategy_Examples.ipynb#Run to start the CellPatcher strategy examples"
   },
   "G5 notebooks/CellPatcher_Pytorch/CellPatcher_Pytorch.ipynb::#Run to start the CellPatcher PyTorch notebook clone ~ notebooks/CellPatcher_Strategy_Examples/CellPatcher_Strategy_Examples.ipynb#Run to start the CellPatcher strategy examples": {
@@ -45,7 +45,7 @@
    "function": "#Run to start the CellPatcher PyTorch notebook",
    "gate": "G5",
    "reason": "ADR 0014 S9 migration of 6 December 2026: CellPatcher's first gate baseline; existing code, to shrink",
-   "size": 737,
+   "size": 610,
    "what": "clone ~ notebooks/CellPatcher_Strategy_Examples/CellPatcher_Strategy_Examples.ipynb#Run to start the CellPatcher strategy examples"
   },
   "G5 src/cellpatcher/export.py::save_image_table_csv body ~ src/cellpatcher/positions.py::save_position_table_csv": {
@@ -93,7 +93,7 @@
    "function": "project_axis",
    "gate": "G5",
    "reason": "ADR 0014 S9 migration of 6 December 2026: CellPatcher's first gate baseline; existing code, to shrink",
-   "size": 66,
+   "size": 56,
    "what": "clone ~ src/cellpatcher/preprocess.py::select_axis_index"
   },
   "G5 src/cellpatcher/run_open.py::cached_statistics clone ~ src/cellpatcher/run_open.py::load_plane_statistics": {
