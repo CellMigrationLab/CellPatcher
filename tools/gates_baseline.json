@@ -1,5 +1,29 @@
 {
  "entries": {
+  "G12 src/cellpatcher/entry_settings.json::cell.keep_border_objects section": {
+   "file": "src/cellpatcher/entry_settings.json",
+   "function": "cell.keep_border_objects",
+   "gate": "G12",
+   "reason": "Spec re-pin 5b5b2ec (MorphoBricks-Spec#98, #99): new gates find existing code",
+   "size": 1,
+   "what": "section"
+  },
+  "G14 tools/gates_register.toml::<routes> route examples_notebook not compared": {
+   "file": "tools/gates_register.toml",
+   "function": "<routes>",
+   "gate": "G14",
+   "reason": "Spec re-pin 5b5b2ec (MorphoBricks-Spec#98, #99): new gates find existing code",
+   "size": 1,
+   "what": "route examples_notebook not compared"
+  },
+  "G14 tools/gates_register.toml::<routes> route torch_notebook not compared": {
+   "file": "tools/gates_register.toml",
+   "function": "<routes>",
+   "gate": "G14",
+   "reason": "Spec re-pin 5b5b2ec (MorphoBricks-Spec#98, #99): new gates find existing code",
+   "size": 1,
+   "what": "route torch_notebook not compared"
+  },
   "G5 notebooks/CellPatcher/CellPatcher.ipynb::#Run to start the CellPatcher notebook clone ~ notebooks/CellPatcher_Pytorch/CellPatcher_Pytorch.ipynb#Run to start the CellPatcher PyTorch notebook": {
    "file": "notebooks/CellPatcher/CellPatcher.ipynb",
    "function": "#Run to start the CellPatcher notebook",

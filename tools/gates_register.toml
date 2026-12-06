@@ -92,8 +92,8 @@ forbidden_imports = ["numpy", "pandas", "scipy", "tifffile", "zarr", "torch"]
 display_imports = ["IPython", "ipywidgets", "matplotlib", "google.colab"]
 display_calls = []
 
-# G10: routes. The demo-image test runs Python, the command line and the notebook on one run and
-# compares every file bit for bit; tests/test_route_equivalence.py compares their refusals.
+# G10, G14: routes. The demo-image test runs Python, the command line and the notebook on one run and
+# compares every file through the shared equivalence helpers; tests/test_route_equivalence.py compares their refusals.
 [route_callables]
 python = "run_folder"
 cli = "main"
@@ -118,6 +118,17 @@ tests = ["tests/test_notebook_file.py::test_examples_notebook_runs_every_example
 name = "torch_notebook"
 ships = "notebook:notebooks/CellPatcher_Pytorch/CellPatcher_Pytorch.ipynb"
 tests = ["tests/test_notebook_file.py::test_torch_notebook_loads_an_export_in_a_kernel"]
+
+# G14: the demo-image test compares the hand-built file run (which writes no entry record) with the
+# entry routes; the two entry-record files are left out of that comparison and compared among the
+# entry routes in the same test (settings_used.toml byte for byte; the record is checked present).
+[[excluded_outputs]]
+pattern = "morphobricks_entry.json"
+why = "the entry's record (Spec ADR 0007), written only by the run-folder entry routes, not by the hand-built file run the test compares them with; the test checks every entry route writes it"
+
+[[excluded_outputs]]
+pattern = "settings_used.toml"
+why = "the entry's settings (Spec ADR 0007), written only by the run-folder entry routes, not by the hand-built file run; the same test compares it byte for byte among the entry routes through equivalence"
 
 [[refusals]]
 code = "ENTRY_SETTING_INVALID"
