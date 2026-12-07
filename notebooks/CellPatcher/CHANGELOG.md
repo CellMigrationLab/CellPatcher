@@ -15,10 +15,18 @@ give the same files.
   (`image_qc.histogram_metrics` on the normalization brick's histogram; Spec ADR 0014 S8), not
   scikit-image's, which CellPatcher never declared (the setting failed without it).
   - Integer images up to 16 bits: the threshold and the foreground fraction are unchanged
-    (identical to the earlier scikit-image result).
-  - Floats and integers wider than 16 bits: the threshold is the midpoint of a histogram bin
-    (10,000 bins for floats, 65,536 for wider integers), so it can differ slightly from
-    scikit-image's, and a patch set filtered with `otsu` can change at the boundary.
+    (identical to the earlier scikit-image result), but for the exact ties below.
+  - Floats: the threshold is the midpoint of one of 10,000 histogram bins; scikit-image's is the
+    centre of one of 256. On a two-cluster `float64` image (0.2 and 0.8) the thresholds are 0.259988
+    and 0.2595313 (a difference of 4.6e-4, 0.06% of the 0.72 range), and the foreground fractions
+    0.501 and 0.502, so a patch set filtered with `otsu` can change at the boundary.
+  - Integers wider than 16 bits: when the value range exceeds 65,536 values, the threshold is the
+    midpoint of one of 65,536 bins, not a value (119999.5 against scikit-image's 120000 on a range
+    of 240,000 values). When the range fits the bins, the threshold is identical.
+  - Exact ties between two splits (the same between-class variance as exact fractions) can resolve
+    differently, since the two round differently in float64: 3 of 3,000 random small `int16` images
+    differ, all exact ties (for example levels 3, 7, 11 with counts 3, 4, 3: 3 against 7).
+  - The comparison is `tests/test_otsu_against_skimage.py`, which pins each difference.
   - NaN and inf pixels are ignored for the threshold (scikit-image raised on them).
   - `bool` images are cast to `uint8` and `float16` images to `float32`, both lossless, before the
     threshold (the histogram does not take those types).

@@ -53,6 +53,9 @@ setup(
     extras_require={
         "test": [
             "pytest",
+            # tests/test_otsu_against_skimage.py compares the Otsu threshold with scikit-image's
+            # (test only: the package never imports it).
+            "scikit-image",
             # tools/gates/equivalence.py (the vendored ADR 0014 gate tool) imports pandas;
             # tests/test_routes_demo_image.py runs it.
             "pandas",

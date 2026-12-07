@@ -122,10 +122,10 @@ tests = ["tests/test_notebook_file.py::test_torch_notebook_loads_an_export_in_a_
 # G14: the demo-image test compares the hand-built file run (which writes no entry record) with the
 # entry routes; the two entry-record files are left out of that comparison and compared among the
 # entry routes in the same test (settings_used.toml byte for byte; the record through the shared
-# reader, but for the hash of run_config.json, which embeds each run's own output folder).
+# reader, but for the hash of run_config.json, which embeds each run's own output folder: that hash is first checked against the route's own run_config.json, and the files are then compared in full, the fit record included).
 [[excluded_outputs]]
 pattern = "morphobricks_entry.json"
-why = "the entry's record (Spec ADR 0007), written only by the run-folder entry routes, not by the hand-built file run the test compares them with; the same test compares it among the python, cli and notebook routes through equivalence (read_output with the default Volatile, the run root replaced; the one hash left out is run_config.json's, which embeds the output folder)"
+why = "the entry's record (Spec ADR 0007), written only by the run-folder entry routes, not by the hand-built file run the test compares them with; the same test compares it among the python, cli and notebook routes through equivalence (read_output with the default Volatile, the run root replaced; the one hash left out is run_config.json's, which embeds the output folder, checked against the route's own file before it is left out)"
 
 [[excluded_outputs]]
 pattern = "settings_used.toml"

@@ -11,7 +11,10 @@ preprocessed once, then patched with the same settings through every route:
 - Python in memory, ``run_patching(settings=...)`` on the arrays read from the files.
 
 The file routes write the same patch files, ``patches.csv``, ``images.csv`` and ``positions.csv``
-byte for byte, and the same ``run_config.json`` but for the output folder it names. The in-memory
+byte for byte, and the same ``run_config.json`` but for the output folder it names (the run-folder routes
+in full, the fit record included; the hand-built file run records none). The comparison is typed: tables
+cell by cell as text, records as values, with the declared volatile keys, timestamps and run roots masked,
+not a byte comparison of every file. The in-memory
 route gives the same patch arrays as the exported files, patch by patch.
 """
 
@@ -47,6 +50,12 @@ CASES = {
     "cell_auto": ("cell", {"cell": {"patch_size": "auto", "keep_border_objects": True, "min_area": 5}}),
     "cell_mask_resize_normalized": ("cell", {
         "cell": {"patch_size": 64, "keep_border_objects": True, "min_area": 5, "center_on": "centroid",
+                 "apply_mask": True},
+        "common": {"extraction": {"output_size": 32},
+                   "normalization": {"enabled": True, "scope": "fov"}},
+    }),
+    "cell_mask_resize_normalized_bbox_center": ("cell", {  # as the case above, on the notebook's own strategy
+        "cell": {"patch_size": 64, "keep_border_objects": True, "min_area": 5, "center_on": "bbox_center",
                  "apply_mask": True},
         "common": {"extraction": {"output_size": 32},
                    "normalization": {"enabled": True, "scope": "fov"}},
@@ -168,19 +177,33 @@ def _entry_record(folder):
     """Return the folder's ``morphobricks_entry.json`` as the shared reader gives it (volatile keys masked, the
     folder's run root replaced), but for the hash of ``run_config.json`` in its ``outputs``.
 
-    That file names its own output folder, so its hash differs between any two folders; its content is
-    compared with the run root replaced (``_run_config_differences``). Every other output hash is kept.
+    That file names its own output folder, so its hash differs between any two folders. Before it is left
+    out of the comparison, the hash is checked against the folder's own ``run_config.json``: present, and
+    the file's SHA-256 (a missing or wrong hash fails). The file's content is compared across the entry
+    routes in full (``_run_config``). Every other output hash is kept.
     """
+    from morphobricks_preprocessing.entry_record import check_entry_record, file_sha256
+
+    own = json.loads((folder / "morphobricks_entry.json").read_text(encoding="utf-8"))["outputs"]
+    assert "run_config.json" in own, f"{folder.name}: the record has no run_config.json hash"
+    assert own["run_config.json"] == file_sha256(folder / "run_config.json"), folder.name
+    check_entry_record(folder / "morphobricks_entry.json")  # the shared validator of the record
     record = read_output(folder, Volatile())["morphobricks_entry.json"]
     record["outputs"] = {name: digest for name, digest in record["outputs"].items() if name != "run_config.json"}
     return record
 
 
+def _run_config(folder):
+    """Return the folder's whole ``run_config.json``, the output folder (a run root) replaced; nothing is left out."""
+    return read_output(folder, Volatile())["run_config.json"]
+
+
 def _run_config_differences(first, second, name):
-    """``run_config.json`` equal but for an ``"auto"`` size's fit record (the hand-built file run fits
-    outside the run, so it records none); the output folder is a run root the shared reader replaces."""
-    return value_differences(*({k: v for k, v in data.items() if k != "patch_size_fit"} for data in (first, second)),
-                             name)
+    """``run_config.json`` equal, but that the hand-built file run (which fits outside the run) records no
+    ``"auto"`` size's fit record: ``patch_size_fit`` is left out only where one side lacks it (a side that
+    has it on both is compared in full); the output folder is a run root the shared reader replaces."""
+    keys = {"patch_size_fit"} if ("patch_size_fit" in first) != ("patch_size_fit" in second) else set()
+    return value_differences(*({k: v for k, v in data.items() if k not in keys} for data in (first, second)), name)
 
 
 @pytest.mark.parametrize("case", list(CASES))
@@ -224,6 +247,16 @@ def test_every_route_gives_bit_identical_patches_on_the_demo_image(demo_run, tmp
     # and the same entry record, through the shared reader (default volatile keys, each route's own
     # run root replaced)
     assert_routes_identical({name: {"morphobricks_entry.json": _entry_record(f)} for name, f in routes.items()})
+
+    # the whole run_config.json, the fit record included, is the same on every entry route
+    assert_routes_identical({name: {"run_config.json": _run_config(f)} for name, f in routes.items()})
+    for name, folder in routes.items():
+        recorded = _run_config(folder).get("patch_size_fit")
+        if fitted is None:
+            assert recorded is None, name
+        else:  # an "auto" size: the fit the run cut at is recorded, and is the run's fitted extent
+            assert recorded is not None and recorded["setting"] == "auto", name
+            assert _run_config(folder)["cell"]["patch_size"] == fitted, name
 
     _check_in_memory(settings, tree, fitted)
     if notebook_skipped:
