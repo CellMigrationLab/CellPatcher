@@ -208,8 +208,44 @@ def python_warning(version: tuple[int, int] | None = None) -> str | None:
     )
 
 
+BASELINE_WRITING = ("--rename", "--update-baseline", "--write-baseline", "--lower-baseline")
+"""The options that write a baseline file: this script's (code rules and Ruff), and the gates' own."""
+GATE_BASELINE_OPTIONS = ("--write-baseline", "--lower-baseline")
+
+
+def baseline_refusal(argv: list[str], version: tuple[int, int] | None = None) -> str | None:
+    """Return why a baseline-writing option is refused, or None when none is given and allowed.
+
+    Off Python 3.11 the gates' sizes (G5) differ from CI's, so a baseline written there would record
+    sizes CI does not measure: refused, before anything is read or written. The gates' own
+    ``--write-baseline`` and ``--lower-baseline`` are not forwarded by this script on any Python.
+    """
+    given = [option for option in BASELINE_WRITING if option in argv]
+    if not given:
+        return None
+    version = version or sys.version_info[:2]
+    if version != GATES_PYTHON:
+        return (
+            f"REFUSED {', '.join(given)}: baselines are written on Python {GATES_PYTHON[0]}.{GATES_PYTHON[1]} only "
+            f"(this is {version[0]}.{version[1]}): until MorphoBricks-Spec issue #103 is fixed the G5 sizes differ "
+            "on 3.12+ (tokenize splits f-strings, PEP 701), so a baseline written here would not be CI's. "
+            "Nothing was changed. Rerun with a Python 3.11 interpreter."
+        )
+    forwarded = [option for option in given if option in GATE_BASELINE_OPTIONS]
+    if forwarded:
+        return (
+            f"REFUSED {', '.join(forwarded)}: this script does not forward the gates' baseline options; "
+            "run `python tools/gates/gates.py` with them directly. Nothing was changed."
+        )
+    return None
+
+
 def main(argv: list[str]) -> int:
     """Run the checks and return the process exit code."""
+    refusal = baseline_refusal(argv)
+    if refusal:
+        print(refusal, file=sys.stderr)
+        return 2
     if "--rename" in argv:
         renames = [argv[i + 1] for i, arg in enumerate(argv) if arg == "--rename"]
         print(f"Baseline re-keyed: {rename_baseline(renames)}")

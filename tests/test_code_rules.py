@@ -108,3 +108,43 @@ def test_a_noqa_comment_silences_no_ruff_finding(tmp_path, monkeypatch):
     (tmp_path / "pkg").mkdir()
     (tmp_path / "pkg" / "m.py").write_text(f"import os  {NOQA}: F401\n", encoding="utf-8")
     assert "pkg/m.py <module>: 1 Ruff findings unused-import" in check.ruff_problems(check.ruff_findings())
+
+
+@pytest.mark.parametrize("option", ["--update-baseline", "--write-baseline", "--lower-baseline", "--rename"])
+def test_baseline_options_are_refused_off_python_3_11_with_a_message(option):
+    message = check.baseline_refusal([option, "OLD=NEW"], version=(3, 13))
+    assert message is not None and message.startswith(f"REFUSED {option}")
+    assert "3.11" in message and "3.13" in message and "Nothing was changed" in message
+    assert check.baseline_refusal([option, "OLD=NEW"], version=(3, 12)) is not None
+    assert check.baseline_refusal([], version=(3, 13)) is None  # a plain check is not refused
+
+
+def test_baseline_options_on_python_3_11():
+    assert check.baseline_refusal(["--update-baseline"], version=(3, 11)) is None
+    assert check.baseline_refusal(["--rename", "A=B"], version=(3, 11)) is None
+    # the gates' own options are never forwarded by this script, on any Python
+    assert "gates.py" in check.baseline_refusal(["--lower-baseline"], version=(3, 11))
+    assert "gates.py" in check.baseline_refusal(["--write-baseline", "--reason", "x"], version=(3, 11))
+
+
+@pytest.mark.parametrize(
+    "argv", [["--update-baseline"], ["--rename", "a=b"], ["--write-baseline"], ["--lower-baseline"]]
+)
+def test_main_refuses_a_baseline_option_before_changing_anything(argv, monkeypatch, tmp_path, capsys):
+    """Off 3.11 (made so by the gate interpreter changed here), nothing is read, run or written."""
+    monkeypatch.setattr(check, "GATES_PYTHON", (0, 0))
+    monkeypatch.setattr(check, "ROOT", tmp_path)
+    baseline = tmp_path / "baseline.json"
+    baseline.write_text('{"problems": {"a": 1}}\n', encoding="utf-8")
+
+    def forbidden(*_arguments, **_keywords):
+        raise AssertionError("ran after the refusal")
+
+    for name in ("update_baseline", "rename_baseline", "baseline_problems", "all_problems"):
+        monkeypatch.setattr(check, name, forbidden)
+    monkeypatch.setattr(check.subprocess, "run", forbidden)
+    monkeypatch.setattr(check.gates, "run", forbidden)
+    assert check.main(argv) == 2
+    assert capsys.readouterr().err.startswith("REFUSED")
+    assert baseline.read_text(encoding="utf-8") == '{"problems": {"a": 1}}\n'
+    assert [path.name for path in tmp_path.iterdir()] == ["baseline.json"]
