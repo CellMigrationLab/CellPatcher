@@ -38,8 +38,9 @@ mask.
   and `run_config.json` records it under `mask_conversions`. A policy on a mask that is not `binary` is a
   `ValueError`; a conversion of a Z-stack is `A_VOLUME_NOT_SUPPORTED`.
 - **In memory (`run_patching`, the object scan, `CellSegmentationStrategy`):** an object set is a plain
-  integer NumPy array, used as stored. A boolean, float or other array, a list or None is
-  `A_MASK_NOT_INSTANCES`, and `binary_mask_policy` is refused.
+  integer NumPy array, used as stored. A boolean, float or other array, or a list, is
+  `A_MASK_NOT_INSTANCES`; a missing mask (None) is a `ValueError` (cell mode needs one), and
+  `binary_mask_policy` is refused.
 
 Labels above the int32 maximum are refused.
 
@@ -94,7 +95,8 @@ Common pitfalls:
 ## Random mode
 
 Random mode creates fixed-size random patches, with optional seeded reproducibility. With a seed, each image (plane) is
-sampled from a seed derived from `random.seed` and its `position_id`/`t`/`z`/`c`, so its rectangles do not depend on
+sampled from a seed derived from `random.seed` and its FOV key (`condition`/`biological_repeat`/`technical_repeat`/`position_id`),
+plus its `t`/`z`/`c` as `random.seed_scope` keeps them, so its rectangles do not depend on
 which other files are in the run.
 
 - Optional `masks` can restrict sampling to allowed regions.
@@ -105,7 +107,7 @@ Key parameters (in the `[random]` section of the settings):
 - `patch_size`
 - `n_patches`
 - `seed` and `seed_scope`
-- optional sampling mask (`masks=...`) with `min_mask_fraction`: the least share of each patch in the mask. Unset (the default), any overlap is accepted; an explicit `0` means the mask excludes nothing and the rectangles are those without it
+- optional sampling mask (in memory `run_patching(..., masks=...)`; in a file run the run's mask of `common.matching.mask_type`) with `min_mask_fraction`: the least share of each patch in the mask. Unset (the default), any overlap is accepted; an explicit `0` means the mask excludes nothing and the rectangles are those without it
 
 Common pitfalls:
 
@@ -118,7 +120,7 @@ Common pitfalls:
   `min_mask_fraction` unset, `0` or `> 0` the image is listed in `images.csv` and `positions.csv` with the reason
   `empty_region`, and the other images of the run are patched as without it. An explicit `0` excludes nothing from a
   non-empty mask only.
-- If a non-empty sampling mask is too small or too sparse for `min_mask_fraction > 0`, random mode can fail after too many attempts to find valid patches (`SamplingExhaustedError`).
+- If a non-empty sampling mask is too small or too sparse (with `min_mask_fraction` unset, too few draws overlap it; above 0, too few reach the fraction), random mode fails after `max(1000, 50 × n_patches)` draws (`SamplingExhaustedError`).
 - No `seed` means non-deterministic outputs.
 - Duplicate patches are valid behavior.
 

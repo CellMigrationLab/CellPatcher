@@ -57,7 +57,8 @@ image. An image with neither a `position_id` nor an `image_file` is refused (see
 The examples below assume `image` (a YX array) and `labels` (a YX integer label array) are loaded.
 
 `config=CellPatcherConfig(...)` replaces `settings=` only for what settings cannot express: arrays
-other than YX, and export to `common.output_dir` from memory. Giving both is a `TypeError`.
+other than YX, export to `common.output_dir` from memory, and the table normalization scopes in memory
+(`normalization.plane_histograms`). Giving both is a `TypeError`.
 
 ## Imports
 

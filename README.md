@@ -188,9 +188,9 @@ See [Configuration reference](docs/configuration_reference.md#settings-files).
   - OME-Zarr images: `python -m pip install -e .[zarr]` (the MorphoBricks preprocessing and
     normalization bricks, used for discovery, pairing and normalization, are core dependencies)
 - `requirements.txt` is a pinned notebook/tooling environment snapshot.
-- Before a pull request: `python tools/check.py` (pytest, Ruff and the MorphoBricks code rules
-  against their shrink-only baseline, `tools/code_rules_baseline.json`); `--rules` runs only the
-  code rules and Ruff.
+- Before a pull request: `python tools/check.py` (pytest, Ruff, the MorphoBricks code rules and the ADR 0014
+  gates, against their shrink-only baselines `tools/code_rules_baseline.json` and
+  `tools/gates_baseline.json`); `--rules` runs all but pytest.
 
 **A release, anywhere (Google Colab included):**
 

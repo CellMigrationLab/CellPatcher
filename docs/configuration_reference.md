@@ -21,16 +21,17 @@ preprocessing run folder.
 | Notebook | `default_settings()` | its widgets | its export, which is `run_folder` |
 | In memory | `load_settings(...)` | `update_settings(...)` | `run_patching(images, masks, settings=settings, image_metadata=...)` |
 
-`run_folder(run_folder, output=None, *, settings=None, check=False, experiment_root=None,
-masks_root=None)` takes the run folder that morphobricks-preprocessing wrote (by default
+`run_folder(run_folder, output=None, *, settings=None, experiment_root=None, masks_root=None,
+check=False, progress=None)` takes the run folder that morphobricks-preprocessing wrote (by default
 `<experiment>_MorphoBricks_Preprocessing`). `cellpatcher run`, `cellpatcher check` and the notebook
 are the same call. See [Output folder](#output-folder) for what it writes.
 
 ### The file
 
 A settings file is TOML (JSON when its name ends in `.json`): `settings_version = 1`, then one
-table per section. `cellpatcher settings -o` and `save_settings` write every setting with its help
-as a comment, and the settings that are off as commented lines. A file may also hold only what it
+table per section. `cellpatcher settings -o` writes every setting with its help as a comment, and
+the settings that are off as commented lines (the off fields of the `common` sub-tables are named in
+their help); `save_settings` writes the settings without comments. A file may also hold only what it
 changes; everything else is the default.
 
 | Section | Holds |
@@ -182,7 +183,8 @@ Filters run after the regions are generated, on raw values, in every mode. All a
 | `foreground_threshold` | off | a number, `mean`, `median`, `otsu`, `percentile:<N>` | What counts as foreground (off: the image mean) |
 | `min_mean_intensity` | off | a number | Least mean intensity of a patch |
 
-The threshold words are computed over the whole image array (all channels and planes): `mean`,
+The threshold words are computed over the whole array of the image patched (all its channels, and
+every plane it keeps; with a plane policy other than `"keep"`, the one plane): `mean`,
 `median`, `otsu` and `percentile:<N>` (the N-th percentile, e.g. `percentile:75`). `otsu` is the
 preprocessing brick's, the one its image check reports: computed on the normalization brick's
 histogram. For integer images up to 16 bits it equals the scikit-image Otsu (same threshold, same
@@ -233,7 +235,7 @@ from the `axes` it is given (required for a TIFF).
 | `resize_order` | `1` | integer ≥ 0 | Spline order of resizing (0 nearest, 1 bilinear, 3 bicubic) |
 | `split_channels` | `false` | `true`, `false`, a list of channel IDs | One patch per channel |
 
-`output_size` needs `scipy` for `resize_order` > 0.
+Resizing uses `scipy.ndimage.zoom` (a core dependency) for every `resize_order`.
 
 **`split_channels`.** `true` makes each region one single-channel patch per channel of its image.
 A list of channel IDs (for example `["DNA"]` or `["DNA", "ACTIN"]`) makes one patch per named
@@ -542,7 +544,7 @@ name. Columns that do not apply are empty, never left out.
 | Column | Description |
 |---|---|
 | `patch_id` | The patch's identifier, from its FOV and coordinates ([Patch identity](#patch-identity)) |
-| `image_id` | The image's place in the run (`image_0000`, ...), restarting in every output folder; joins `images.csv` |
+| `image_id` | The image's place in the run (`image_0000`, ...), restarting in every `<condition>/<biological_repeat>[/<technical_repeat>]` folder of patch files; joins `images.csv` |
 | `mode` | `cell`, `grid`, `random`, `whole_fov` or `whole_fov_square` |
 | `condition`, `biological_repeat`, `technical_repeat` | The image's labels (`single` for a missing level) |
 | `position_id` | The XY acquisition position; shared by every plane and channel of one position |
@@ -552,9 +554,9 @@ name. Columns that do not apply are empty, never left out.
 | `z0`, `z1` | The Z plane, half-open, one plane thick; empty without a Z plane |
 | `t`, `c` | The time point and channel index; empty when the patch keeps every one |
 | `label_id` | The object's label (cell mode) |
-| `center_y`, `center_x` | The patch centre in pixels |
+| `center_y`, `center_x` | The patch centre in pixels; in cell mode the object's centre (`center_on`), on which the patch is centred before clipping |
 | `center_z` | Reserved; empty |
-| `touches_border` | Whether the patch touches the image border |
+| `touches_border` | Whether the patch's rectangle touches the image border; in cell mode, whether the object's own pixels do (as `object_touches_image_border`) |
 | `area_px` | The object's area in pixels (cell mode) |
 | `patch_file` | The exported file, relative to `patches.csv` |
 | `output_height`, `output_width` | The exported array's Y/X size (differs from `height`/`width` when resized) |
@@ -563,7 +565,7 @@ name. Columns that do not apply are empty, never left out.
 | `source_relative_path` | The image's path under the experiment folder, `/`-separated; links the patch to the preprocessing run's planes |
 | `normalization_method` | e.g. `percentile 1-99.8`; empty without normalization |
 | `normalization_scope` | The scope used |
-| `normalization_group` | The group the parameters come from: the repeat group, `<source_relative_path>`, or `<source_relative_path>::<patch_id>` (patch scope); `::t=<t>` added with `per_time_point` |
+| `normalization_group` | The group the parameters come from: the repeat group (`biological_repeat` scope), `<source_relative_path>` (`fov`), the plane's `plane_id` (`plane`), or `<source_relative_path>::<patch_id>` (`patch`); `::t=<t>` added with `per_time_point` |
 | `normalization_exact` | `true` when the parameters are exact, `false` when approximated from histograms |
 | `normalization_parameters_version` | `2` |
 | `normalization_channels` | The patch's channel IDs in its C order, `;`-separated |
@@ -733,6 +735,7 @@ from `CellPatcherRefusal`, a `ValueError`, and are picklable.
 | `CellPatcherRefusal` | Base class; not raised itself | — |
 | `SamplingExhaustedError` | `random` mode with a non-empty sampling mask ran out of attempts before `n_patches` draws | `requested`, `collected`, `attempts` |
 | `LabelRangeError` | A cell-mode mask holds a negative label or one above the int32 maximum | `label` |
+| `ZStackNotSupportedError` | An image or mask has more than one Z plane, whatever `z_policy` says | `axis`, `length` |
 
 A caught refusal is not a measurement: no patch, fill value or fallback stands in for the refused
 plane.
