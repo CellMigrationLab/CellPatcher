@@ -11,7 +11,7 @@
 | `grid` | You want deterministic image tiling. | No | Regular image tiles |
 | `whole_fov` | You want one patch for each full field of view. | No | One patch covering the full image |
 
-![CellPatcher patching modes](assets/patching_modes_overview.png)
+![CellPatcher patching modes](../assets/patching_modes_overview.png)
 
 The overview figure uses the bundled real TIFF fixture so you can compare every mode side by side.
 
@@ -90,7 +90,7 @@ Common pitfalls:
 
 ### Cell mode figure
 
-![Cell mode example](assets/cell_mode_apply_mask.png)
+![Cell mode example](../assets/cell_mode_apply_mask.png)
 
 ## Random mode
 
@@ -128,7 +128,7 @@ For C/Z/T data, patching modes are 2D Y/X; see `preprocessing.md`.
 
 ### Random mode figure
 
-![Random mode example](assets/random_mode_example.png)
+![Random mode example](../assets/random_mode_example.png)
 
 ## Grid mode
 
@@ -154,7 +154,7 @@ For C/Z/T data, patching modes are 2D Y/X; see `preprocessing.md`.
 
 ### Grid mode figure
 
-![Grid mode example](assets/grid_mode_example.png)
+![Grid mode example](../assets/grid_mode_example.png)
 
 ## Whole-FOV mode
 
@@ -176,13 +176,13 @@ For C/Z/T data, patching modes are 2D Y/X; see `preprocessing.md`.
 
 ### Whole-FOV figure
 
-![Whole-FOV mode example](assets/whole_fov_example.png)
+![Whole-FOV mode example](../assets/whole_fov_example.png)
 
 ## Fixture visual context
 
 These docs figures are derived from the same demo fixture image and labels:
 
-![Fixture overview](assets/fixture_overview.png)
+![Fixture overview](../assets/fixture_overview.png)
 
 ## Filtering, extraction, resizing, and export
 

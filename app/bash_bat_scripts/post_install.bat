@@ -91,7 +91,7 @@ IF EXIST "%PROJECT_ROOT%\setup.py" (
     REM CellPatcher: with the "zarr" extra for OME-Zarr images and with its dependencies, which are not in
     REM requirements.txt: the MorphoBricks bricks are fetched from GitHub with the git bundled in environment.yaml.
     REM With build isolation (no --no-build-isolation): pip builds the bricks from source with their own build
-    REM backend (hatchling), which this environment does not have (docs/developer_notes.md, "LabConstrictor template").
+    REM backend (hatchling), which this environment does not have (docs/developer/developer_notes.md, "LabConstrictor template").
     "%PYTHON_EXE%" -m pip install "%PROJECT_ROOT%[zarr]" >> "%LOG_FILE%" 2>&1
     IF ERRORLEVEL 1 (
         SET "FAILURE_MESSAGE=CellPatcher package installation failed."

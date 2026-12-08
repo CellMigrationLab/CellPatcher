@@ -252,7 +252,7 @@ class ExtractionConfig:
 
 @dataclass(slots=True)
 class NormalizationConfig:
-    """Normalization with the statistics of the preprocessing brick (``docs/normalization_contract.md``).
+    """Normalization with the statistics of the preprocessing brick (``docs/advanced/normalization_contract.md``).
 
     Off by default, which keeps patching exactly as before. When enabled,
     each patch is normalized after extraction, before masking and resizing,

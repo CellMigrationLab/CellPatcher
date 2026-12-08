@@ -9,7 +9,7 @@ from morphobricks_normalization.records import SINGLE
 from cellpatcher.axes import normalize_axes
 
 # ".zarr" is an OME-Zarr image: a folder, read with the preprocessing brick's
-# reader and the ``zarr`` extra (docs/normalization_contract.md §2); every other
+# reader and the ``zarr`` extra (docs/advanced/normalization_contract.md §2); every other
 # extension is a file.
 ZARR_SUFFIX = ".zarr"
 

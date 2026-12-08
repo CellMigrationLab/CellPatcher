@@ -24,8 +24,8 @@ The output goes to `<run folder>__cellpatcher`. See [Quick start](quick_start.md
 4. **Working with Z/T/C data?** Read [Preprocessing](preprocessing.md).
 5. **Normalizing intensities?** Read [Normalization](normalization.md).
 6. **Need full field-by-field options?** Read [Configuration reference](configuration_reference.md).
-7. **Contributing or maintaining docs/backend?** Read [Developer notes](developer_notes.md).
-8. **Reviewing the normalization design?** Read the [Plan](plan.md) and the [Normalization contract](normalization_contract.md).
+7. **Contributing or maintaining docs/backend?** Read [Developer notes](../developer/developer_notes.md).
+8. **Reviewing the normalization design?** Read the [Plan](../developer/plan.md) and the [Normalization contract](normalization_contract.md).
 
 
 ## Relationship between pages

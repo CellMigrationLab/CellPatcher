@@ -67,7 +67,7 @@ if [ -f "$PROJECT_ROOT/setup.py" ]; then
     # CellPatcher: with the "zarr" extra (OME-Zarr images) and with its dependencies, which are not in
     # requirements.txt: the MorphoBricks bricks are fetched from GitHub with the git bundled in environment.yaml.
     # With build isolation (no --no-build-isolation): pip builds the bricks from source with their own build
-    # backend (hatchling), which this environment does not have (docs/developer_notes.md, "LabConstrictor template").
+    # backend (hatchling), which this environment does not have (docs/developer/developer_notes.md, "LabConstrictor template").
     "$PYTHON_EXE" -m pip install "${PROJECT_ROOT}[zarr]" >> "$LOG_FILE" 2>&1
     # Tools first, only for an app whose package ships a <package>_lc_tools module: the app package may import labconstrictor_tools
     # at module level, so labconstrictor-tools must be installed BEFORE the import check below. A failed install is only a WARNING

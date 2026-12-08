@@ -13,7 +13,7 @@ CellPatcher combines no planes: a Z projection is a recorded step of morphobrick
 
 A mask follows the image's planes along an axis it has with the same length,
 and is shared by every plane when it lacks the axis or has length 1 (the rule
-of ``docs/normalization_contract.md`` §4 for OME-NGFF labels, applied to every
+of ``docs/advanced/normalization_contract.md`` §4 for OME-NGFF labels, applied to every
 mask). Images have at most one Z plane, in memory as in a file run (preprocessing v0.4.0 for
 files, :func:`cellpatcher.axes.refuse_z_stack` for arrays): more raise
 :class:`cellpatcher.errors.ZStackNotSupportedError` under every ``z_policy``.
@@ -112,7 +112,7 @@ def plane_choices(image_shape, image_axes, mask_shape, mask_axes, common, *, sin
     """The planes of an image of *image_shape* chosen by the policies, in T-then-Z order.
 
     With *single_planes* (normalization is enabled), every Z or T axis longer
-    than 1 must end as one index per plane (``docs/normalization_contract.md``
+    than 1 must end as one index per plane (``docs/advanced/normalization_contract.md``
     §3): ``"keep"`` is refused.
 
     Raises

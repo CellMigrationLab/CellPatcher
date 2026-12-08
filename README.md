@@ -47,14 +47,14 @@ Running again with the same settings reuses the output on a released install. An
 
 **Where to read next.**
 
-- Choosing a patch mode: [Patching mode guide](docs/patching_modes.md), or the notebook
+- Choosing a patch mode: [Patching mode guide](docs/advanced/patching_modes.md), or the notebook
   `notebooks/CellPatcher_Strategy_Examples/CellPatcher_Strategy_Examples.ipynb` (each mode on one
   image of your run, nothing written).
-- Every setting, output column and refusal: [Configuration reference](docs/configuration_reference.md).
-- Python examples, also for arrays in memory: [Quick start](docs/quick_start.md) and
-  [API examples](docs/api_examples.md).
-- Normalizing intensities with the preprocessing statistics: [Normalization guide](docs/normalization.md).
-- Z/T/C data: [Preprocessing guide](docs/preprocessing.md).
+- Every setting, output column and refusal: [Configuration reference](docs/advanced/configuration_reference.md).
+- Python examples, also for arrays in memory: [Quick start](docs/advanced/quick_start.md) and
+  [API examples](docs/advanced/api_examples.md).
+- Normalizing intensities with the preprocessing statistics: [Normalization guide](docs/advanced/normalization.md).
+- Z/T/C data: [Preprocessing guide](docs/advanced/preprocessing.md).
 - Training in PyTorch: `notebooks/CellPatcher_Pytorch/CellPatcher_Pytorch.ipynb` loads an export as tensors.
 - What changed between versions: [CHANGELOG](notebooks/CellPatcher/CHANGELOG.md).
 
@@ -74,7 +74,7 @@ object, fitted to the largest object the run keeps; or give a side in pixels. Ob
 image border get no patch unless `cell.keep_border_objects = true`. CellPatcher does not label
 masks: a mask the run describes as `binary` needs `cell.binary_mask_policy = "connected_components"`.
 Every mode's settings, and the columns each patch records, are in the
-[Configuration reference](docs/configuration_reference.md).
+[Configuration reference](docs/advanced/configuration_reference.md).
 
 ## Workflow at a glance
 
@@ -117,9 +117,9 @@ Open the notebook in Colab:
 
 ## Quick start: Python API
 
-- Start here: [Quick start](docs/quick_start.md)
-- More usage patterns: [API examples](docs/api_examples.md)
-- Full options and fields: [Configuration reference](docs/configuration_reference.md)
+- Start here: [Quick start](docs/advanced/quick_start.md)
+- More usage patterns: [API examples](docs/advanced/api_examples.md)
+- Full options and fields: [Configuration reference](docs/advanced/configuration_reference.md)
 
 ## Settings: load, change, run
 
@@ -174,7 +174,7 @@ and `run_folder`'s `output` says where the output goes. The normalization scope 
 
 `load_settings` also reads old config JSON files and every `run_config.json`. A settings file holding
 a run fact, such as a v0.10.0 settings file, is refused: write a new one with `cellpatcher settings -o`.
-See [Configuration reference](docs/configuration_reference.md#settings-files).
+See [Configuration reference](docs/advanced/configuration_reference.md#settings-files).
 
 ## Installation / local development
 
@@ -203,11 +203,11 @@ enables the widgets; keep the preprocessing run, the experiment and the output f
 
 ## Optional preprocessing for multidimensional data
 
-Patching modes are 2D Y/X; for C/Z/T data, see `docs/preprocessing.md`. A run folder's time series
+Patching modes are 2D Y/X; for C/Z/T data, see `docs/advanced/preprocessing.md`. A run folder's time series
 are split with the setting `common.t_policy` (`keep`, `all`, `first` or `select`). Z=1 passes; Z>1 is
 refused under every `z_policy` (project or select first with `morphobricks-preprocessing convert --project`).
 
-Note: plane iterator `metadata` (the `t`/`z` indices) reaches `PatchRegion` rows and the export CSV when passed through as `run_patching(..., image_metadata=...)`; the `plane_id` string itself is not mirrored onto `PatchRegion` and still needs an explicit join if you need it. See `docs/preprocessing.md`.
+Note: plane iterator `metadata` (the `t`/`z` indices) reaches `PatchRegion` rows and the export CSV when passed through as `run_patching(..., image_metadata=...)`; the `plane_id` string itself is not mirrored onto `PatchRegion` and still needs an explicit join if you need it. See `docs/advanced/preprocessing.md`.
 
 ## Limitations / non-goals
 
@@ -217,19 +217,19 @@ Note: plane iterator `metadata` (the `t`/`z` indices) reaches `PatchRegion` rows
 
 ## More documentation
 
-- [Documentation map](docs/README.md)
-- [Quick start](docs/quick_start.md)
-- [Patching mode guide](docs/patching_modes.md)
-- [API examples](docs/api_examples.md)
-- [Preprocessing guide](docs/preprocessing.md)
-- [Normalization guide](docs/normalization.md)
-- [Configuration reference](docs/configuration_reference.md)
-- [Developer notes](docs/developer_notes.md)
+- [Documentation map](docs/advanced/README.md)
+- [Quick start](docs/advanced/quick_start.md)
+- [Patching mode guide](docs/advanced/patching_modes.md)
+- [API examples](docs/advanced/api_examples.md)
+- [Preprocessing guide](docs/advanced/preprocessing.md)
+- [Normalization guide](docs/advanced/normalization.md)
+- [Configuration reference](docs/advanced/configuration_reference.md)
+- [Developer notes](docs/developer/developer_notes.md)
 - [Notebook guide](notebooks/README.md)
 - [Fixture guide](tests/fixtures/readme.md)
 
 The optional Torch dataset adapter is `cellpatcher.torch_dataset` (the `torch` extra); DINO inference
-is not part of the core package (see `docs/api_examples.md`).
+is not part of the core package (see `docs/advanced/api_examples.md`).
 
 ## 🔄 Automatic Template Updates
 

@@ -145,9 +145,9 @@ class PatchRegion:
     valid: bool = True
     reason: str | None = None
     # Appended after every earlier field so existing CSV columns keep their
-    # order (docs/normalization_contract.md §10).
+    # order (docs/advanced/normalization_contract.md §10).
     source_relative_path: str | None = None
-    # How the patch was normalized (docs/normalization_contract.md §10); all
+    # How the patch was normalized (docs/advanced/normalization_contract.md §10); all
     # None when normalization is off.
     normalization_method: str | None = None
     normalization_scope: str | None = None

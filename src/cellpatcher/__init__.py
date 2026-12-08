@@ -7,7 +7,7 @@ One route: load the settings, change what you need, and patch a preprocessed run
 >>> run_folder("experiment_MorphoBricks_Preprocessing", settings=settings)  # doctest: +SKIP
 
 ``cellpatcher run`` and the notebook are wrappers of :func:`run_folder`; :func:`run_patching` takes
-the same settings for arrays in memory. See ``docs/quick_start.md``.
+the same settings for arrays in memory. See ``docs/advanced/quick_start.md``.
 """
 
 from cellpatcher.axes import axis_index, axes_dict, mapping_to_axes, move_axes, normalize_axes, require_spatial_axes

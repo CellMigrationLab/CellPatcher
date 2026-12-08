@@ -1,4 +1,4 @@
-"""Folder runs that split planes read one plane at a time (docs/normalization_contract.md §3).
+"""Folder runs that split planes read one plane at a time (docs/advanced/normalization_contract.md §3).
 
 Since CP-2a a file run reads each image through the preprocessing run with
 ``RunInputs.read_plane``, one ``(z, t)`` plane (every channel) per call: with

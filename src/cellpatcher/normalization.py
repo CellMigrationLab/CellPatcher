@@ -1,6 +1,6 @@
 """Normalize patches with the statistics of the preprocessing brick.
 
-Implements ``docs/normalization_contract.md`` §6–§9 for ``config.normalization``:
+Implements ``docs/advanced/normalization_contract.md`` §6–§9 for ``config.normalization``:
 
 - **Scopes** (normalization v0.9.0's words; ``"image"`` is read as ``"fov"``).
   ``"biological_repeat"``, ``"fov"`` and ``"plane"`` pool the rows of

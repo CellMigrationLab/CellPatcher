@@ -2,7 +2,7 @@ name: Test Suite
 
 # CellPatcher's own CI. This file is not part of the LabConstrictor template: the template's
 # .template_sync migrations write only the files they name, so a template sync leaves it alone
-# (docs/developer_notes.md, "LabConstrictor template"). The template's own tests.yml runs only in
+# (docs/developer/developer_notes.md, "LabConstrictor template"). The template's own tests.yml runs only in
 # the template repository; this file has another name so that the two never meet.
 # tests/test_ci_workflow.py checks the jobs below.
 

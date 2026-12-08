@@ -33,7 +33,7 @@ These rules override other implementation preferences.
   patch regions (`PatchRegion` coordinates + metadata) via a strategy, (2)
   optionally filter regions (on raw values), (3) optionally extract arrays,
   (4) optionally normalize them (`config.normalization`, decision D9 of
-  `docs/plan.md`), (5) optionally apply the label mask (cell mode only), (6)
+  `docs/developer/plan.md`), (5) optionally apply the label mask (cell mode only), (6)
   optionally resize, (7) optionally export. Strategies (`src/cellpatcher/strategies/`) only
   generate coordinates; extraction/export is handled by the pipeline.
 * **Keep Torch/DINO/GPU/model-specific logic out of the core package.** The
@@ -146,12 +146,15 @@ tests/
   spec_fixtures/         # MorphoBricks-Spec test material, a pinned copy made by the Spec's tools/vendor.py: never edit by hand (PIN.toml, README.md); tests/test_spec_pin.py hashes it
 
 docs/
-  README.md               # documentation map / entry point
-  normalization.md        # user guide: normalizing patches with the preprocessing statistics
-  quick_start.md, patching_modes.md, api_examples.md,
-  preprocessing.md, configuration_reference.md, developer_notes.md
-  plan.md                  # normalization design brief and decisions D1–D16
-  normalization_contract.md  # normalization rules (specified; implemented over Milestones 1–5)
+  advanced/                # the user pages (Spec ADR 0016, decision 97)
+    README.md               # documentation map / entry point
+    normalization.md        # user guide: normalizing patches with the preprocessing statistics
+    quick_start.md, patching_modes.md, api_examples.md,
+    preprocessing.md, configuration_reference.md
+    normalization_contract.md  # normalization rules (specified; implemented over Milestones 1–5)
+  developer/               # the developer pages
+    developer_notes.md, labconstrictor-upstream-proposals.md
+    plan.md                  # normalization design brief and decisions D1–D16
   assets/                  # doc images
 
 notebooks/
@@ -172,7 +175,7 @@ references/
 app/                # Colab / conda-constructor packaging (menuinst, installer scripts) — not pipeline code
 .tools/               # CI/maintenance tooling (requirements merge, version bump, notebook sync, docs figures) — not pipeline code
   python/generate_docs_figures.py   # regenerates docs/assets/*.png; run automatically by .github/workflows/update_docs_figures.yml
-.template_sync/        # LabConstrictor template version (0.1.19) and its migrations; app/, .tools/ and the template workflows are synced by them — see docs/developer_notes.md, "LabConstrictor template", before changing a template file
+.template_sync/        # LabConstrictor template version (0.1.19) and its migrations; app/, .tools/ and the template workflows are synced by them — see docs/developer/developer_notes.md, "LabConstrictor template", before changing a template file
 .github/workflows/cellpatcher_tests.yml   # CellPatcher's CI (code rules, extras matrix, Windows job, CPU-torch job); not a template file
 
 README.md
@@ -297,7 +300,7 @@ CellPatcher-specific conventions:
   preprocessing v0.4.0 already refuses such an experiment)
   or, for in-memory workflows, with the preprocessing helpers; C/Z/T
   handling is otherwise a separate
-  preprocessing step (`preprocess.py`, `docs/preprocessing.md`), not a
+  preprocessing step (`preprocess.py`, `docs/advanced/preprocessing.md`), not a
   patch mode.
 * Whenever `export.enabled=True`, `pipeline.py` also writes
   `run_config.json` (filename: `cellpatcher.RUN_CONFIG_FILENAME`) next to
@@ -324,7 +327,7 @@ in notebooks where practical.
 
 Since v0.2.0 (CP-2a) folder and tree runs read files only through a clean
 preprocessing run (`common.preprocessing_run`, opened with `RunInputs`; see §4 and
-`docs/configuration_reference.md`, "File runs read through the preprocessing
+`docs/advanced/configuration_reference.md`, "File runs read through the preprocessing
 run"): the images, their labels and `position_id`, their roles and their masks
 are the run's. A folder mask and a label image of one type for one image are
 refused by the preprocessing run (`duplicate_mask`). Since preprocessing v0.4.0rc2
@@ -414,7 +417,7 @@ Two ways to point CellPatcher at input data:
   table is written. Every `patches.csv` row joins exactly one `images.csv`
   row on `condition`/`biological_repeat`/`technical_repeat`/`image_id`/
   `image_file`, with the same `position_id`. In memory: `PatchingResult.image_records`. Documented in
-  `docs/configuration_reference.md` ("Per-image table").
+  `docs/advanced/configuration_reference.md` ("Per-image table").
 - Beside `images.csv`, a per-position table `positions.csv`
   (`cellpatcher.export.POSITION_TABLE_FILENAME`; issue #26) with **one row
   per position** (the FOV key `condition`/`biological_repeat`/
@@ -429,13 +432,13 @@ Two ways to point CellPatcher at input data:
   run, and failed or never-discovered acquisitions belong to MorphoFeature's
   acquired-FOV ledger (MorphoFeature#194). In memory:
   `cellpatcher.types.position_records`. Documented in
-  `docs/configuration_reference.md` ("Per-position table").
+  `docs/advanced/configuration_reference.md` ("Per-position table").
 - Per patch, the geometry a reader of exported arrays needs (appended after
   every earlier `patches.csv` column): `image_height`/`image_width` (the
   source image's Y/X size), `pad_top`/`pad_bottom`/`pad_left`/`pad_right`
   (constant padding per side), `resized` (whether `output_size` changed the
   shape) and `output_axes` (the array's axes; the files carry none).
-  Documented in `docs/configuration_reference.md`.
+  Documented in `docs/advanced/configuration_reference.md`.
 - Optionally, exported patch arrays as `.npy` or `.tif`/`.tiff` files
   (`save_patch_array`), named by each row's `patch_file` column. A TIFF
   patch is written with an explicit photometric (issue #129): planes
@@ -475,7 +478,7 @@ Two ways to point CellPatcher at input data:
   window (`WindowRecord`: `context_bounds`, `origin`, `margin_requested`,
   `margin_clipped`, `local_interior`; Spec ADR 0004 EW4/EW5: pure geometry,
   clipped at the plane edge, a negative or non-integer margin refused; see
-  `docs/api_examples.md`).
+  `docs/advanced/api_examples.md`).
 - Consumed downstream by feature-extraction repos — currently
   [fiberfeatures](https://github.com/CellMigrationLab/fiberfeatures/tree/main)
   (an early starting point, expected to change), and in future by other
@@ -485,8 +488,8 @@ Two ways to point CellPatcher at input data:
 
 **Status: implemented** (Milestones 1–5 and the normalization brick's
 CellPatcher follow-ups C1–C5, all merged by 2026-10-29; user guide
-`docs/normalization.md`). The rules are in `docs/normalization_contract.md`,
-the decisions in `docs/plan.md`. With the preprocessing and normalization
+`docs/advanced/normalization.md`). The rules are in `docs/advanced/normalization_contract.md`,
+the decisions in `docs/developer/plan.md`. With the preprocessing and normalization
 bricks (core dependencies, pinned tags in `setup.py`), CellPatcher:
 
 - fills the `source_relative_path` `PatchRegion` field/`patches.csv` column
@@ -599,7 +602,7 @@ columns: `patch_id`, `image_id`, `mode`, `y0`/`y1`/`x0`/`x1`, `height`/
 `width`, `z0`/`z1`, `t`, `c`, `label_id`, `center_y`/`center_x`/`center_z`,
 `touches_border`, `area_px`, `output_height`/`output_width`, `config_file`,
 `valid`, `reason` (documented in `src/cellpatcher/types.py` and
-`docs/configuration_reference.md`). How each contract column is populated:
+`docs/advanced/configuration_reference.md`). How each contract column is populated:
 
 - `condition`/`biological_repeat` — either set
   `image_metadata` labels for `run_patching` in memory, or call `run_folder`
