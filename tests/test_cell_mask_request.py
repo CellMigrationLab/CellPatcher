@@ -160,7 +160,8 @@ def test_v08_a_policy_on_an_instances_mask_is_the_resolvers_error_unchanged(v08)
 
 
 def test_v08_mask_id_and_mask_type_must_name_one_mask(v08):
-    with pytest.raises(ValueError, match="mask_id='Nuclei' is the mask of source type 'nuclei'"):
+    with pytest.raises(ValueError, match=r"cell\.mask_id='Nuclei' is the mask of source type 'nuclei', but "
+                                         r"common\.matching\.mask_type='tumor_region'"):
         _tree(v08, _cell_config(v08.output, mask_id="Nuclei", mask_type="tumor_region"))
 
 
@@ -501,3 +502,28 @@ def test_f3_only_a_real_empty_resolver_record_writes_an_empty_list(v08, tmp_path
     data = json.loads((tmp_path / "out" / "run_config.json").read_text("utf-8"))
     assert answers and all(answer.provenance.mask_conversions == () for answer in answers)
     assert data["mask_conversions"] == []
+
+
+def test_several_mask_types_refusal_names_the_settings_keys_to_set(v08, tmp_path, monkeypatch):
+    # The refusal of a file run names the settings-file keys (cell.mask_id, common.matching.mask_type),
+    # not the config's attribute paths (matching.mask_id is no setting; e2e of 8 Dec 2026), and each
+    # key it names resolves the object set.
+    from morphobricks_preprocessing.run_inputs import RunInputs
+
+    from cellpatcher import load_settings, run_folder, update_settings
+    from cellpatcher.run_request import request_for
+    from cellpatcher.settings import config_from_settings
+
+    _no_pixel_reads(monkeypatch)
+    with pytest.raises(ValueError) as raised:
+        run_folder(str(v08.output), settings=load_settings(), output=str(tmp_path / "out"))
+    message = str(raised.value)
+    assert "recorded 2 mask types (nuclei, tumor_region); set cell.mask_id to the description's mask ID" in message
+    assert "or common.matching.mask_type to the one to use" in message
+    assert "set matching." not in message
+
+    inputs = RunInputs.open(v08.output)
+    for change in ({"cell": {"mask_id": "Nuclei"}}, {"common": {"matching": {"mask_type": "nuclei"}}}):
+        config = config_from_settings(update_settings(load_settings(), change))
+        assert request_for(config, inputs, use_masks=True).mask_id == "Nuclei"
+

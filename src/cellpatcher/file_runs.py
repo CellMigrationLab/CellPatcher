@@ -289,7 +289,7 @@ def _described_object_set(object_mask: ObjectMask | None) -> str:
     if object_mask is None:
         raise ValueError(
             "The run bound no mask ID for the cell-mode object set, so its patches would have no object-set "
-            "identity: set matching.mask_id to the description's mask ID, or common.object_set."
+            "identity: set cell.mask_id to the description's mask ID, or cell.object_set."
         )
     return object_mask.mask_id
 

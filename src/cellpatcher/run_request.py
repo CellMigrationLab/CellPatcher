@@ -58,6 +58,11 @@ PREPROCESSING_COMMAND = (
     "(leave out --masks without masks), or the preprocessing notebook"
 )
 
+MASK_TYPE_SETTING = "common.matching.mask_type"
+"""The settings key (``cellpatcher.settings``) a file run's refusals name for ``config.matching.mask_type``."""
+MASK_ID_SETTING = "cell.mask_id"
+"""The settings key a file run's refusals name for ``config.matching.mask_id`` (cell mode only, in ``[cell]``)."""
+
 SUPPORTED_RESOLVER_VERSIONS = frozenset({3})
 """The resolver contract versions this CellPatcher reads (Spec ADR 0005 BM10): exactly 3, never ">= 3"."""
 
@@ -281,8 +286,8 @@ def _refusal_issue(refusal: object, ids: tuple[str, ...], region_id: str | None 
         )
     else:
         setting = (
-            f"The random-mode sampling mask (matching.mask_type) {refusal.subject!r}" if refusal.subject == region_id
-            else f"The cell-mode object set (matching.mask_id) {refusal.subject!r}"
+            f"The random-mode sampling mask ({MASK_TYPE_SETTING}) {refusal.subject!r}" if refusal.subject == region_id
+            else f"The cell-mode object set ({MASK_ID_SETTING}) {refusal.subject!r}"
         )
         hint = _MASK_HINTS.get(refusal.code, "See the message; the run's description declares its masks.")
         if refusal.code == "A_MASK_NOT_INSTANCES" and "parent_labels" in refusal.message:
@@ -306,7 +311,7 @@ _MASK_HINTS = {
 
 _PARENT_LABELS_HINT = (
     "A parent_labels (grouped) mask is never an object set and is never converted (no binary_mask_policy applies). "
-    "Name an instances mask of the run's description as the cell-mode objects (matching.mask_id)."
+    f"Name an instances mask of the run's description as the cell-mode objects ({MASK_ID_SETTING})."
 )
 
 
@@ -373,7 +378,10 @@ def request_for(config: CellPatcherConfig, inputs: RunInputs, use_masks: bool) -
     """
     by_id = config.mode == "cell" and config.matching.mask_id is not None  # the mask type is the selection's
     reads_type = use_masks and not by_id
-    mask_type = run_mask_type(config.matching.mask_type, inputs, f"mode={config.mode!r}") if reads_type else None
+    by_mask_id = f"{MASK_ID_SETTING} to the description's mask ID of the object set" if config.mode == "cell" else None
+    mask_type = run_mask_type(
+        config.matching.mask_type, inputs, f"mode={config.mode!r}", setting=MASK_TYPE_SETTING, alternative=by_mask_id,
+    ) if reads_type else None
     split = config.extraction.split_channels
     ids = () if isinstance(split, bool) else tuple(split)  # channel IDs; each image's are its own (Fov.channel_ids)
     mask_id = _cell_mask_id(config, inputs, mask_type) if use_masks else None
@@ -394,15 +402,15 @@ def _cell_mask_id(config: CellPatcherConfig, inputs: RunInputs, mask_type: str |
         given = config.matching.mask_type
         if given is not None and wanted in declared and declared[wanted].source_type != given:
             raise ValueError(
-                f"matching.mask_id={wanted!r} is the mask of source type {declared[wanted].source_type!r}, but "
-                f"matching.mask_type={given!r}: name one mask (leave matching.mask_type unset)."
+                f"{MASK_ID_SETTING}={wanted!r} is the mask of source type {declared[wanted].source_type!r}, but "
+                f"{MASK_TYPE_SETTING}={given!r}: name one mask (leave {MASK_TYPE_SETTING} unset)."
             )
         return wanted
     ids = sorted(mask_id for mask_id, mask in declared.items() if mask.source_type == mask_type)
     if len(ids) != 1:
         raise ValueError(
             f"The run's description declares {len(ids)} masks of source type {mask_type!r} "
-            f"({', '.join(ids) or 'none'}): set matching.mask_id to the description's mask ID of the object set."
+            f"({', '.join(ids) or 'none'}): set {MASK_ID_SETTING} to the description's mask ID of the object set."
         )
     return ids[0]
 
@@ -419,8 +427,15 @@ def _region_mask_id(config: CellPatcherConfig, inputs: RunInputs, mask_type: str
     return ids[0] if len(ids) == 1 else None
 
 
-def run_mask_type(wanted: str | None, inputs: RunInputs, reader: str) -> str:
-    """Return the mask type *reader* reads: *wanted* (``matching.mask_type``), or the run's only type."""
+def run_mask_type(
+    wanted: str | None, inputs: RunInputs, reader: str, *, setting: str = "mask_type", alternative: str | None = None,
+) -> str:
+    """Return the mask type *reader* reads: *wanted* (``matching.mask_type``), or the run's only type.
+
+    *setting* is the name the caller's user sets *wanted* by (a file run's settings key
+    ``common.matching.mask_type``, or ``validate_image_and_mask_folders``' ``mask_type``); *alternative*,
+    another setting that also resolves several types (cell mode's ``cell.mask_id``), is named first.
+    """
     types = inputs.mask_types()
     if not types:
         raise ValueError(
@@ -428,13 +443,15 @@ def run_mask_type(wanted: str | None, inputs: RunInputs, reader: str) -> str:
             f"Run preprocessing with the masks folder ({PREPROCESSING_COMMAND})."
         )
     if wanted is None and len(types) > 1:
+        choice = f"{setting} to the one to use"
+        if alternative:
+            choice = f"{alternative}, or {choice}"
         raise ValueError(
-            f"The preprocessing run recorded {len(types)} mask types ({', '.join(types)}); set "
-            "matching.mask_type to the one to use."
+            f"The preprocessing run recorded {len(types)} mask types ({', '.join(types)}); set {choice}."
         )
     if wanted is not None and wanted not in types:
         raise ValueError(
-            f"matching.mask_type={wanted!r} is not a mask type of the preprocessing run, which recorded "
+            f"{setting}={wanted!r} is not a mask type of the preprocessing run, which recorded "
             f"{', '.join(map(repr, types))}."
         )
     return wanted if wanted is not None else types[0]
