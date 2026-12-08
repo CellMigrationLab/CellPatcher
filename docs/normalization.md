@@ -114,7 +114,7 @@ The table scopes in memory need the run's table, which is not a setting: give
 ## What normalization does
 
 Each patch is turned into `(pixels - offset) / scale`, **per channel**, as 32-bit floats,
-**without clipping** (values outside 0–1, or far from 0 for z-scores, are kept). The offset and
+**without clipping** unless `normalization.clip` is set (values outside 0–1, or far from 0 for z-scores, are kept). The offset and
 scale come from one of four methods, applied to the pooled intensities of the chosen scope:
 
 | `method` | Offset | Scale | Use it for |
@@ -162,7 +162,8 @@ a `DeprecationWarning`, and is never written.
   image without a repeat group stops the run before any image is read. `pooling="conditions"` weighs
   every condition of a repeat equally instead of every pixel (`"pixels"`, the default).
 - There is no condition or technical-repeat scope: it would put conditions, or wells, on the same
-  scale and so remove real differences. Patches exported with these former scopes still load.
+  scale and so remove real differences. Tables exported with these former scopes are refused by `read_patch_table` and by the raw-value
+  readers: run CellPatcher again.
 - **Background:** the biological-repeat, fov and plane scopes use whole planes, so in sparse images
   the parameters describe the background more than the cells. For parameters from the cells
   only, use `scope="patch"` with `patch_region="mask"`.
@@ -204,7 +205,7 @@ undone:
 |---|---|
 | `normalization_method` | e.g. `percentile 1-99.8`, `min-max`, `z-score`, `robust z-score` |
 | `normalization_scope` | the scope used |
-| `normalization_group` | the repeat group (e.g. `2026_01_01`), the image (e.g. `control/2026_01_01/a.tif`), or `<image>::<patch_id>` for the patch scope (`::t=<t>` with `per_time_point`) |
+| `normalization_group` | the repeat group (e.g. `2026_01_01`), the image (e.g. `control/2026_01_01/a.tif`), the plane (e.g. `control/2026_01_01/a.tif::z=0,t=0`) for the plane scope, or `<image>::<patch_id>` for the patch scope (`::t=<t>` with `per_time_point`) |
 | `normalization_exact` | `true` for exact parameters (8- and 16-bit images), `false` for histogram approximations (float images) |
 | `normalization_parameters_version` | `2` (rows without it are refused on load: run CellPatcher again) |
 | `normalization_channels` | the patch's channel IDs in its own C order, `;`-separated (`ACTIN;DNA`) |
@@ -284,9 +285,10 @@ report of another version; `RUN_FOLDER_STALE`: a table, description, image or ma
 since the run; `RUN_FOLDER_MOVED`: none of the run's images (or masks) where CellPatcher reads them.
 An experiment only moved or copied (times kept) since its run is read where it is now: give
 `run_folder` its `experiment_root` and `masks_root` (`--experiment-root`, `--masks-root`).
-`preprocessing_run_refused` is a refusal without a `RUN_FOLDER_*` code, or a run whose manifest
-changed while CellPatcher read it. These refusals, `A_DESCRIPTION_REQUIRED` and `A_DRAFT_REFUSED`
-keep preprocessing's code and message, with no advice added by CellPatcher.
+`preprocessing_run_refused` is CellPatcher's own code, with its advice, for a refusal without a
+`RUN_FOLDER_*` code or a run whose manifest changed while CellPatcher read it. The `RUN_FOLDER_*`
+refusals, `A_DESCRIPTION_REQUIRED` and `A_DRAFT_REFUSED` keep preprocessing's code and message, with
+no advice added by CellPatcher.
 
 **A stopped preprocessing run.** `RUN_FOLDER_STOPPED` is preprocessing's `RunStoppedError`, for
 example RGB units beside fluorescence units (`R_HETEROGENEOUS_LAYOUT_NOT_ENABLED`). It is passed on

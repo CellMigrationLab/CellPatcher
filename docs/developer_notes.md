@@ -24,8 +24,8 @@ cellpatcher run / the notebook / cellpatcher.run_folder
   → the pipeline of run_patching (pipeline._patch_planes)
 ```
 
-The command line (`cellpatcher.cli`) and the notebook's export (`cellpatcher.notebook_session`,
-`notebook_entry`) only build settings and call `run_folder`; the notebook's preview patches one
+The command line (`cellpatcher.cli`) and the notebook's export (`cellpatcher.notebook_session`)
+only build settings and call `run_folder`; the notebook's preview patches one
 image with `file_runs.patch_fovs` and the config the export runs (`entry.config_for`). In memory, `pipeline.run_patching` is
 called directly; it runs the same `_patch_planes` as a file run. Tests that need the patches of a
 file run in memory call `orchestration.patch_run` with a config.
@@ -117,7 +117,7 @@ update is available. The same can be done by hand in a clone: `git checkout <tem
 .template_sync`, then the `sync.py` command. Each migration edits only the files it names, and
 the newer ones (0.1.16 and later) leave a file they do not recognise unchanged and say so in their
 output; read that output and the pull request's diff. Then run the full gate (`tools/check.py` and
-the four test environments below): `tests/test_installers.py` and `tests/test_ci_workflow.py`
+the test environments below): `tests/test_installers.py` and `tests/test_ci_workflow.py`
 fail when a sync drops one of the changes listed below.
 
 (Before 0.1.19 the sync workflow checked out `.github/` and `.tools/` wholesale from the template
@@ -125,10 +125,11 @@ and pushed them to `main`, overwriting every change made here. That is why CellP
 stale `bump_constructor.py`, and why its changes are listed here and guarded by tests.)
 
 **CellPatcher's own files** (not in the template, so a sync leaves them alone):
-`.github/workflows/cellpatcher_tests.yml` (the CI: the code-rules job, the extras matrix, the
-Windows job and the CPU-torch job; named so that it does not meet the template's own `tests.yml`, which runs only in
+`.github/workflows/cellpatcher_tests.yml` (the CI: the code-rules job, the Spec pin job, the
+extras matrix, the Windows job and the CPU-torch job; named so that it does not meet the template's own `tests.yml`, which runs only in
 the template repository), `.github/workflows/update_docs_figures.yml`,
-`.tools/python/generate_docs_figures.py`.
+`.tools/python/generate_docs_figures.py`, and `.github/workflows/spec-freshness.yml` (a MorphoBricks-Spec
+brick template, maintained in the Spec).
 
 **CellPatcher's changes to template files** (no exclude list exists in the template's mechanism, so
 each is guarded by a test and proposed upstream in
@@ -155,7 +156,8 @@ package. CP-3b made `setup.py` read either layout; the synced script maps it to
 `CellPatcher/src/cellpatcher/x.py`, and the release workflow runs it before every build, so no
 layout needs that workaround any more and `setup.py` reads `src/` only again.
 
-**CI.** `cellpatcher_tests.yml` runs `tools/check.py --rules`, pytest with `.[test]`,
+**CI.** `cellpatcher_tests.yml` runs `tools/check.py --rules`, `spec-pin` (the Spec's `vendor.py --check` of
+`tests/spec_fixtures`), pytest with `.[test]`,
 `.[test,zarr]` and `.[test,zarr,notebook]`, `pytest-windows`: `.[test]` on `windows-latest` (since
 v0.7.1; a failing test fails it, none is skipped to get it green), and `pytest-torch`: `.[test,zarr,notebook]` with CPU
 `torch` pinned (`TORCH_VERSION`, from `https://download.pytorch.org/whl/cpu`), which fails if any
@@ -175,8 +177,8 @@ PYTHONPATH=src python .tools/python/generate_docs_figures.py
 Before a pull request:
 
 ```bash
-python tools/check.py           # pytest, Ruff and the code rules
-python tools/check.py --rules   # only Ruff and the code rules (CI)
+python tools/check.py           # pytest, Ruff, the code rules and the gates
+python tools/check.py --rules   # Ruff, the code rules and the gates, no pytest (CI)
 ```
 
 The code rules are the MorphoBricks standards (design v0.4 §9): the shared

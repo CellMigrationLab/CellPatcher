@@ -143,7 +143,7 @@ After patching, choose how to use the results.
 |---|---|---|
 | Patch files + tables on disk | `run_folder` / `cellpatcher run` (always exported) | `common.export.image_format`: `tif` (default), `tiff` or `npy` (recommended for Torch) |
 | In-memory arrays only | `run_patching(..., settings=...)` | `result.patch_arrays` |
-| Export from memory | `run_patching(..., config=...)` with `ExportConfig(enabled=True)` and `common.output_dir` | Patch files, `patches.csv` and `images.csv` in `output_dir` (Example C) |
+| Export from memory | `run_patching(..., config=...)` with `ExportConfig(enabled=True)` and `common.output_dir` | Patch files, `patches.csv`, `images.csv`, `positions.csv` and `run_config.json` in `output_dir` (Example C) |
 | Live Torch dataset (no disk round-trip) | `run_patching` | `PatchTorchDataset(images, result.patches, tensor_config=PatchTensorConfig(scale_policy="none"))` |
 | Torch dataset from exported files | Export to disk first, then load | `ExportedPatchTorchDataset("<output>/patches.csv", axes=..., tensor_config=PatchTensorConfig(scale_policy="none"))` |
 

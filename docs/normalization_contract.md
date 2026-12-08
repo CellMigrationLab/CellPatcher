@@ -7,9 +7,7 @@ preprocessing brick. It is the reference for Milestones 1–5 of the [plan](plan
 records why each rule was chosen (decisions D1–D16). Changing a rule after it is implemented
 needs owner approval (AGENTS.md §8).
 
-**Status: implemented (Milestones 1–5).** Nothing here is available in the
-package until the milestone named in each section is merged; until then `CellPatcherConfig`
-has no `normalization` section and `patches.csv` has no normalization columns. Milestone 1
+**Status: implemented (Milestones 1–5).** Milestone 1
 added the `preprocessing` extra (§1), the `source_relative_path` field and column (§2, §10),
 and `cellpatcher.statistics`, which loads the preprocessing outputs and runs the checks of
 §5; the pipeline uses them from Milestone 3. Milestone 2 added OME-Zarr images (§2), the Z/T
@@ -50,10 +48,10 @@ brick's
 |---|---|
 | Dependencies | `morphobricks-preprocessing` (`v0.10.0` since CellPatcher v0.10.0, run manifest version 6 and schema 6 plane histograms; `v0.9.1` in v0.9.1, a patch release with no format change and the same normalization pin; `v0.9.0` in v0.9.0; `v0.8.0` in v0.8.1, lazy windows and `imagecodecs` required, no format change; `v0.7.0` in v0.8.0, `RunStoppedError`; `v0.6.1` in v0.7.1; `v0.6.0` in v0.7.0, Spec ADR 0005 steps 2 and 2b; `v0.5.6` in v0.6.2; `v0.5.5` in v0.6.1; `v0.5.3` in v0.6.0; `v0.5.2` in v0.5.0; `v0.5.1` in v0.4.0; `v0.5.0` in v0.3.0; `v0.4.0` in v0.2.0, `v0.4.0rc5` in v0.2.0rc3, `v0.4.0rc4` in v0.2.0rc2, `v0.4.0rc2` in v0.2.0rc1) and `morphobricks-normalization` (`v0.10.0` since CellPatcher v0.10.0, the tag preprocessing v0.10.0 pins: schema 6 plane histograms, Spec ADR 0008, and the shared scope words and settings module of ADR 0011; `v0.8.0` since CellPatcher v0.9.0, additive: `time_series` and an underflow fix, the tag the next preprocessing release pins; `v0.7.1` in CellPatcher v0.8.0 and v0.8.1, the tag preprocessing v0.7.0 and v0.8.0 pin; `v0.7.0` in CellPatcher v0.7.0 and v0.7.1, the tag preprocessing v0.6.0 and v0.6.1 pin; `v0.6.1` in CellPatcher v0.6.1 and v0.6.2, the tag preprocessing v0.5.5 and v0.5.6 pin; `v0.6.0` in CellPatcher v0.6.0, the tag preprocessing v0.5.3 pins; `v0.5.0` in CellPatcher v0.5.0, the tag preprocessing v0.5.2 pins; `v0.4.0` in CellPatcher v0.4.0, the tag preprocessing v0.5.1 pins; `v0.3.4` in v0.2.0 and v0.3.0: the tag preprocessing `v0.5.0` pins; `v0.3.3` in v0.2.0rc3, `v0.3.2` before) are core dependencies, pinned to tags in `setup.py`; normalization at the tag the preprocessing tag pins (owner decision D-h, checked by `tests/test_dependency_pins.py`). The `zarr` extra (`pip install "cellpatcher[zarr]"`, formerly `preprocessing`) installs `morphobricks-preprocessing[zarr]` at the same tag, for OME-Zarr images. Histograms, the plane table, plane IDs, pooling and normalization parameters, which moved to the normalization brick, are imported from `morphobricks_normalization`. |
 | Version | Installed from GitHub at a pinned commit or tag, recorded in `setup.py` and raised deliberately. |
-| Formats | Since v0.2.0 (CP-1) the preprocessing run is read through the brick's `RunInputs` (its design v0.4 §6), which needs `run_manifest.json` manifest version `2` (preprocessing v0.4), or `3` for a run with the brick's `--verify-content` (preprocessing v0.4.0rc5, CellPatcher v0.2.0rc3), or `4` for a described run (preprocessing v0.5.0, CellPatcher v0.3.0, which refuses a run without a published description: `A_DESCRIPTION_REQUIRED`); since preprocessing v0.5.1 only `4` is read, and since preprocessing v0.5.2 (the W3 pins) only `5`, whose file entries record their `channel_ids` (an older manifest is refused, `RUN_FOLDER_VERSION` since Spec ADR 0007, never converted) and `RunInputs.open` itself refuses a run without a description, and the `plane_histograms.parquet` version that brick reads; CellPatcher pins no version of its own. Any run `RunInputs` refuses is an error. |
+| Formats | Since v0.2.0 (CP-1) the preprocessing run is read through the brick's `RunInputs` (its design v0.4 §6), which needs `run_manifest.json` manifest version `2` (preprocessing v0.4), or `3` for a run with the brick's `--verify-content` (preprocessing v0.4.0rc5, CellPatcher v0.2.0rc3), or `4` for a described run (preprocessing v0.5.0, CellPatcher v0.3.0, which refuses a run without a published description: `A_DESCRIPTION_REQUIRED`); since preprocessing v0.5.1 only `4` is read, since preprocessing v0.5.2 (the W3 pins) only `5`, whose file entries record their `channel_ids`, and since preprocessing v0.10.0 (CellPatcher v0.10.0) only `6` (an older manifest is refused, `RUN_FOLDER_VERSION` since Spec ADR 0007, never converted) and `RunInputs.open` itself refuses a run without a description, and the `plane_histograms.parquet` version that brick reads; CellPatcher pins no version of its own. Any run `RunInputs` refuses is an error. |
 | Needed for | Normalization (every scope), OME-Zarr images and labels, and plane-by-plane image reading. |
-| Without it | Patching works exactly as today; enabling normalization or giving OME-Zarr input stops the run with an install instruction. |
-| Imported | `read_plane_histograms`, `read_manifest`, `make_plane_id`, `group_records`, `compute_plane_histogram`, `PooledHistogram`, `min_max`, `percentile_range`, `z_score`, `robust_z_score`, `NormalizationParameters`, the OME-Zarr reader (`zarr_input`) and the plane readers (`planes`). |
+| Without it | Required: both bricks are core dependencies. Only OME-Zarr input needs the `zarr` extra; without it such a run stops with `zarr_extra_missing`. |
+| Imported | From normalization: `fit`, `Parameters`, `NormalizationSettings`, `check_settings`, `scope_groups`, `group_key`, `group_name`, `compute_plane_histogram`, `make_plane_id`, `PlaneRecord` (and its `channels`, `regions`, `rgb`, `scope_words` helpers); from preprocessing: `RunInputs` and the OME-Zarr reader (`zarr_input`). |
 | Missing pieces | Functionality CellPatcher needs that belongs with these (for example reading OME-Zarr label images) is added to the preprocessing package and imported. |
 
 ## 2. Images and discovery
@@ -65,7 +63,7 @@ brick's
 | Image types | TIFF files (`.tif`, `.tiff`, any case) and, with the extra, OME-Zarr images: folders whose names end in `.zarr`, read from level 0 of their first image. A store with several images is an error, as in preprocessing. |
 | OME-Zarr copies | Copies written by the preprocessing brick (`<output>/ome_zarr/...`) are not read; CellPatcher reads the source images. |
 | `source_relative_path` | The image's path relative to the experiment root, with `/` separators, from its real location in the tree (`control/img.tif` for an image directly in `control/`; a linked image or folder keeps the link's path under the root, as the brick records it when it walks the tree). Never built from `ConditionRepeatFolder.relative_folder`, which inserts `single` for missing levels. |
-| Labels | `condition`, `biological_repeat` and `technical_repeat` come from CellPatcher's discovery as today. For images both bricks accept, they equal the CSV's labels; a difference is an error (§5). |
+| Labels | `condition`, `biological_repeat` and `technical_repeat` are the preprocessing run's FOV keys (`RunInputs.fovs()`). For images both bricks accept, they equal the CSV's labels; a difference is an error (§5). |
 
 ## 3. Planes
 
@@ -74,7 +72,7 @@ index per plane:
 
 | Axis | Allowed | Blocked under normalization |
 |---|---|---|
-| Z | Z=1 only: the one plane passes (`z_policy="all"` names it `z000`, `"select"`/`"first"` pick it, `"max"`, `"mean"`, `"sum"` return it unchanged). Z>1 is refused under every `z_policy` (`ZStackNotSupportedError`, issue #83): project or select first with `convert --project` in morphobricks-preprocessing | `"keep"` over Z>1 (all slices in one patch) |
+| Z | Z=1 only: the one plane passes (`z_policy="all"` names it `z000`, `"select"`/`"first"` pick it; `"max"`, `"mean"` and `"sum"` are not policies and are refused). Z>1 is refused under every `z_policy` (`ZStackNotSupportedError`, issue #83): project or select first with `convert --project` in morphobricks-preprocessing | `"keep"` over Z>1 (all slices in one patch) |
 | T | `t_policy="all"`, `"select"`, `"first"` | `"keep"` (all time points in one patch, the default) |
 | C | `split_channels=True` (one patch per channel) or a list of canonical channel IDs (one patch per named channel; never by position), or channels kept together in one patch | `channel_policy="max"`/`"mean"` (merged channels) and `"repeat_to_rgb"` in the preparation helpers |
 
@@ -144,7 +142,7 @@ file run every image is the run's, so this means a row the run did not write).
 **The run (since v0.2.0):** the table's folder is opened with the preprocessing brick's
 `RunInputs.open`, and any refusal stops the run, passed on with preprocessing's `RUN_FOLDER_*`
 code and message unchanged (Spec ADR 0007): no manifest (`RUN_FOLDER_NOT_A_RUN`), a manifest
-before v0.4 (`RUN_FOLDER_VERSION`), a table or design whose SHA-256 is not the manifest's, an
+of another version (`RUN_FOLDER_VERSION`), a table or design whose SHA-256 is not the manifest's, an
 image or mask of the run changed or missing (`RUN_FOLDER_STALE`, or `RUN_FOLDER_MOVED` when none
 is), where CellPatcher was given the experiment (since CP-2a
 a file run opens the run with its image root and masks folder; in-memory runs and
@@ -174,7 +172,7 @@ CSV and manifest must be the run's own files, unrenamed (`not_the_run_output`). 
 | `"robust_zscore"` | `robust_z_score` (MAD × 1.4826) | `robust z-score` |
 
 Applying parameters computes `(pixels − offset) / scale` with
-`NormalizationParameters.apply(pixels, dtype=float32)`, per channel. There is no clipping.
+the brick's `Parameters.apply`, per channel. There is no clipping.
 Non-finite input pixels stay non-finite. Parameters are **exact** when every pooled histogram
 has a zero representative error (`PooledHistogram.max_representative_error == 0`: integer
 images with one bin per value), and histogram approximations otherwise (always for float
@@ -305,7 +303,7 @@ reader. In memory, `PatchRegion.normalization_parameters` holds the brick's `Par
 - A top-level `normalization_inputs` object records: `plane_histograms_content_sha256` (since
   v0.10.0, the table's content digest, its identity: Spec ADR 0008 PQ6; before, `plane_histograms_sha256`,
   the file's SHA-256 as the manifest's `csv_sha256` recorded it), `schema_version` (`"6"` since v0.10.0), `manifest_used` and `manifest_version` (always `true` and the run's
-  manifest version since v0.2.0: `"4"`, a described run of preprocessing v0.5.0; `false`/`null`
+  manifest version since v0.2.0, `"6"` since v0.10.0; `false`/`null`
   before, without a manifest) and
   `preprocessing_version`. Paths are not recorded, as they are machine-specific.
 - With the `biological_repeat` scope, `normalization_inputs` also records
@@ -329,7 +327,7 @@ reader. In memory, `PatchRegion.normalization_parameters` holds the brick's `Par
 - Eager delivery estimates its memory first and stops above `normalization.memory_limit`,
   suggesting the lazy iterator.
 - Loading raw files normalizes with the row's parameter columns (§10: the brick's
-  `Parameters.from_columns`, or the `;`-separated columns of earlier tables) and never
+  `Parameters.from_columns`; the columns of tables written before normalization v0.5.0 are refused) and never
   recomputes parameters. The columns are read with the settings of the row's
   `run_config.json`, its scope included (`"fov"` when it names none, the default when such a record was written; `"image"` is read as `"fov"`): since normalization
   v0.3.3 (its #37) a row whose `normalization_scope` differs from that scope is refused; rows
@@ -347,7 +345,7 @@ reader. In memory, `PatchRegion.normalization_parameters` holds the brick's `Par
 | `experiment_root`, `masks_root` | `str \| None` | `None` | `run_patching` only: where the run's experiment and masks folder are now, if moved since the run; refused by folder and tree runs (since v0.2.0) |
 | `method` | `str` | `"percentile"` | §6 |
 | `percentile` | `tuple[float, float]` | `(1.0, 99.8)` | Low and high percentiles, `0 ≤ low < high ≤ 100` |
-| `clip` | `tuple[float, float] \| None` | `None` | Limits applied right after normalizing (by the brick's `NormalizationParameters.apply`), before masking and resizing; the same in eager, lazy, exported and raw-on-load delivery |
+| `clip` | `tuple[float, float] \| None` | `None` | Limits applied right after normalizing (by CellPatcher, `np.clip` right after the brick's `Parameters.apply`), before masking and resizing; the same in eager, lazy, exported and raw-on-load delivery |
 | `scope` | `str` | `"biological_repeat"` | §7: `"biological_repeat"`, `"fov"`, `"plane"` or `"patch"`, the scope words every brick shares (normalization v0.9.0, Spec ADR 0011); `"image"` is read as `"fov"` and never written. The default was `"image"` before v0.10.0 |
 | `per_time_point` | `bool` | `False` | §7 |
 | `patch_region` | `str \| None` | `None` | §8; `None` means `"mask"` in `cell` mode and `"patch"` otherwise |
@@ -370,13 +368,13 @@ and suggests an action, in the preprocessing brick's style. Technical details go
 
 | Severity | Situations |
 |---|---|
-| Error (run blocked) | Extra not installed; CSV missing for a CSV scope (biological_repeat, fov, plane); a preprocessing run `RunInputs` refuses, or a CSV, manifest or design other than the run's own (§5); any check of §5 failing; image without CSV rows at a CSV scope; experiment design missing, unreadable, not confirmed, changed since preprocessing, or without an image's repeat (§5); a removed scope (§7); an `image_type` other than the declared one (`Fov.image_type`), `"rgb"` with a method other than `"percentile"` or with `split_channels`, or `"rgb"` images that are not three 8- or 16-bit channels (§5, §6); projection, merged channels or `repeat_to_rgb` under normalization (§3); plane over the memory limit; `"ngff_labels"` on a TIFF image, a missing or ambiguous label name, or a label image whose dimensions do not fit (§4); `"mask"`/`"bbox"` region outside `cell` mode; zero or non-finite scale, or no finite pixels, for a group; deprecated normalization arguments combined with normalization (§15); eager delivery over the memory limit; OME-Zarr input without `zarr` |
-| Warning (run continues) | Patches discarded without spread or finite pixels (§8, D8); approximate parameters; group statistics include background pixels (once per run); the `biological_repeat` scope (removes differences between repeats, keeps those between conditions); a repeat group without images from some condition; use of a deprecated normalization argument |
+| Error (run blocked) | CSV missing for a CSV scope (biological_repeat, fov, plane); a preprocessing run `RunInputs` refuses, or a CSV, manifest or design other than the run's own (§5); any check of §5 failing; image without CSV rows at a CSV scope; a run without a published description (`A_DESCRIPTION_REQUIRED`), an image without a repeat group (`missing_repeat_group`) or with two (`repeat_group_conflict`) (§5); a removed scope (§7); an `image_type` other than the declared one (`Fov.image_type`), `"rgb"` with a method other than `"percentile"` or with `split_channels`, or `"rgb"` images that are not three 8- or 16-bit channels (§5, §6); merged channels or `repeat_to_rgb` under normalization (§3); plane over the memory limit; `"mask"`/`"bbox"` region outside `cell` mode; zero or non-finite scale, or no finite pixels, for a group; eager delivery over the memory limit; OME-Zarr input without `zarr` |
+| Warning (run continues) | Patches discarded without spread or finite pixels (§8, D8); approximate parameters; group statistics include background pixels (once per run); the `biological_repeat` scope (removes differences between repeats, keeps those between conditions); a repeat group without images from some condition; the old scope word `image` (read as `fov`, `DeprecationWarning`) |
 
 ## 15. Deprecations
 
-Deprecated when Milestone 3 is merged; each use emits one `DeprecationWarning` naming the
-replacement (`config.normalization`). Removal needs owner approval in a later version.
+Deprecated when Milestone 3 was merged, each use emitting one `DeprecationWarning` naming the
+replacement (`config.normalization`), and since removed (see each row); using a removed one is an error.
 
 **No default rescaling or channel repetition (v0.2.0, CP-4, owner decision of 2026-11-02).**
 `PatchTensorConfig.scale_policy` has **no default**: an omitted one is a `TypeError` naming

@@ -43,7 +43,8 @@ Use:
 Typical tasks:
 
 - select a single T plane (or name the one Z plane)
-- keep/select/project channels
+- keep the channels or project them (`channel_policy="max"`/`"mean"`); a channel is never selected by
+  position (choose channels by ID with `extraction.split_channels`)
 - repeat grayscale to RGB for model-facing workflows
 
 The helpers do not normalize: use `common.normalization`, which uses the preprocessing brick's statistics at a
