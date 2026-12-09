@@ -703,6 +703,25 @@ failed or never-discovered acquisitions are not rows: a position missing from `p
 observed. Columns added later go after `schema_version`, which changes only when a column is renamed,
 removed or reinterpreted.
 
+**For MorphoCoverage, give `positions.csv` as the FOV table.**
+It carries the canonical IDs of the run's description beside the FOV key, so MorphoCoverage pairs the
+biological repeats by `repeat_group` and names the conditions by `condition_id`. `patches.csv` and
+`images.csv` do not carry them, and `patches.csv` given alone is refused (`repeat_group_absent`). Give
+`patches.csv` (or a feature table keyed by its rows) as the observation table and `positions.csv` as its
+FOV table: in MorphoCoverage's settings `[table] fovs = "<output folder>/positions.csv"`, or `fovs=` in
+Python. Every acquired position is a row, so MorphoCoverage also counts the positions that gave no patch.
+
+MorphoCoverage refuses the column `image_files` of `positions.csv` as a misspelling of `image_file`
+(checked end to end on 9 December 2026 with MorphoCoverage 0.3.0, `d9e596c`). Until that is settled,
+give it a copy without that column; the copy then runs through `run_folder` and its report:
+
+```python
+import pandas as pd
+
+positions = pd.read_csv("positions.csv", dtype=str, keep_default_na=False)
+positions.drop(columns=["image_files"]).to_csv("positions_for_morphocoverage.csv", index=False)
+```
+
 ### `run_config.json`
 
 The full config of the run, named by every row's `config_file`. With a `patches.csv` row it is

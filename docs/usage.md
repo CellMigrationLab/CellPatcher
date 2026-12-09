@@ -109,7 +109,9 @@ Fewer patches than objects is expected with the defaults: objects touching the i
 Open `images.csv` to see which images gave no patch, and look at a few patch files before using them. Each
 patch is one cell or one region of one field of view; reproducibility comes from the biological repeats the
 run records, not from the number of patches. Every column is defined in the
-[configuration reference](advanced/configuration_reference.md#output-folder).
+[configuration reference](advanced/configuration_reference.md#output-folder). To analyse the patches in
+MorphoCoverage, give `positions.csv` as the FOV table: it carries the run's repeat groups
+([`positions.csv`](advanced/configuration_reference.md#positionscsv)).
 
 ## If something does not work
 
