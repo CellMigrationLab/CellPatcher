@@ -1,6 +1,8 @@
 # Documentation map
 
-Use this page as the entry point for package documentation.
+Use this page as the entry point for package documentation. It is the index of the detailed pages; the
+entry guide, [How to use CellPatcher](../usage.md), installs CellPatcher and patches a first run folder in
+Python.
 
 ## How to start
 
@@ -14,11 +16,13 @@ Use this page as the entry point for package documentation.
    `notebooks/CellPatcher/CellPatcher.ipynb` and `cellpatcher.run_folder(RUN_FOLDER, settings=...)`
    in Python make the same call.
 
-The output goes to `<run folder>__cellpatcher`. See [Quick start](quick_start.md) for the details.
+The output goes to `<run folder>__cellpatcher`. See [Quick start](quick_start.md) for the details, and
+[Workflow, settings and installation](workflow.md) for the command line, the settings file and the
+installation from a clone.
 
 ## Which page to read
 
-1. **New to CellPatcher?** Read [Quick start](quick_start.md).
+1. **New to CellPatcher?** Read the entry guide, [How to use CellPatcher](../usage.md), then [Quick start](quick_start.md).
 2. **Choosing a patch strategy?** Read [Patching modes](patching_modes.md).
 3. **Need concrete snippets?** Read [API examples](api_examples.md).
 4. **Working with Z/T/C data?** Read [Preprocessing](preprocessing.md).
@@ -26,10 +30,16 @@ The output goes to `<run folder>__cellpatcher`. See [Quick start](quick_start.md
 6. **Need full field-by-field options?** Read [Configuration reference](configuration_reference.md).
 7. **Contributing or maintaining docs/backend?** Read [Developer notes](../developer/developer_notes.md).
 8. **Reviewing the normalization design?** Read the [Plan](../developer/plan.md) and the [Normalization contract](normalization_contract.md).
+9. **Proposing template changes?** Read the [LabConstrictor upstream proposals](../developer/labconstrictor-upstream-proposals.md).
 
 
 ## Relationship between pages
 
+The user pages are in `docs/advanced/`, the developer pages (`developer_notes.md`,
+`labconstrictor-upstream-proposals.md`, `plan.md`) in `docs/developer/`, and the figures in `docs/assets/`.
+
+- **../usage.md**: the entry guide: installation, a first run folder patched in Python, checks and troubleshooting.
+- **workflow.md**: the command-line workflow, the Python API at a glance, the settings file and the installation from a clone.
 - **quick_start.md**: shortest practical path, minimal setup + runnable examples.
 - **patching_modes.md**: conceptual mode selection and common pitfalls.
 - **api_examples.md**: copy/paste patterns for common workflows.
