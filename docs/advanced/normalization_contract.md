@@ -1,9 +1,9 @@
 # Normalization Contract (Milestone 0)
 
-> See also: [Docs map](README.md) · [Plan](plan.md) · [Preprocessing](preprocessing.md) · [Config reference](configuration_reference.md)
+> See also: [Docs map](README.md) · [Plan](../developer/plan.md) · [Preprocessing](preprocessing.md) · [Config reference](configuration_reference.md)
 
 This document fixes the rules for normalizing patches with the statistics of the MorphoBricks
-preprocessing brick. It is the reference for Milestones 1–5 of the [plan](plan.md), which
+preprocessing brick. It is the reference for Milestones 1–5 of the [plan](../developer/plan.md), which
 records why each rule was chosen (decisions D1–D16). Changing a rule after it is implemented
 needs owner approval (AGENTS.md §8).
 
@@ -39,7 +39,7 @@ guide [normalization.md](normalization.md).
 
 The statistics themselves (histograms, pooling, the four methods) follow the preprocessing
 brick's
-[contract](https://github.com/CellMigrationLab/morphobricks-normalization/blob/main/docs/contract.md)
+[contract](https://github.com/CellMigrationLab/morphobricks-normalization/blob/main/docs/advanced/contract.md)
 §1.2.2, §1.2.3 and §1.2.4 (the preprocessing contract's §3-§7 only point to it), and are computed by its package, never reimplemented here.
 
 ## 1. Dependency

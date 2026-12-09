@@ -7,7 +7,7 @@ CP-1 and CP-2 modules were). The release workflow regenerates the list
 
 Some of these tests guard CellPatcher's changes to files of the LabConstrictor template (the
 release-candidate refusal, the package install in post_install, the launcher's icons): a template
-sync that drops one fails here (docs/developer_notes.md, "LabConstrictor template").
+sync that drops one fails here (docs/developer/developer_notes.md, "LabConstrictor template").
 """
 
 import json
@@ -35,7 +35,7 @@ def test_the_installer_ships_every_module_of_the_package():
 
 def test_the_installer_ships_the_package_data():
     # The settings defaults (Spec ADR 0011): CellPatcher's change to the template's bump_constructor.py
-    # lists package data too (docs/developer_notes.md, "LabConstrictor template").
+    # lists package data too (docs/developer/developer_notes.md, "LabConstrictor template").
     construct = (ROOT / "construct.yaml").read_text(encoding="utf-8")
     listed = set(re.findall(r"^- (src/cellpatcher/\S+): ", construct, re.M))
     for name in ("defaults.toml", "_brick_settings.PIN"):
@@ -138,7 +138,7 @@ def test_the_installed_app_imports_cellpatcher(tmp_path):
 
 @pytest.mark.parametrize("script", ["post_install.sh", "post_install.bat"])
 def test_post_install_installs_the_package_with_its_dependencies_and_the_zarr_extra(script):
-    # CellPatcher's change to a template file (docs/developer_notes.md): the template installs the
+    # CellPatcher's change to a template file (docs/developer/developer_notes.md): the template installs the
     # app's package with --no-deps, but CellPatcher's dependencies (the MorphoBricks bricks, from
     # GitHub) are in setup.py, not in requirements.txt, and the app reads OME-Zarr (zarr extra).
     # The template's --no-build-isolation is dropped too: with dependencies, pip would build the

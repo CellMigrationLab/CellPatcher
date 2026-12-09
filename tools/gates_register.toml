@@ -154,3 +154,13 @@ why = "runs in tests/test_notebook_file.py; shared runner pending (S9 migration,
 [[notebooks.excluded]]
 path = "notebooks/CellPatcher_Pytorch/CellPatcher_Pytorch.ipynb"
 why = "needs torch; runs in tests/test_notebook_file.py in the torch job; shared runner pending (S9 migration)"
+
+# D1/D2 (Spec ADR 0016, draft): the README and docs/usage.md. The user notebooks are the ones the entry
+# guide links; the PyTorch notebook reads an export for training, an advanced use (decision 98).
+[documentation]
+user_notebooks = [
+  "notebooks/CellPatcher/CellPatcher.ipynb",
+  "notebooks/CellPatcher_Strategy_Examples/CellPatcher_Strategy_Examples.ipynb",
+]
+other_notebooks = ["notebooks/CellPatcher_Pytorch/CellPatcher_Pytorch.ipynb"]
+protected_anchors = []

@@ -1,6 +1,6 @@
 """OME-Zarr images (folders ending in ``.zarr``): discovery, reading, axes and patching.
 
-See docs/normalization_contract.md §2. Reading needs the ``zarr`` extra;
+See docs/advanced/normalization_contract.md §2. Reading needs the ``zarr`` extra;
 those tests skip without it.
 """
 

@@ -62,7 +62,7 @@ def test_the_torch_job_runs_everything_with_pinned_cpu_torch_and_no_skips():
 
 
 def test_the_template_sync_runs_only_by_hand():
-    # CellPatcher's change to a template file (owner decision of 2026-11-02, docs/developer_notes.md):
+    # CellPatcher's change to a template file (owner decision of 2026-11-02, docs/developer/developer_notes.md):
     # the template's sync_template.yml runs weekly; CellPatcher's runs on workflow_dispatch only.
     text = (WORKFLOWS / "sync_template.yml").read_text(encoding="utf-8")
     triggers = re.search(r"^on:\n(.*?)(?=^\S)", text, re.M | re.S)

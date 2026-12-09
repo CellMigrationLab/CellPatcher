@@ -1,4 +1,4 @@
-"""Normalization with the preprocessing brick's statistics (docs/normalization_contract.md §6–§11).
+"""Normalization with the preprocessing brick's statistics (docs/advanced/normalization_contract.md §6–§11).
 
 Fixtures are simulated experiments whose plane_histograms.parquet and
 run_manifest.json are written by the real ``morphobricks_preprocessing``; the

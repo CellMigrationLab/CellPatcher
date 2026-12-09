@@ -66,7 +66,7 @@ def _notebook_prose(path: Path) -> list[str]:
 
 
 def _sources() -> list[tuple[Path, list[str]]]:
-    markdown = [ROOT / "README.md", *sorted((ROOT / "docs").glob("*.md"))]
+    markdown = [ROOT / "README.md", *sorted((ROOT / "docs").rglob("*.md"))]
     found = [(p, _paragraphs_of_text(p.read_text(encoding="utf-8"))) for p in markdown]
     found += [(p, _python_prose(p)) for p in sorted((ROOT / "src").rglob("*.py"))]
     found += [(p, _notebook_prose(p)) for p in sorted((ROOT / "notebooks").rglob("*.ipynb"))]

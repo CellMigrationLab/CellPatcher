@@ -1,4 +1,4 @@
-"""Loading the preprocessing outputs and the checks of docs/normalization_contract.md §5.
+"""Loading the preprocessing outputs and the checks of docs/advanced/normalization_contract.md §5.
 
 The fixtures are simulated experiments whose ``plane_histograms.parquet`` and
 ``run_manifest.json`` are written by the real ``morphobricks_preprocessing``

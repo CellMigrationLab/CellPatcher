@@ -308,4 +308,4 @@ statistics, the `biological_repeat` scope (what it keeps and removes), repeat gr
 images from some condition, and patches discarded for having no intensity spread.
 
 The exact rules are in the [normalization contract](normalization_contract.md); the reasons
-behind them are in the [plan](plan.md).
+behind them are in the [plan](../developer/plan.md).

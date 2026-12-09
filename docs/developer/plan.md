@@ -1,10 +1,10 @@
 # CellPatcher — Normalization and Preprocessing Integration Plan
 
-> See also: [Docs map](README.md) · [Preprocessing](preprocessing.md) · [Config reference](configuration_reference.md) · [Developer notes](developer_notes.md)
+> See also: [Docs map](../advanced/README.md) · [Preprocessing](../advanced/preprocessing.md) · [Config reference](../advanced/configuration_reference.md) · [Developer notes](developer_notes.md)
 
 **Status:** design brief; decisions D1–D16 were reviewed in October 2026 and are recorded in
 §13; **[D8]** (patches without intensity spread) was decided with Milestone 5. The exact rules are
-fixed in the [normalization contract](normalization_contract.md) (Milestone 0); where this
+fixed in the [normalization contract](../advanced/normalization_contract.md) (Milestone 0); where this
 plan and the contract differ in detail, the contract applies.
 **Since v0.2.0** (MorphoBricks design v0.4, CP-1 to CP-3; see §11 "CellPatcher v0.2.0"): CellPatcher
 reads every file through the preprocessing run's `RunInputs`; where this brief describes
@@ -19,14 +19,14 @@ and `whole_fov` modes stay as they are), true 3D patches, spatial corrections (f
 BaSiC, rolling-ball, CLAHE), and planes too large to hold in memory.
 
 The statistics and normalization formulas are defined by the normalization brick's
-[contract](https://github.com/CellMigrationLab/morphobricks-normalization/blob/main/docs/contract.md)
+[contract](https://github.com/CellMigrationLab/morphobricks-normalization/blob/main/docs/advanced/contract.md)
 (§1.2.2 histograms, §1.2.3 group statistics, §1.2.4 linear parameters; the preprocessing
 contract's §3-§7 are pointers to it) and implemented in its package. This plan does not redefine or reimplement them; it decides how CellPatcher
 selects, applies and records them.
 
 ## Instructions for implementation
 
-Follow [AGENTS.md](../AGENTS.md). In particular: keep the pipeline coordinate-first, keep
+Follow [AGENTS.md](../../AGENTS.md). In particular: keep the pipeline coordinate-first, keep
 model-specific code out of the core package, never rename or repurpose a `PatchRegion`
 field, and keep every feature usable from the notebook, from scripts and as an imported
 dependency. Normalization is off by default; with it off, patch arrays and the values of
@@ -423,7 +423,7 @@ from GitHub at a pinned version) **[D1]**.
 
 - **Milestone 0 — Contract:** document scopes, patch regions, columns and checks; fix the
   configuration names. *Done (October 2026):*
-  [normalization_contract.md](normalization_contract.md), with pointers in
+  [normalization_contract.md](../advanced/normalization_contract.md), with pointers in
   `configuration_reference.md` and AGENTS.md §4–§6. The configuration reference describes
   the new fields as planned until they are implemented.
 - **Milestone 1 — Preprocessing link:** the optional extra; read the CSV and optional
@@ -466,10 +466,10 @@ from GitHub at a pinned version) **[D1]**.
   documentation. *Done (October 2026):* D8 decided (discard and report); the notebook (v0.0.6)
   gains a mask source choice (OME-Zarr labels), plane policies, the normalization section with
   `normalization.group_parameters`, readiness checks of the preprocessing inputs, and the
-  before/after preview; user guide [normalization.md](normalization.md).
+  before/after preview; user guide [normalization.md](../advanced/normalization.md).
 - **Follow-up C1 — The normalization brick's fitting and columns:** *Done (October 2026),*
   as planned in the normalization brick's
-  [CellPatcher follow-up](https://github.com/CellMigrationLab/morphobricks-normalization/blob/main/docs/archive/followup_cellpatcher.md).
+  [CellPatcher follow-up](https://github.com/CellMigrationLab/morphobricks-normalization/blob/main/docs/developer/archive/followup_cellpatcher.md).
   Parameters come from the brick's `fit` and are applied with `Parameters.apply` (every scope;
   CellPatcher's group scopes are fitted as groups of rows until C2 replaces them);
   `normalization.clip` stays in CellPatcher, after `apply`, because the brick never clips
@@ -560,14 +560,14 @@ from GitHub at a pinned version) **[D1]**.
   its own `.github/workflows/cellpatcher_tests.yml` (the code-rules job, the extras matrix) with a
   new **CPU-torch job** (`.[test,zarr,notebook]` + `torch` 2.15.0 from the CPU index; no skip
   allowed), so the torch tests and the PyTorch notebook's kernel run now run in CI. Proposals for
-  the template are in `docs/labconstrictor-upstream-proposals.md` (not sent: the owner decides);
-  how to sync and what is changed are in `docs/developer_notes.md`. The template's weekly sync
+  the template are in `docs/developer/labconstrictor-upstream-proposals.md` (not sent: the owner decides);
+  how to sync and what is changed are in `docs/developer/developer_notes.md`. The template's weekly sync
   schedule is turned off (owner decision of 2026-11-02; syncs are run by hand).
 - **Release checklist for the final `v0.2.0`: a manual installer test on Windows, macOS and
   Linux** (owner decision of 2026-11-02), before the release is announced: the installer
   finishes, the shortcut launches JupyterLab, `import cellpatcher` works in the app's Python, the
   notebook opens, and the bricks (`morphobricks_preprocessing`, `morphobricks_normalization`,
-  `zarr`) import. The steps are in `docs/developer_notes.md` (Notebook hygiene, "Manual
+  `zarr`) import. The steps are in `docs/developer/developer_notes.md` (Notebook hygiene, "Manual
   installer test before the final `v0.2.0`").
 - **Planned after preprocessing v0.4.0 is final: the preprocessing steps inside the CellPatcher
   notebook** (owner decision of 2026-11-02). Preprocessing is the essential first step, so the

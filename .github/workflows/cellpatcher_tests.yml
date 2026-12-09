@@ -2,7 +2,7 @@ name: Test Suite
 
 # CellPatcher's own CI. This file is not part of the LabConstrictor template: the template's
 # .template_sync migrations write only the files they name, so a template sync leaves it alone
-# (docs/developer_notes.md, "LabConstrictor template"). The template's own tests.yml runs only in
+# (docs/developer/developer_notes.md, "LabConstrictor template"). The template's own tests.yml runs only in
 # the template repository; this file has another name so that the two never meet.
 # tests/test_ci_workflow.py checks the jobs below.
 
@@ -37,6 +37,12 @@ jobs:
       - name: ADR 0014 gates against the base branch (G2)
         if: github.event_name == 'pull_request'
         run: python tools/gates/gates.py --check-against "origin/${{ github.base_ref }}"
+
+      # D1/D2: the README and docs/usage.md (MorphoBricks-Spec ADR 0016). Inactive, and passing, until
+      # tools/gates_register.toml says [documentation] adopted = true. S1 reads the release tags, which
+      # the full-history checkout above fetches.
+      - name: Documentation gates (D1/D2)
+        run: python -I tools/gates/documentation.py
 
   spec-pin:
     # The vendored Spec test material (tests/spec_fixtures, docs/vendoring.md of the Spec) must be what the
