@@ -4,7 +4,21 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
-## [Unreleased] - One route for the notebook, the command line and Python
+## [0.11.0] - 2026-12-09
+
+### Changed
+- Version updated from 0.10.0 to 0.11.0
+
+**Commit Details:**
+- Hash: [`d2fb9d48`](https://github.com/CellMigrationLab/CellPatcher/commit/d2fb9d48675bf7ae33dc4526c2714b0a7b7393f4)
+- Author: guijacquemet
+- Date: 2026-12-09 23:04:32 +0200
+- Message: Merge pull request #169 from CellMigrationLab/claude/release-version
+
+Release version bump: CellPatcher 0.11.0
+
+---
+## [0.11.0] - 2026-12-10 - One route for the notebook, the command line and Python
 
 **A major, breaking release.** The notebook, `cellpatcher run` and `cellpatcher.run_folder` now run
 the same steps with the same defaults: the notebook's export is `run_folder`, and the same settings
