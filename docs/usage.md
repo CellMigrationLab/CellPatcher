@@ -27,9 +27,10 @@ This installs CellPatcher with the MorphoBricks preprocessing and normalization 
 dependencies. The extras (the notebooks, OME-Zarr images, the PyTorch adapter and the tests) and an
 installation from a clone are on [Workflow, settings and installation](advanced/workflow.md#installation--local-development).
 
-The first analysis below needs the development version until the next release: v0.10.0 reads settings in an
-older form and has no `load_settings`. Until then, install CellPatcher from a clone
-([installation from a clone](advanced/workflow.md#installation--local-development)).
+The first analysis below needs the development version until the next release: v0.10.0 has no top-level
+`cellpatcher.load_settings` and reads settings in an older form (the mode is a section, not `common.mode`).
+Until then, install the development version instead of v0.10.0
+([the development version](advanced/workflow.md#installation--local-development)).
 
 ## Prepare your inputs
 

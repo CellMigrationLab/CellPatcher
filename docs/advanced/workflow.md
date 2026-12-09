@@ -125,6 +125,16 @@ See [Configuration reference](configuration_reference.md#settings-files).
   gates, against their shrink-only baselines `tools/code_rules_baseline.json` and
   `tools/gates_baseline.json`); `--rules` runs all but pytest.
 
+**The development version, until the next release:** the [first analysis](../usage.md) needs it, because
+v0.10.0 has no top-level `cellpatcher.load_settings`. Install it, not editable, into a new virtual environment:
+
+```bash
+python -m pip install "cellpatcher @ git+https://github.com/CellMigrationLab/CellPatcher.git@main"
+```
+
+An editable install (`pip install -e .` from a clone) also works, but the entry then cannot prove which code
+ran, and a rerun is refused with `ENTRY_IDENTITY_UNCERTAIN`.
+
 **A release, anywhere (Google Colab included):**
 
 ```bash
