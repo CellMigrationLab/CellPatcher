@@ -13,8 +13,9 @@ Normalization is **optional and off by default**. With it off, patches keep thei
 
 ## The workflow
 
-1. **Install** CellPatcher: the preprocessing (v0.10.0) and normalization (v0.10.0) bricks are core
-   dependencies. OME-Zarr images need the optional extra `pip install "cellpatcher[zarr]"` (the
+1. **Install** CellPatcher: the preprocessing (the v0.10.1 candidate, commit a6c5a24) and
+   normalization (the v0.11.0 candidate, commit 4a7f9f1; each commit replaced by its tag at
+   release) bricks are core dependencies. OME-Zarr images need the optional extra `pip install "cellpatcher[zarr]"` (the
    notebook's first cell installs it on Google Colab).
 2. **Describe the experiment and run the preprocessing notebook** on your experiment folder: publish
    its experiment description (`morphobricks.toml`: conditions, biological and technical repeats,

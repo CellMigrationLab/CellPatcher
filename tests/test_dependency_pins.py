@@ -125,19 +125,26 @@ def test_the_zarr_extra_installs_the_core_preprocessing_tag():
     assert _url(zarr) == _url(_by_name(core)["morphobricks-preprocessing"])
 
 
-def test_preprocessing_is_pinned_to_a_release_tag_not_a_commit():
-    # Stage 2 CP-1 pinned the v0.5.0 release-candidate commit until the tag existed; a commit pin
-    # is not a release, and every brick must spell the same URL (pip refuses two for one package).
+# Pin set P (the release candidates installed together, 9 December 2026): until the owner tags
+# them, preprocessing and normalization are pinned at their candidates' full commits. Each is
+# replaced by its release tag (preprocessing v0.10.1, normalization v0.11.0) once it exists, and
+# these two tests then assert that tag again. A commit pin is exact: the full 40-character SHA.
+PREPROCESSING_PIN = "a6c5a24f71aabaedf240b2b751fdb51b6d5bb5bc"
+NORMALIZATION_PIN = "4a7f9f115b6e61f83254d90110fb2290d0fa7cd5"
+
+
+def test_preprocessing_is_pinned_to_its_release_candidate_commit():
+    # Stage 2 CP-1 pinned the v0.5.0 release-candidate commit until the tag existed, as pin set P
+    # does now; every brick must spell the same URL (pip refuses two for one package).
     core, extras = _setup_requirements()
     for requirement in (_by_name(core)["morphobricks-preprocessing"], *extras["zarr"]):
         repository, ref = _url(requirement).rsplit("@", 1)
         assert repository == "git+https://github.com/CellMigrationLab/morphobricks-preprocessing", requirement
-        assert re.fullmatch(r"v\d+\.\d+\.\d+", ref), (
-            f"{requirement}: pin a release tag, not {ref!r}"
-        )
+        assert ref == PREPROCESSING_PIN, f"{requirement}: pin set P pins {PREPROCESSING_PIN}, not {ref!r}"
 
 
-def test_normalization_is_pinned_to_a_release_tag():
+def test_normalization_is_pinned_to_its_release_candidate_commit():
     core, _ = _setup_requirements()
-    ref = _url(_by_name(core)["morphobricks-normalization"]).rsplit("@", 1)[1]
-    assert re.fullmatch(r"v\d+\.\d+\.\d+", ref), f"normalization: pin a release tag, not {ref!r}"
+    repository, ref = _url(_by_name(core)["morphobricks-normalization"]).rsplit("@", 1)
+    assert repository == "git+https://github.com/CellMigrationLab/morphobricks-normalization.git"
+    assert ref == NORMALIZATION_PIN, f"normalization: pin set P pins {NORMALIZATION_PIN}, not {ref!r}"
