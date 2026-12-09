@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
-## [Unreleased] - One route for the notebook, the command line and Python
+## [0.11.0] - 2026-12-10 - One route for the notebook, the command line and Python
 
 **A major, breaking release.** The notebook, `cellpatcher run` and `cellpatcher.run_folder` now run
 the same steps with the same defaults: the notebook's export is `run_folder`, and the same settings

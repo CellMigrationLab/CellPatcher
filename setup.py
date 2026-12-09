@@ -2,7 +2,7 @@ from setuptools import find_packages, setup
 
 setup(
     name="cellpatcher",
-    version="0.10.0",
+    version="0.11.0",
     package_dir={"": "src"},
     packages=find_packages(where="src"),
     # The settings defaults (Spec ADR 0011), the pin of the vendored settings module and the entry's
