@@ -147,7 +147,7 @@ channels never share parameters (except the three channels of an RGB image).
 
 | `scope` | Parameters from | Typical use |
 |---|---|---|
-| `"biological_repeat"` (default) | One biological repeat in every condition, all its wells or dishes together | Correct day-to-day differences while keeping the differences between conditions |
+| `"biological_repeat"` (default) | One biological repeat in every condition, all its wells or dishes together | Reduce day-to-day differences while keeping the differences between conditions |
 | `"fov"` | All Z and T planes of the patch's source image (one field of view) | Correct per-image differences (exposure, illumination) |
 | `"plane"` | The patch's own Z and T plane of its source image | Correct differences between planes of one image (for example photobleaching over time) |
 | `"patch"` | The patch's own pixels | Cell-level normalization; no preprocessing table needed |
@@ -156,8 +156,9 @@ These are the scope words every MorphoBricks brick shares. The old word `"image"
 `"fov"` (in a setting, a settings or config file, a `run_config.json` or a `patches.csv` row), with
 a `DeprecationWarning`, and is never written.
 
-- **`biological_repeat` keeps the differences between conditions and removes the differences
-  between repeats.** The repeats are paired across conditions by the run's published experiment
+- **`biological_repeat` applies one rescaling per biological repeat, shared by its conditions,
+  which reduces intensity differences between repeats but does not guarantee they vanish;**
+  differences between the conditions of a repeat are not rescaled away. The repeats are paired across conditions by the run's published experiment
   description (each image's `repeat_group`; the derived `experiment_design.csv` is never read), where
   you also confirm that each repeat was prepared and acquired under the same circumstances. An
   image without a repeat group stops the run before any image is read. `pooling="conditions"` weighs

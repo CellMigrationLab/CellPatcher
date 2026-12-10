@@ -203,8 +203,9 @@ parameters, always per channel.
 - Every channel has its own parameters (the brick's `fit`), so channels never share them.
 - `normalization.pooling` (`biological_repeat` only): `"pixels"` (default) counts each pixel
   once; `"conditions"` weighs each condition of the repeat group equally.
-- `biological_repeat` keeps the differences between conditions within a repeat and removes
-  the differences between repeats; a repeat group without images from some condition is
+- `biological_repeat` applies one rescaling per biological repeat, shared by its conditions,
+  which reduces intensity differences between repeats but does not guarantee they vanish;
+  differences between the conditions of a repeat are not rescaled away; a repeat group without images from some condition is
   normalized with the conditions it has, with the brick's `repeat_missing_conditions` warning.
 - The `condition` and `technical_repeat` scopes were removed on 2026-10-28, without a
   deprecation period (normalization brick N29): a configuration or `run_config.json` naming
@@ -369,7 +370,7 @@ and suggests an action, in the preprocessing brick's style. Technical details go
 | Severity | Situations |
 |---|---|
 | Error (run blocked) | CSV missing for a CSV scope (biological_repeat, fov, plane); a preprocessing run `RunInputs` refuses, or a CSV, manifest or design other than the run's own (§5); any check of §5 failing; image without CSV rows at a CSV scope; a run without a published description (`A_DESCRIPTION_REQUIRED`), an image without a repeat group (`missing_repeat_group`) or with two (`repeat_group_conflict`) (§5); a removed scope (§7); an `image_type` other than the declared one (`Fov.image_type`), `"rgb"` with a method other than `"percentile"` or with `split_channels`, or `"rgb"` images that are not three 8- or 16-bit channels (§5, §6); merged channels or `repeat_to_rgb` under normalization (§3); plane over the memory limit; `"mask"`/`"bbox"` region outside `cell` mode; zero or non-finite scale, or no finite pixels, for a group; eager delivery over the memory limit; OME-Zarr input without `zarr` |
-| Warning (run continues) | Patches discarded without spread or finite pixels (§8, D8); approximate parameters; group statistics include background pixels (once per run); the `biological_repeat` scope (removes differences between repeats, keeps those between conditions); a repeat group without images from some condition; the old scope word `image` (read as `fov`, `DeprecationWarning`) |
+| Warning (run continues) | Patches discarded without spread or finite pixels (§8, D8); approximate parameters; group statistics include background pixels (once per run); the `biological_repeat` scope (one rescaling per biological repeat, shared by its conditions, reduces intensity differences between repeats but does not guarantee they vanish); a repeat group without images from some condition; the old scope word `image` (read as `fov`, `DeprecationWarning`) |
 
 ## 15. Deprecations
 
