@@ -69,7 +69,9 @@ def test_the_label_image_is_chosen_by_its_type(tmp_path):
     assert [(p.label_id, p.mask_file) for p in leaf.patches] == [(7, "a.ome.zarr/labels/nuclei")]
 
     config.matching.mask_type = None
-    with pytest.raises(ValueError, match=r"recorded 2 mask types \(cells, nuclei\); set matching.mask_type"):
+    with pytest.raises(
+        ValueError, match=r"recorded 2 mask types \(cells, nuclei\); set cell.mask_id .*, or common.matching.mask_type"
+    ):
         patch_run(tmp_path, config=config)
     config.matching.mask_type = "membranes"
     with pytest.raises(ValueError, match="'membranes' is not a mask type of the preprocessing run"):

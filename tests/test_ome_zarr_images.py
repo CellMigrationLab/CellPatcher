@@ -136,7 +136,7 @@ def test_cell_mode_matches_tiff_masks_to_stores(tmp_path):
 
 @needs_zarr
 @pytest.mark.parametrize("label_name, mask_type, outcome", [
-    ("cells", None, r"recorded 2 mask types \(cells, mask\); set matching.mask_type"),
+    ("cells", None, r"recorded 2 mask types \(cells, mask\); set cell.mask_id .*, or common.matching.mask_type"),
     ("cells", "mask", "a_mask.tif"),
     ("cells", "cells", "a.ome.zarr/labels/cells"),
 ])

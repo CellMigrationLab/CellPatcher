@@ -8,7 +8,8 @@
     cellpatcher check RUN_FOLDER (the same options): every check, nothing computed or written
 
 A wrapper of the Python steps (:mod:`cellpatcher.settings`, :func:`cellpatcher.run_folder`): ``settings
--o`` writes every setting with its default and help (``save_settings(default_settings(mode), FILE)``);
+-o`` writes every setting with its default and help (``settings_text(default_settings(mode))``, an off
+setting as a comment; not ``save_settings``, which leaves off settings out);
 ``run`` loads ``--settings`` (default: every default), applies each ``--set`` (``update_settings``)
 and patches the run folder. ``--set`` names a setting by its path, the value in TOML or a bare word:
 ``--set common.mode=grid``, ``--set grid.tile_size=64``, ``--set common.normalization.scope=fov``.
