@@ -23,8 +23,6 @@ Install the latest release, v0.11.0, into a new virtual environment:
 python -m pip install "cellpatcher @ git+https://github.com/CellMigrationLab/CellPatcher.git@v0.11.0"
 ```
 
-Upcoming release: v0.11.0 is not tagged yet.
-
 This installs CellPatcher with the MorphoBricks preprocessing and normalization bricks, which are core
 dependencies. The extras (the notebooks, OME-Zarr images, the PyTorch adapter and the tests) and an
 installation from a clone are on [Workflow, settings and installation](advanced/workflow.md#installation--local-development).
