@@ -345,7 +345,8 @@ parameters in `patches.csv`, to be normalized on load.
   delivered), and one `NormalizationWarning` lists them.
 - Warnings (`cellpatcher.normalization.NormalizationWarning`) say when parameters are approximate
   (float images), when group statistics include background, that the `biological_repeat` scope
-  removes differences between repeats and keeps those between conditions, and when a repeat group
+  applies one rescaling per biological repeat, shared by its conditions, which reduces intensity
+  differences between repeats but does not guarantee they vanish, and when a repeat group
   lacks some condition.
 
 **Delivery.** Every mode gives the same arrays for the same settings (raw files of resized or

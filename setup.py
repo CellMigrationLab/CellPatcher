@@ -31,8 +31,10 @@ setup(
         # it pins normalization v0.8.0, as v0.9.0 does.
         # v0.10.0 (the wave of Spec ADRs 0007, 0008, 0011 and 0012): run manifest version 6 with the
         # plane-histogram table in Parquet, the shared repeat groups, fit_scaling and border_labels.
+        # Pin set P (the release candidates installed together): the v0.10.1 candidate's full
+        # commit (integration/v0.10.1 with its normalization pin), replaced by the tag v0.10.1.
         "morphobricks-preprocessing @ git+https://github.com/CellMigrationLab/"
-        "morphobricks-preprocessing@v0.10.0",
+        "morphobricks-preprocessing@05e5f3f92af42ad44f1b9ea7c060ede2efc2d1b5",
         # CellPatcher imports the normalization brick directly (plane histograms,
         # the plane table, pooling, normalization parameters, SINGLE, the scope words), so it
         # declares it (owner decision D-h; tests/test_dependency_pins.py). v0.7.0 added
@@ -43,9 +45,10 @@ setup(
         # fov. It is ahead of the tag preprocessing v0.9.1 pins (v0.8.0) until preprocessing
         # re-pins in the same ADR 0011 wave. v0.10.0 (Spec ADR 0008): plane histograms schema 6,
         # plane_histograms.parquet and its content_sha256; the tag preprocessing
-        # v0.10.0 pins.
+        # v0.10.0 pins. Pin set P: the v0.11.0 candidate's full commit (normalization main), the
+        # commit the preprocessing candidate pins, replaced by the tag v0.11.0 once it exists.
         "morphobricks-normalization @ git+https://github.com/CellMigrationLab/"
-        "morphobricks-normalization.git@v0.10.0",
+        "morphobricks-normalization.git@81f6b6c6ac6691c652a1973bf9474919463f7c19",
         # plane_histograms.parquet (Spec ADR 0008 PQ8): the floor normalization requires, stated
         # explicitly as every brick that reads the plane histograms does; no upper bound.
         "pyarrow>=18",
@@ -91,7 +94,7 @@ setup(
         # is a core dependency.
         "zarr": [
             "morphobricks-preprocessing[zarr] @ git+https://github.com/CellMigrationLab/"
-            "morphobricks-preprocessing@v0.10.0",
+            "morphobricks-preprocessing@05e5f3f92af42ad44f1b9ea7c060ede2efc2d1b5",
         ],
     },
 )
