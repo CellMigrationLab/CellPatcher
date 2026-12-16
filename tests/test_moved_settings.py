@@ -13,7 +13,7 @@ from morphobricks_preprocessing import EntryError
 from cellpatcher import run_folder
 from cellpatcher.cli import main
 from cellpatcher.entry import SETTINGS_FILE
-from tests.test_entry import _cell, _run
+from tests.test_entry import GRID, _cell, _run
 
 
 def test_a_settings_file_of_cellpatcher_0_11_is_refused_one_line_per_moved_key(tmp_path):
@@ -64,3 +64,27 @@ def test_the_record_of_an_output_of_0_11_is_read_under_the_new_names(tmp_path):
     settings = again.record["settings"]
     assert settings["common.keep_border_objects"]["value"] is True and settings["entry.mask_id"]["value"] == "Cells"
     assert not {"cell.keep_border_objects", "cell.mask_id"} & set(settings)
+
+
+def test_the_record_of_a_0_11_grid_output_without_a_border_setting_is_replayed(tmp_path):
+    # CellPatcher 0.11 recorded cell.keep_border_objects in cell mode only: a grid record has none.
+    from morphobricks_preprocessing.entry_record import identity_digest
+
+    run = _run(tmp_path)
+    first = run_folder(run.output, tmp_path / "first", settings=GRID).output
+    record_path = first / "morphobricks_entry.json"
+    record = json.loads(record_path.read_text(encoding="utf-8"))
+    del record["settings"]["common.keep_border_objects"]
+    record["identity"] = identity_digest(record)
+    record_path.write_text(json.dumps(record), encoding="utf-8")
+    again = run_folder(run.output, tmp_path / "again", settings=first, check=True)
+    assert again.record["settings"]["common.keep_border_objects"]["value"] is False
+
+
+@pytest.mark.parametrize("mode", ["grid", "cell"])
+def test_entry_settings_are_recorded_in_cell_mode_only(tmp_path, mode):
+    run = _run(tmp_path)
+    settings = GRID if mode == "grid" else _cell()
+    settings = {**settings, "entry": {**settings.get("entry", {}), "object_set": "cells"}}
+    recorded = set(run_folder(run.output, settings=settings, check=True).record["settings"])
+    assert ({key for key in recorded if key.startswith("entry.")} == set()) is (mode == "grid")

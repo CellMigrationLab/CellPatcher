@@ -71,6 +71,16 @@ def message(problems: list[InvalidSetting]) -> str:
     return "\n".join(f"{problem.key}: {problem.reason}. {problem.fix}" for problem in problems)
 
 
+BORDER = "common.keep_border_objects"
+"""The border setting: recorded by every run since its move, by cell-mode runs only before it."""
+
+
 def renamed(recorded: Mapping[str, object]) -> dict[str, object]:
-    """Return recorded settings (``<section>.<key>`` -> value) under today's names."""
-    return {MOVED.get(key, key): value for key, value in recorded.items()}
+    """Return recorded settings (``<section>.<key>`` -> value) under today's names.
+
+    A grid, random or whole_fov output of 0.11 recorded no border setting: it had no effect there, so it is
+    read as its default, false.
+    """
+    found = {MOVED.get(key, key): value for key, value in recorded.items()}
+    found.setdefault(BORDER, False)
+    return found

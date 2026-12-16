@@ -10,6 +10,7 @@ import tomllib
 from dataclasses import MISSING, asdict, fields
 from importlib import resources
 
+import numpy as np
 import pytest
 from morphobricks_normalization import scope_words
 from morphobricks_normalization.settings import DEFAULT_PERCENTILE
@@ -143,6 +144,19 @@ def test_the_cell_only_settings_reach_the_config_in_cell_mode_only():
     assert grid.matching == CellPatcherConfig().matching
     again = cp_settings.settings_from_config(config)
     assert (again["cell"], again["entry"]) == (settings["cell"], settings["entry"])
+
+
+def test_the_binary_mask_policy_applies_in_cell_mode_only():
+    # Spec ADR 0013: [entry] is the cell mode's choice of objects; another mode keeps it unused, so an
+    # in-memory grid run is not refused for a policy it never applies.
+    settings = cp_settings.load_settings({"entry": {"binary_mask_policy": "connected_components"}})
+    assert cp_settings.config_from_settings(settings, "cell").cell.binary_mask_policy == "connected_components"
+    for mode in ("grid", "random", "whole_fov"):
+        assert cp_settings.config_from_settings(settings, mode).cell.binary_mask_policy is None, mode
+    image = np.zeros((16, 16), dtype=np.uint16)
+    grid = cp_settings.update_settings(settings, {"common": {"mode": "grid"}, "grid": {"tile_size": 8}})
+    result = cellpatcher.run_patching(image, settings=grid, image_metadata=[{"position_id": "fov1"}])
+    assert len(result.patches) == 4
 
 
 def test_the_border_setting_is_in_common_and_reaches_the_cell_config():

@@ -276,7 +276,7 @@ def settings_text(settings: Mapping) -> str:
     defaults = _defaults()
     lines = [
         "# CellPatcher settings: change what you need, then `cellpatcher run RUN_FOLDER --settings FILE`.",
-        "# Only [common] and the section of common.mode are used.",
+        "# Only [common] and the section of common.mode are used, and [entry] in cell mode.",
         f"settings_version = {_brick_settings.SETTINGS_VERSION}",
     ]
     for section, table in settings.items():
@@ -325,12 +325,10 @@ def config_from_settings(settings: Mapping, mode: str | None = None) -> CellPatc
     cell = {}
     for name, (table, field_name) in ENTRY_KEYS.items():
         value = settings.get(ENTRY, {}).get(name)
-        if value is None:
+        if value is None or mode != "cell":  # the choice of objects is the cell mode's only
             continue
-        if table == "cell":  # the config keeps the policy in every mode, as it kept [cell]
-            cell[field_name] = value
-        elif mode == "cell":
-            (common if table == COMMON else tables[table])[field_name] = value
+        target = common if table == COMMON else cell if table == "cell" else tables[table]
+        target[field_name] = value
     if BORDER in settings.get(COMMON, {}):
         cell["exclude_border"] = not settings[COMMON][BORDER]
     built = {name: kind(**tables[name]) for name, kind in SUB_TABLES.items()}
