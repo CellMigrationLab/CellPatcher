@@ -43,7 +43,7 @@ The detailed procedures are in the preprocessing
 
 For cell mode, each mask is a label image: each object has its own positive integer label and the background
 is 0. CellPatcher does not label masks: a mask the run describes as `binary` needs
-`cell.binary_mask_policy = "connected_components"`. Patching modes are 2D Y/X; Z>1 is refused under every
+`entry.binary_mask_policy = "connected_components"`. Patching modes are 2D Y/X; Z>1 is refused under every
 `z_policy` (project first with `morphobricks-preprocessing convert --project`), and time series are split with
 `common.t_policy` ([preprocessing guide](advanced/preprocessing.md)).
 
@@ -85,7 +85,7 @@ other sections are kept but not used.
 
 In `cell` mode, `cell.patch_size = "auto"` (the default) on a run folder is one side for every object, fitted
 to the largest object the run keeps; or give a side in pixels. Objects touching the image border get no patch
-unless `cell.keep_border_objects = true`. When the run recorded several mask types, choose one with
+unless `common.keep_border_objects = true`. When the run recorded several mask types, choose one with
 `common.matching.mask_type`.
 
 [Workflow, settings and installation](advanced/workflow.md#settings-load-change-run) explains the settings
@@ -122,7 +122,7 @@ MorphoCoverage, give `positions.csv` as the FOV table: it carries the run's repe
 - **`ENTRY_IDENTITY_UNCERTAIN`**: an editable install (`pip install -e .`) cannot prove its code identity, so
   it refuses to reuse or overwrite the output: give a new output folder (`run_folder(run, output)`).
 - **`A_MASK_NOT_INSTANCES`**: the mask is described as `binary`; set
-  `cell.binary_mask_policy = "connected_components"`, or write real instance labels.
+  `entry.binary_mask_policy = "connected_components"`, or write real instance labels.
 - **A Z-stack is refused**: Z>1 is refused under every `z_policy`; project it in preprocessing first.
 
 The [quick start](advanced/quick_start.md), the [normalization guide](advanced/normalization.md) (its

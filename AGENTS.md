@@ -248,15 +248,17 @@ CellPatcher-specific conventions:
   dataclasses, and the percentile and scope words equal to normalization's). Sections: `common`
   (`CommonConfig`'s fields plus the sub-tables `filters`, `export`, `extraction`, `matching`,
   `normalization`: only what every mode uses) and all four mode sections (`cell`, `grid`, `random`,
-  `whole_fov`: only what that mode uses; the cell-only config fields `common.object_set`,
-  `matching.mask_id`, `extraction.apply_mask`/`mask_fill_value` are written `cell.<name>`,
-  `settings.CELL_ONLY`, and reach the config in cell mode only), with the mode
+  `whole_fov`: only what that mode uses; the cell-only config fields
+  `extraction.apply_mask`/`mask_fill_value` are written `cell.<name>`, `settings.CELL_ONLY`, and reach
+  the config in cell mode only), the section `entry` (Spec ADR 0013: `mask_id`, `object_set`,
+  `binary_mask_policy`, `settings.ENTRY_KEYS`, cell mode only; keys of `[cell]` until 0.11, refused
+  there by `moved_settings` with the line to move, an earlier output's record renamed), with the mode
   as the setting `common.mode` (default `cell`; owner decision of 2026-12-05: one file, every
   setting; a declared setting, so the vendored module reads and writes the whole file). **Every route is the same: load the settings, change what is needed, patch a
   registered run folder** (`run_folder`; `cellpatcher run --settings FILE --set KEY=VALUE` and the
   notebook are wrappers; `run_patching(settings=...)` in memory). Facts of the run
   (`settings.NOT_SETTINGS`: axes, labels, paths, `extract_arrays`, `export.enabled`) are refused in
-  a settings file; the border choice is `cell.keep_border_objects`. `src/cellpatcher/_brick_settings.py` and its `.PIN` are the Spec's vendored module:
+  a settings file; the border choice is `common.keep_border_objects`. `src/cellpatcher/_brick_settings.py` and its `.PIN` are the Spec's vendored module:
   never edit them, re-vendor with the Spec's `tools/vendor_settings.py`
   (`tests/test_brick_settings_pin.py`). `save_default_config`, `save_config_for_mode`, `load_config`
   and `apply_overrides` were removed (owner decision of 2026-12-05); old config JSON files and every

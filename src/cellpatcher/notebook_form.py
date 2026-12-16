@@ -124,7 +124,7 @@ class CellControls:
         return cls(
             size=_choice("Patch size", CELL_SIZES, cell["patch_size"]),
             fixed=_int("Fixed size (pixels)", FIXED_SIZE, 1),
-            keep_border=_check("Keep objects touching the image border", cell["keep_border_objects"]),
+            keep_border=_check("Keep objects touching the image border", _defaults()["common"]["keep_border_objects"]),
             min_area=_int("Minimum object area (px)", cell["min_area"], 1),
             max_area=_int("Maximum object area (px, 0: none)", 0),
             apply_mask=_check("Blank the pixels outside the object (apply mask)"),
@@ -135,18 +135,24 @@ class CellControls:
         return [self.size, self.fixed, self.keep_border, self.min_area, self.max_area, self.apply_mask]
 
     def settings(self, dataset_size: Callable[[str], int | str]) -> dict:
-        """Return the cell settings; *dataset_size* gives a dataset statistic's size (``"auto"``: none yet)."""
+        """Return the ``[cell]`` settings; *dataset_size* gives a dataset statistic's size (``"auto"``: none yet).
+
+        The border box is ``common.keep_border_objects`` (:meth:`keep_border_objects`).
+        """
         choice = self.size.value
         size: int | str = choice if choice == "auto" else self.fixed.value
         if choice not in {"auto", "fixed"}:
             size = dataset_size(choice)
         return {
             "patch_size": size,
-            "keep_border_objects": self.keep_border.value,
             "min_area": self.min_area.value,
             "max_area": self.max_area.value or None,
             "apply_mask": self.apply_mask.value,
         }
+
+    def keep_border_objects(self) -> bool:
+        """Return the border box: ``common.keep_border_objects`` (Spec ADR 0013), used in cell mode."""
+        return bool(self.keep_border.value)
 
 
 @dataclass
@@ -321,6 +327,7 @@ class SettingsForm:
         changes = {
             "common": {
                 "mode": mode,
+                "keep_border_objects": self.cell.keep_border_objects(),
                 **self.planes.settings(summary),
                 "filters": {"min_mean_intensity": self.min_mean.value or None},
                 "extraction": {

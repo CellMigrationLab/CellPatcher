@@ -32,7 +32,7 @@ non-zero integer value is one object (an `instances` mask holding 0 and 1 is one
 mask.
 
 - **Run folder (`run_folder`):** a mask the run's description declares **`binary`** has no object IDs and is
-  refused (`A_MASK_NOT_INSTANCES`, before any pixel is read), unless `cell.binary_mask_policy =
+  refused (`A_MASK_NOT_INSTANCES`, before any pixel is read), unless `entry.binary_mask_policy =
   "connected_components"` is set (there is no default). The conversion is 8-connected and fixed: two blobs
   touching at a corner are one object. Preprocessing's `RunInputs.read_objects` applies it, a warning shows it,
   and `run_config.json` records it under `mask_conversions`. A policy on a mask that is not `binary` is a
@@ -50,21 +50,21 @@ Labels above the int32 maximum are refused.
 > region such as a tissue mask passed to cell mode therefore gives one large patch, without a refusal. Pass
 > instance labels (preprocessing's `label_binary` in memory, or its recorded `binary_to_instances`
 > conversion), or patch a run folder, where a mask declared `binary` is refused as objects unless
-> `cell.binary_mask_policy` is set.
+> `entry.binary_mask_policy` is set.
 
-Key parameters, all in the `[cell]` section of the settings:
+Key parameters, in the `[cell]` section of the settings unless the table names another:
 
 | Setting | Meaning | Config field (`config=`) |
 |---|---|---|
 | `patch_size` | Side of the square patch, or `"auto"` | `CellConfig.patch_size` |
-| `keep_border_objects` | Keep objects touching the image border (default `false`) | `CellConfig.exclude_border` (its inverse) |
+| `common.keep_border_objects` | Keep objects touching the image border (default `false`) | `CellConfig.exclude_border` (its inverse) |
 | `center_on` | `bbox_center` or `centroid` | `CellConfig.center_on` |
 | `min_area` / `max_area` | Object area limits (px²) | `CellConfig.min_area` / `max_area` |
-| `binary_mask_policy` | Run folder only: `connected_components` for a `binary` mask | `CellConfig.binary_mask_policy` |
-| `mask_id` | Run folder: the description's mask ID of the objects | `MatchConfig.mask_id` |
+| `entry.binary_mask_policy` | Run folder only: `connected_components` for a `binary` mask | `CellConfig.binary_mask_policy` |
+| `entry.mask_id` | Run folder: the description's mask ID of the objects | `MatchConfig.mask_id` |
 | `apply_mask` | Blank the pixels outside the object | `ExtractionConfig.apply_mask` |
 | `mask_fill_value` | Value `apply_mask` writes | `ExtractionConfig.mask_fill_value` |
-| `object_set` | The object set's name in `patch_id` | `CommonConfig.object_set` |
+| `entry.object_set` | The object set's name in `patch_id` | `CommonConfig.object_set` |
 
 Masks have one label layer. An in-memory label array may have a C axis of length 1 (named in
 `common.mask_axes` of a config); a mask of several layers is refused, never one layer chosen by its position.
@@ -84,9 +84,9 @@ Notes:
 Common pitfalls:
 
 - Wrong `image_axes` / `mask_axes` (in-memory configs).
-- Passing a binary mask: give instance labels in memory (a 0/1 integer array is one object); on a run folder declare it `binary` and set `cell.binary_mask_policy = "connected_components"` (whose computed labels are not the mask's values).
+- Passing a binary mask: give instance labels in memory (a 0/1 integer array is one object); on a run folder declare it `binary` and set `entry.binary_mask_policy = "connected_components"` (whose computed labels are not the mask's values).
 - Picking a global patch size without scanning first.
-- Expecting border-touching objects with `keep_border_objects = false` (the default): it skips objects whose *bounding boxes* touch the image border, not patches.
+- Expecting border-touching objects with `common.keep_border_objects = false` (the default): it skips objects whose *bounding boxes* touch the image border, not patches.
 
 ### Cell mode figure
 

@@ -282,7 +282,7 @@ def _refusal_issue(refusal: object, ids: tuple[str, ...], region_id: str | None 
     else:
         setting = (
             f"The random-mode sampling mask (matching.mask_type) {refusal.subject!r}" if refusal.subject == region_id
-            else f"The cell-mode object set (matching.mask_id) {refusal.subject!r}"
+            else f"The cell-mode object set (entry.mask_id; config matching.mask_id) {refusal.subject!r}"
         )
         hint = _MASK_HINTS.get(refusal.code, "See the message; the run's description declares its masks.")
         if refusal.code == "A_MASK_NOT_INSTANCES" and "parent_labels" in refusal.message:
@@ -292,7 +292,8 @@ def _refusal_issue(refusal: object, ids: tuple[str, ...], region_id: str | None 
 
 _MASK_HINTS = {
     "A_MASK_NOT_INSTANCES": (
-        "A binary mask has no object identity. Set cell.binary_mask_policy='connected_components' to have the "
+        "A binary mask has no object identity. Set entry.binary_mask_policy = \"connected_components\" "
+        "(config: cell.binary_mask_policy) to have the "
         "preprocessing run convert it to its 8-connected components for this run (recorded in run_config.json "
         "under mask_conversions), or use an instances mask."
     ),
@@ -306,7 +307,7 @@ _MASK_HINTS = {
 
 _PARENT_LABELS_HINT = (
     "A parent_labels (grouped) mask is never an object set and is never converted (no binary_mask_policy applies). "
-    "Name an instances mask of the run's description as the cell-mode objects (matching.mask_id)."
+    "Name an instances mask of the run's description as the cell-mode objects (entry.mask_id; config matching.mask_id)."
 )
 
 
@@ -402,7 +403,8 @@ def _cell_mask_id(config: CellPatcherConfig, inputs: RunInputs, mask_type: str |
     if len(ids) != 1:
         raise ValueError(
             f"The run's description declares {len(ids)} masks of source type {mask_type!r} "
-            f"({', '.join(ids) or 'none'}): set matching.mask_id to the description's mask ID of the object set."
+            f"({', '.join(ids) or 'none'}): set entry.mask_id (config matching.mask_id) to the description's mask ID "
+            "of the object set."
         )
     return ids[0]
 

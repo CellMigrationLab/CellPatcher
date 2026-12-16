@@ -29,8 +29,8 @@ settings). The command line and the notebook are thin wrappers around the Python
 
 In `cell` mode, `cell.patch_size = "auto"` (the default) on a run folder is one side for every
 object, fitted to the largest object the run keeps; or give a side in pixels. Objects touching the
-image border get no patch unless `cell.keep_border_objects = true`. CellPatcher does not label
-masks: a mask the run describes as `binary` needs `cell.binary_mask_policy = "connected_components"`.
+image border get no patch unless `common.keep_border_objects = true`. CellPatcher does not label
+masks: a mask the run describes as `binary` needs `entry.binary_mask_policy = "connected_components"`.
 Every mode's settings, and the columns each patch records, are in the
 [Configuration reference](docs/advanced/configuration_reference.md).
 

@@ -2,10 +2,6 @@
  "cell.apply_mask": {
   "type": "boolean"
  },
- "cell.binary_mask_policy": {
-  "required": "never",
-  "type": "string"
- },
  "cell.center_on": {
   "allowed": [
    "bbox_center",
@@ -13,15 +9,8 @@
   ],
   "type": "string"
  },
- "cell.keep_border_objects": {
-  "type": "boolean"
- },
  "cell.mask_fill_value": {
   "type": "number"
- },
- "cell.mask_id": {
-  "required": "never",
-  "type": "string"
  },
  "cell.max_area": {
   "required": "never",
@@ -29,10 +18,6 @@
  },
  "cell.min_area": {
   "type": "integer"
- },
- "cell.object_set": {
-  "required": "never",
-  "type": "string"
  },
  "cell.patch_size": {
   "help": "An integer side (px), or \"auto\": the run's crop extent (Spec ADR 0012 FP3), fitted by the entry and recorded next to it as cell.patch_size_fitted (owner decision B1 Q8 of 2 December 2026). Declared integer (one type per setting); the entry accepts the text \"auto\" (cellpatcher.entry.with_patch_size).",
@@ -46,6 +31,9 @@
  },
  "common.filters": {
   "type": "table"
+ },
+ "common.keep_border_objects": {
+  "type": "boolean"
  },
  "common.matching": {
   "type": "table"
@@ -96,6 +84,18 @@
    "first",
    "select"
   ],
+  "type": "string"
+ },
+ "entry.binary_mask_policy": {
+  "required": "never",
+  "type": "string"
+ },
+ "entry.mask_id": {
+  "required": "never",
+  "type": "string"
+ },
+ "entry.object_set": {
+  "required": "never",
   "type": "string"
  },
  "grid.include_partial": {
