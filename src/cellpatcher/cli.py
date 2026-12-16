@@ -85,7 +85,7 @@ def _settings_of(arguments: argparse.Namespace) -> object:
     """
     from morphobricks_preprocessing.entry_errors import InvalidSetting, entry_setting_invalid
 
-    from cellpatcher.entry import given_settings
+    from cellpatcher.entry import given_settings, refuse_moved_changes
     from cellpatcher.settings import update_settings
 
     given = arguments.settings
@@ -95,7 +95,12 @@ def _settings_of(arguments: argparse.Namespace) -> object:
         return given
     loaded = given_settings(given)
     try:
-        return update_settings(loaded, changes_of(arguments.set))
+        changes = changes_of(arguments.set)
+    except ValueError as exc:
+        raise entry_setting_invalid([InvalidSetting("settings", str(exc), "Correct the settings.")]) from exc
+    refuse_moved_changes(changes)  # one line per key, each the --set to write instead
+    try:
+        return update_settings(loaded, changes)
     except (ValueError, TypeError) as exc:
         raise entry_setting_invalid([InvalidSetting("settings", str(exc), "Correct the settings.")]) from exc
 

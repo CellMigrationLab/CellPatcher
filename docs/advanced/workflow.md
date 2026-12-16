@@ -61,13 +61,16 @@ with its default and help (the defaults are in `src/cellpatcher/defaults.toml`).
 
 | Section | What it holds |
 |---|---|
-| `[common]` | What every mode uses: `mode` (`cell`, `grid`, `random` or `whole_fov`; default `cell`), `z_policy`, `z_index`, `t_policy`, `t_index` |
+| `[common]` | What every mode uses: `mode` (`cell`, `grid`, `random` or `whole_fov`; default `cell`), `z_policy`, `z_index`, `t_policy`, `t_index`, `keep_border_objects` (used in cell mode) |
 | `[common.filters]`, `[common.export]`, `[common.extraction]`, `[common.matching]`, `[common.normalization]` | The sub-tables every mode uses |
+| `[entry]` | How a run picks the cell mode's objects: `mask_id`, `object_set`, `binary_mask_policy` (cell mode only) |
 | `[cell]`, `[grid]`, `[random]`, `[whole_fov]` | What only that mode uses |
 
 `[common]` plus the mode's section is one run's settings; the other sections are kept but not used.
-The cell-only settings are in `[cell]`: `object_set`, `mask_id`, `apply_mask`, `mask_fill_value` and
-`keep_border_objects`.
+The cell-only settings are in `[cell]` (`apply_mask`, `mask_fill_value`, ...), the choice of objects
+in `[entry]`, and the border choice is `common.keep_border_objects` (Spec ADR 0013). A file of
+v0.11.0 or earlier that still has these keys in `[cell]` is refused, one line per key naming where
+to move it; `cellpatcher settings -o FILE` writes a new file.
 
 ```python
 from cellpatcher import load_settings, run_folder, save_settings, update_settings

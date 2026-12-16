@@ -36,7 +36,8 @@ changes; everything else is the default.
 
 | Section | Holds |
 |---|---|
-| `[common]` | What every mode uses: `mode`, `z_policy`, `z_index`, `t_policy`, `t_index` and the sub-tables `filters`, `export`, `extraction`, `matching`, `normalization` |
+| `[common]` | What every mode uses: `mode`, `z_policy`, `z_index`, `t_policy`, `t_index`, `keep_border_objects` and the sub-tables `filters`, `export`, `extraction`, `matching`, `normalization` |
+| `[entry]` | How a run picks the cell mode's objects: `mask_id`, `object_set`, `binary_mask_policy`. Used in cell mode only |
 | `[cell]`, `[grid]`, `[random]`, `[whole_fov]` | What only that mode uses. Only the section of `common.mode` is used; the others are kept and checked |
 
 ```toml
@@ -57,12 +58,14 @@ With `--set`, a key is a dotted path and a value is TOML or a bare word:
 `--set common.mode=grid --set grid.tile_size=64 --set common.normalization.scope=fov`.
 
 - The mode is `common.mode`. A top-level `mode` is refused.
-- A setting with no default (`extraction.output_size`, `matching.mask_type`, `cell.max_area`, ...)
+- A setting with no default (`extraction.output_size`, `matching.mask_type`, `cell.max_area`,
+  `entry.mask_id`, ...)
   is off. It is absent until set, and setting it to `None` turns it off again.
 - An explicit `None` that is not a default (`random.seed = None`, unseeded) cannot be written in
   TOML: save that file as `.json`.
-- The cell-only settings `object_set`, `mask_id`, `apply_mask` and `mask_fill_value` are written in
-  `[cell]`; under `[common]` they are refused, naming `[cell]`. They are used in cell mode only.
+- The cell-only settings `apply_mask` and `mask_fill_value` are written in `[cell]`, and the choice
+  of objects (`mask_id`, `object_set`, `binary_mask_policy`) in `[entry]`; under `[common]` they are
+  refused, naming their section. They are used in cell mode only.
 
 ### Settings functions
 
@@ -86,7 +89,7 @@ refused, naming why (`settings.NOT_SETTINGS`):
   `run_patching(settings=...)` keeps the arrays in memory.
 - `common.normalization.plane_histograms`, `manifest`, `experiment_root`, `masks_root`: the run
   folder's own.
-- `cell.exclude_border`: write `cell.keep_border_objects` (its inverse).
+- `cell.exclude_border`: write `common.keep_border_objects` (its inverse).
 
 In memory, `run_patching(..., config=CellPatcherConfig(...))` is the alternative to `settings=`,
 only for what settings cannot express: arrays whose axes are not `YX` (`common.image_axes`,
@@ -97,11 +100,26 @@ only for what settings cannot express: arrays whose axes are not `YX` (`common.i
 
 `load_settings` also reads an old config JSON file and a `run_config.json`, both version 2
 (`"run_config_version": 2`), as settings: what is not a setting is left out, `exclude_border`
-becomes `keep_border_objects`, the cell-only fields move to `[cell]`, and the scope word `image` is
+becomes `common.keep_border_objects`, the choice of objects moves to `[entry]` and the other
+cell-only fields to `[cell]`, and the scope word `image` is
 read as `fov`. A settings file holding only one mode section and no `common.mode` takes that mode.
 Settings files of v0.10.0 (TOML without `common.mode`, holding run facts) and v0.10.0 output
 folders given as `--settings` are refused: write a new file with `cellpatcher settings -o FILE` and
 copy the values over.
+
+**Settings files of v0.11.0 and earlier** hold `keep_border_objects`, `mask_id`, `object_set` and
+`binary_mask_policy` in `[cell]`. Such a file, mapping or `--set` is refused
+(`ENTRY_SETTING_INVALID`), one line per key, naming the line to move:
+
+| Was | Is now |
+|---|---|
+| `cell.keep_border_objects` | `common.keep_border_objects` |
+| `cell.mask_id` | `entry.mask_id` |
+| `cell.object_set` | `entry.object_set` |
+| `cell.binary_mask_policy` | `entry.binary_mask_policy` |
+
+The values and their meaning are unchanged. An earlier output folder given as `--settings` is still
+read: its recorded settings are read under the new names.
 
 ---
 
@@ -152,6 +170,7 @@ Folder rules (layout, empty folders, links, system files) are the preprocessing 
 | `z_index` | off | integer ≥ 0 | Z plane for `z_policy = "select"` |
 | `t_policy` | `"keep"` | `keep`, `all`, `first`, `select` | How a T axis becomes 2-D planes |
 | `t_index` | off | integer ≥ 0 | Time point for `t_policy = "select"` |
+| `keep_border_objects` | `false` | `true`, `false` | Cell mode: keep objects that touch the image border |
 
 **Plane policies.** `"keep"` keeps every plane in each patch. `"all"` makes one patch per plane
 (`t` set, a `t<NNNN>` level in `patch_id`). `"first"` and `"select"` (with `z_index`/`t_index`)
@@ -271,7 +290,7 @@ The image's folders are its path below the experiment folder; the image name is 
 Names are compared ignoring case. The masks folder may not be inside the experiment folder. The
 preprocessing run refuses an ambiguous mask, a mask with unusable axes or non-integer pixels, and two
 masks of one type for one image. CellPatcher refuses an image without a mask of the type when it
-reads masks. The cell mode's mask ID is [`cell.mask_id`](#cell).
+reads masks. The cell mode's mask ID is [`entry.mask_id`](#entry).
 
 ---
 
@@ -381,32 +400,20 @@ where a moved experiment is, for `run_patching` at these scopes only.
 
 ---
 
-## `[cell]`
+## `[entry]`
 
-Patches centred on each object of an instance mask. A mask is required.
+How a run picks the cell mode's objects (Spec ADR 0013: one `[entry]` section in every brick). Used
+in cell mode only; the other modes keep it unused.
 
 | Setting | Default | Allowed values | Description |
 |---|---|---|---|
-| `patch_size` | `"auto"` | a side in px, or `auto` | Side of the square patch around each object |
-| `center_on` | `"bbox_center"` | `bbox_center`, `centroid` | Where each patch is centred |
-| `keep_border_objects` | `false` | `true`, `false` | Keep objects that touch the image border |
-| `min_area` | `1` | integer ≥ 1 | Smallest object area kept (px²) |
-| `max_area` | off | integer ≥ `min_area` | Largest object area kept (px²) |
-| `binary_mask_policy` | off | `connected_components` | Turn a mask the run describes as `binary` into objects |
-| `object_set` | off | letters, digits, `.`, `_`, `-` | Name of the object set (`object_set` column, `patch_id` level) |
 | `mask_id` | off | a mask ID of the run's description | The mask whose objects are patched |
-| `apply_mask` | `false` | `true`, `false` | Blank the pixels outside each patch's object |
-| `mask_fill_value` | `0.0` | a number | Value of the pixels `apply_mask` blanks |
-
-**`patch_size = "auto"`.** On a run folder, `auto` is one side for every object: the largest side
-of the objects the run keeps (by the border and area settings), over every FOV. It is recorded as
-`cell.patch_size_fitted` in `morphobricks_entry.json` and as `patch_size_fit` in
-`run_config.json`. In memory (`run_patching`), `auto` sizes each patch to its own object.
-`scan_cell_patch_size()` suggests a fixed size.
+| `object_set` | off | letters, digits, `.`, `_`, `-` | Name of the object set (`object_set` column, `patch_id` level) |
+| `binary_mask_policy` | off | `connected_components` | Turn a mask the run describes as `binary` into objects |
 
 **Masks.** An `instances` mask is used as given; each non-zero integer is one object. A mask the
 run's description declares `binary` is refused (`A_MASK_NOT_INSTANCES`) unless
-`binary_mask_policy = "connected_components"`: then preprocessing labels it (8-connected), a
+`entry.binary_mask_policy = "connected_components"`: then preprocessing labels it (8-connected), a
 `UserWarning` says so, and `run_config.json` records the conversion under `mask_conversions`. A
 `parent_labels` (grouped) mask is never an object set. In memory a mask must be a plain integer
 NumPy array, used as stored, and `binary_mask_policy` is refused. Labels above the int32 maximum, or
@@ -418,6 +425,27 @@ some image lacks, is refused before any read (`A_SCOPE_INCOMPLETE`).
 
 **`object_set`.** Off: the mask ID the run bound (in memory: `"mask"`). `image_metadata[i]["object_set"]`
 wins over the setting.
+
+---
+
+## `[cell]`
+
+Patches centred on each object of an instance mask. A mask is required.
+
+| Setting | Default | Allowed values | Description |
+|---|---|---|---|
+| `patch_size` | `"auto"` | a side in px, or `auto` | Side of the square patch around each object |
+| `center_on` | `"bbox_center"` | `bbox_center`, `centroid` | Where each patch is centred |
+| `min_area` | `1` | integer ≥ 1 | Smallest object area kept (px²) |
+| `max_area` | off | integer ≥ `min_area` | Largest object area kept (px²) |
+| `apply_mask` | `false` | `true`, `false` | Blank the pixels outside each patch's object |
+| `mask_fill_value` | `0.0` | a number | Value of the pixels `apply_mask` blanks |
+
+**`patch_size = "auto"`.** On a run folder, `auto` is one side for every object: the largest side
+of the objects the run keeps (by `common.keep_border_objects` and the area settings), over every
+FOV. It is recorded as `cell.patch_size_fitted` in `morphobricks_entry.json` and as
+`patch_size_fit` in `run_config.json`. In memory (`run_patching`), `auto` sizes each patch to its own object.
+`scan_cell_patch_size()` suggests a fixed size.
 
 **`apply_mask`** sets the pixels outside the patch's own label to `mask_fill_value`, before resizing
 and export.
@@ -616,7 +644,7 @@ in-memory image with neither `position_id` nor `image_file` is refused. A file h
 images or series (an OME-Zarr plate, a multi-series TIFF) is refused.
 
 **`object_set`** (cell mode; empty otherwise): `image_metadata[i]["object_set"]`, else
-`cell.object_set`, else the mask ID the run's description bound, else (in memory only) `"mask"`.
+`entry.object_set`, else the mask ID the run's description bound, else (in memory only) `"mask"`.
 
 **`patch_id` grammar.** Levels are joined by `/`; absent levels are left out:
 

@@ -289,7 +289,7 @@ def test_run_patching_rejects_non_config_instance():
 def test_the_settings_file_holds_the_mode_common_and_every_mode_section(tmp_path, mode):
     out = cp_settings.save_settings(cp_settings.default_settings(mode), tmp_path / f"{mode}.json")
     data = json.loads(out.read_text())
-    assert list(data) == ["settings_version", "common", "cell", "grid", "random", "whole_fov"]
+    assert list(data) == ["settings_version", "common", "entry", "cell", "grid", "random", "whole_fov"]
     assert data["common"]["mode"] == mode
     for sub_table in ("filters", "export", "extraction", "matching", "normalization"):
         assert sub_table in data["common"]

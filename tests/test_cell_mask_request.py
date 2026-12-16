@@ -101,7 +101,7 @@ def test_v08_p27_a_b_c_binary_region_as_objects(v08, tmp_path, monkeypatch):
             _tree(v08, _cell_config(v08.output, tmp_path / "a", mask_id="TumorRegion"))
     assert _codes(raised) == ["A_MASK_NOT_INSTANCES"]
     assert raised.value.issues[0].message == str(refuse_not_instances("TumorRegion", declared="binary"))
-    assert "binary_mask_policy='connected_components'" in raised.value.issues[0].action
+    assert 'entry.binary_mask_policy = "connected_components"' in raised.value.issues[0].action
     assert not (tmp_path / "a").exists()
 
     # (b) with the per-request conversion: read by RunInputs.read_objects, the record copied.

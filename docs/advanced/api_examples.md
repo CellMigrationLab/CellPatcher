@@ -105,8 +105,8 @@ patch_size = summary.recommended_size("p95") or summary.recommended_size("max")
 # If the dataset has no included objects, both return 0: check patch_size before using it.
 
 settings = update_settings(load_settings(), {
-    "common": {"mode": "cell", "extraction": {"output_size": 224}},
-    "cell": {"patch_size": patch_size, "keep_border_objects": False, "min_area": 5, "apply_mask": True},
+    "common": {"mode": "cell", "keep_border_objects": False, "extraction": {"output_size": 224}},
+    "cell": {"patch_size": patch_size, "min_area": 5, "apply_mask": True},
 })
 
 result = run_patching(image, labels, settings=settings, image_metadata=[{"position_id": "fov1"}])

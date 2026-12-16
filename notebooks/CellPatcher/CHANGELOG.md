@@ -4,6 +4,30 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [Unreleased] - Settings: the border in [common], the choice of objects in [entry] (Spec ADR 0013)
+
+**Breaking: settings files of v0.11.0 and earlier must be changed once.** Every MorphoBricks brick
+now keeps how a run on a folder picks its objects in one section, `[entry]`, and the border choice in
+`[common]`.
+
+### Changed
+- `cell.keep_border_objects` is now `common.keep_border_objects`.
+- `cell.mask_id`, `cell.object_set` and `cell.binary_mask_policy` are now `entry.mask_id`,
+  `entry.object_set` and `entry.binary_mask_policy`. They are still used in cell mode only.
+- The names, values and meaning are unchanged; the other keys of `[cell]` stay.
+- The output's record (`morphobricks_entry.json`) and `settings_used.toml` use the new names.
+
+### How to update a settings file
+- Move each line to its new section, for example `keep_border_objects = true` from `[cell]` to
+  `[common]`, and `mask_id = "Cells"` from `[cell]` to a new `[entry]` section.
+- Or write a new file with `cellpatcher settings -o FILE` and copy your values over.
+- An old file, mapping or `--set` is refused (`ENTRY_SETTING_INVALID`), one line per key, naming
+  the line to move (with `--set`, the `--set` to write instead). Nothing is read in part.
+- An earlier output folder given as `--settings` still works: its recorded settings are read under
+  the new names.
+- The `CellPatcherConfig` fields (`CellConfig.exclude_border`, `CellConfig.binary_mask_policy`,
+  `MatchConfig.mask_id`, `CommonConfig.object_set`) did not change.
+
 ## [0.11.0] - 2026-12-09
 
 ### Changed

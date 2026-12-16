@@ -24,7 +24,7 @@ from cellpatcher.entry import SETTINGS_FILE, declaration
 from cellpatcher.orchestration import patch_run
 from cellpatcher.settings import config_from_settings, default_settings, load_settings
 
-SECTIONS = ("common", "cell", "grid", "random", "whole_fov")
+SECTIONS = ("common", "entry", "cell", "grid", "random", "whole_fov")
 
 CELLS = {"mask_id": "Cells"}
 VALID = Path(__file__).parent / "spec_fixtures" / "fixtures" / "valid"
@@ -33,9 +33,15 @@ GRID = {"settings_version": 1, "common": {"mode": "grid"}, "grid": {"tile_size":
 
 
 def _cell(**cell):
-    """Cell settings on the run's Cells mask; a 9 px side unless *cell* says otherwise."""
-    values = {"patch_size": 9, "center_on": "bbox_center", "min_area": 1, **CELLS, **cell}
-    return {"settings_version": 1, "common": {"mode": "cell"}, "cell": values}
+    """Cell settings on the run's Cells mask; a 9 px side unless *cell* says otherwise.
+
+    Each key goes to its section: the border to ``[common]``, the choice of objects to ``[entry]`` (Spec ADR 0013).
+    """
+    values = {"patch_size": 9, "center_on": "bbox_center", "min_area": 1, **cell}
+    common = {"mode": "cell", **{key: values.pop(key) for key in ("keep_border_objects",) if key in values}}
+    own = ("mask_id", "object_set", "binary_mask_policy")
+    entry = {**CELLS, **{key: values.pop(key) for key in own if key in values}}
+    return {"settings_version": 1, "common": common, "entry": entry, "cell": values}
 
 
 def _run(tmp_path, name="v07", masks=("Nuclei", "Cells")):
@@ -269,8 +275,8 @@ def test_e5_every_setting_of_the_file_is_declared():
     full = declaration()
     settings = default_settings()
     declared = {f"{section}.{key}" for section in SECTIONS for key in settings[section]}
-    off = {"common.z_index", "common.t_index", "cell.object_set", "cell.mask_id", "cell.max_area",
-           "cell.binary_mask_policy", "random.min_mask_fraction"}
+    off = {"common.z_index", "common.t_index", "entry.object_set", "entry.mask_id", "cell.max_area",
+           "entry.binary_mask_policy", "random.min_mask_fraction"}
     assert set(full.settings) == declared | off
     assert set(settings) - {"settings_version", "mode"} == set(SECTIONS)
 
@@ -278,7 +284,7 @@ def test_e5_every_setting_of_the_file_is_declared():
 def test_e5_the_border_setting_is_keep_border_objects(tmp_path):
     run = _run(tmp_path)
     result = run_folder(run.output, settings=_cell(), check=True)
-    assert result.record["settings"]["cell.keep_border_objects"]["value"] is False
+    assert result.record["settings"]["common.keep_border_objects"]["value"] is False
     assert not result.output.exists()  # check: nothing written
     settings = _cell()
     with pytest.raises(EntryError) as error:
@@ -430,7 +436,7 @@ def test_e6_a_changed_border_or_area_setting_with_auto_is_another_output(tmp_pat
     assert not run_folder(output, settings=settings).reused
     assert run_folder(output, settings=settings).reused
     with pytest.raises(EntryError) as error:
-        run_folder(output, settings=_with(settings, "cell", keep_border_objects=True))
+        run_folder(output, settings=_with(settings, "common", keep_border_objects=True))
     assert error.value.code == "ENTRY_OUTPUT_EXISTS"
     assert "settings.cell.patch_size_fitted" in str(error.value) and "keep_border_objects" in str(error.value)
 
