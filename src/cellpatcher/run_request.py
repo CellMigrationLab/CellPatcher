@@ -1,7 +1,7 @@
 """What a file run asks of its preprocessing run's resolver, and the cell-mode object set (layer: orchestration).
 
 Spec ADR 0002 (the shared resolver) and ADR 0005 (one policy for binary masks, resolver
-contract version 3): CellPatcher does not interpret the experiment description itself. A file
+contract version 5): CellPatcher does not interpret the experiment description itself. A file
 run builds one ``Request`` and reads through the ``FovSelection``s:
 
 - the channel IDs ``extraction.split_channels`` names, which every image must have (``A_SCOPE_INCOMPLETE``
@@ -58,8 +58,8 @@ PREPROCESSING_COMMAND = (
     "(leave out --masks without masks), or the preprocessing notebook"
 )
 
-SUPPORTED_RESOLVER_VERSIONS = frozenset({3})
-"""The resolver contract versions this CellPatcher reads (Spec ADR 0005 BM10): exactly 3, never ">= 3"."""
+SUPPORTED_RESOLVER_VERSIONS = frozenset({5})
+"""The resolver contract versions this CellPatcher reads (Spec ADR 0005 BM10): exactly 5, never ">= 5"."""
 
 CONNECTED_COMPONENTS_MESSAGE = (
     "{mask_id!r}: the binary mask is converted to objects by connected_components (8-connected), as the "

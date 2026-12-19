@@ -261,8 +261,10 @@ def test_check_images_compares_the_axes_of_an_ome_zarr_image(tmp_path):
         check_images(load_plane_statistics(output / mbn.OUTPUT_FILENAME), {"control/a.ome.zarr": "TYX"},
                      experiment_root=root)
     (issue,) = error_info.value.issues
-    assert issue.code == "axis_mapping_mismatch"
-    assert "control/a.ome.zarr: given TYX, preprocessing ZYX" in issue.message
+    # preprocessing v0.11.0 (manifest version 7) refuses a manifest whose roles disagree with its
+    # own shape and counts when the run is opened, before CellPatcher's axis comparison is reached.
+    assert issue.code == "preprocessing_run_refused"
+    assert "records z_count = 1, but its shape and roles give 3" in issue.message
 
 
 @needs_preprocessing
