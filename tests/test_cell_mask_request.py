@@ -1,7 +1,7 @@
 """Cell mode asks the resolver for its object set by mask ID (CP-2; Spec P27, P28, ADR 0002, ADR 0005).
 
 A file run in ``mode="cell"`` builds ``Request(channel_ids, (MaskRequest(<mask ID>, "objects",
-cell.binary_mask_policy),))``, checks the resolver's contract version (exactly 3, Spec ADR 0005
+cell.binary_mask_policy),))``, checks the resolver's contract version (exactly 5, Spec ADR 0005
 BM10), and reads the object set's planes with preprocessing's ``RunInputs.read_objects``:
 
 - an ``instances`` mask as stored (D47: an ``instances`` mask holding 0 and 1 is one object);
@@ -338,7 +338,7 @@ def _resolver_of_version(monkeypatch, version):
     monkeypatch.setattr(RunInputs, "resolve_request", resolve_request)
 
 
-@pytest.mark.parametrize("version", [2, 4])
+@pytest.mark.parametrize("version", [2, 3, 4])
 def test_f13_a_resolver_of_another_contract_version_is_refused_before_any_read(v08, tmp_path, monkeypatch, version):
     from morphobricks_normalization.contracts import refuse_resolver_version
 
@@ -350,8 +350,8 @@ def test_f13_a_resolver_of_another_contract_version_is_refused_before_any_read(v
         with pytest.raises(ValueError) as raised:
             _tree(v08, config)
         assert raised.value.code == "RESOLVER_VERSION_UNSUPPORTED"
-        assert str(raised.value) == str(refuse_resolver_version(version, [3]))
-        assert f"has contract version {version}; this consumer supports exactly [3]" in str(raised.value)
+        assert str(raised.value) == str(refuse_resolver_version(version, [5]))
+        assert f"has contract version {version}; this consumer supports exactly [5]" in str(raised.value)
         assert not (tmp_path / "out").exists()  # no output, no run_config.json
 
 
@@ -368,7 +368,7 @@ def _mask_free_config(output, mode, out_dir=None):
 
 
 @pytest.mark.parametrize("mode", ["grid", "whole_fov", "random"])
-@pytest.mark.parametrize("version", [2, 4])
+@pytest.mark.parametrize("version", [2, 3, 4])
 def test_cp1_a_mask_free_run_without_channels_checks_the_resolver_version_before_any_read(
     v08, tmp_path, monkeypatch, mode, version
 ):
@@ -386,7 +386,7 @@ def test_cp1_a_mask_free_run_without_channels_checks_the_resolver_version_before
     with pytest.raises(ValueError) as raised:
         _tree(v08, config)
     assert raised.value.code == "RESOLVER_VERSION_UNSUPPORTED"
-    assert str(raised.value) == str(refuse_resolver_version(version, [3]))
+    assert str(raised.value) == str(refuse_resolver_version(version, [5]))
     assert not (tmp_path / "tree").exists()  # no output, no run_config.json
     with pytest.raises(ValueError) as raised:
         patch_run(v08.experiment, config=_mask_free_config(v08.output, mode, tmp_path / "folder"))
@@ -411,11 +411,11 @@ def test_cp1_a_mask_free_run_asks_the_resolver_with_an_empty_request(v08, monkey
     assert asked and all((request.channel_ids, request.masks) == ((), ()) for request in asked)
 
 
-def test_f13_contract_version_3_is_accepted(v08, monkeypatch):
+def test_f13_contract_version_5_is_accepted(v08, monkeypatch):
     from cellpatcher.run_request import SUPPORTED_RESOLVER_VERSIONS
 
-    assert SUPPORTED_RESOLVER_VERSIONS == frozenset({3})
-    _resolver_of_version(monkeypatch, 3)
+    assert SUPPORTED_RESOLVER_VERSIONS == frozenset({5})
+    _resolver_of_version(monkeypatch, 5)
     assert len(_tree(v08, _cell_config(v08.output, mask_id="Nuclei"))) == 8
 
 
