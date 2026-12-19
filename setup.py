@@ -45,8 +45,8 @@ setup(
         # fov. It is ahead of the tag preprocessing v0.9.1 pins (v0.8.0) until preprocessing
         # re-pins in the same ADR 0011 wave. v0.10.0 (Spec ADR 0008): plane histograms schema 6,
         # plane_histograms.parquet and its content_sha256; the tag preprocessing
-        # v0.10.0 pins. Pin set P: the v0.11.0 candidate's full commit (normalization main), the
-        # commit the preprocessing candidate pins, replaced by the tag v0.11.0 once it exists.
+        # v0.10.0 pins. Pin set P: the tagged v0.12.0 release commit b861476 (full commit),
+        # the one preprocessing v0.11.0 pins; it may be replaced by the tag v0.12.0.
         "morphobricks-normalization @ git+https://github.com/CellMigrationLab/"
         "morphobricks-normalization.git@b861476f4d4851a3c18ecc5793de9124edbb0ccf",
         # plane_histograms.parquet (Spec ADR 0008 PQ8): the floor normalization requires, stated
