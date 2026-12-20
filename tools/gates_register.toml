@@ -107,6 +107,7 @@ tests = ["tests/test_routes_demo_image.py::test_every_route_gives_bit_identical_
 [[routes]]
 name = "consumer_manifest"  # data, not code: preprocessing reads morphobricks_consumer.toml (ADR 0009); its guard
 ships = "entry-point:morphobricks.consumers:cellpatcher"
+# callables: the owner's decision of 20 December 2026 (Owner-decision trailer, Z6 consumer manifests).
 callables = ["check_run"]
 tests = ["tests/test_consumer_manifest.py::test_the_guard_decides_as_preprocessing_applies_the_manifest_it_reads"]
 
