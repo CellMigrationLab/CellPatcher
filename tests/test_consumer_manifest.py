@@ -26,7 +26,6 @@ from cellpatcher import CellPatcherConfig, cli, consumer_guard
 from cellpatcher.entry import config_for, run_folder
 from cellpatcher.file_runs import validate_image_and_mask_folders
 from cellpatcher.notebook_session import summarize_run
-from cellpatcher.notebook_ui import CellPatcherNotebook
 from cellpatcher.orchestration import patch_run
 from cellpatcher.run_open import load_plane_statistics, open_run
 from tests.helpers import make_clean_run
@@ -174,9 +173,16 @@ def test_the_normalization_table_routes_refuse_before_any_read(run, names, stack
     _refused(lambda: open_run(run))
 
 
-def test_the_notebook_routes_refuse_before_any_read(run, names, stacked):
+def test_the_notebook_session_refuses_before_any_read(run, names, stacked):
     stacked({names[1]: 2})
     _refused(lambda: summarize_run(run))
+
+
+def test_the_notebook_routes_refuse_before_any_read(run, names, stacked):
+    pytest.importorskip("ipywidgets")  # the notebook extra: the jobs with it run this test
+    from cellpatcher.notebook_ui import CellPatcherNotebook
+
+    stacked({names[1]: 2})
     notebook = CellPatcherNotebook()
     for step in (notebook.welcome, notebook.run_step):
         step()
