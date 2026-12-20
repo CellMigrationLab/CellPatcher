@@ -7,9 +7,16 @@ setup(
     packages=find_packages(where="src"),
     # The settings defaults (Spec ADR 0011), the pin of the vendored settings module and the entry's
     # declaration (Spec ADR 0007).
-    package_data={"cellpatcher": ["defaults.toml", "_brick_settings.PIN", "entry_settings.json"]},
+    # The consumer manifest (Spec ADR 0009) is read by preprocessing as data.
+    package_data={
+        "cellpatcher": ["defaults.toml", "_brick_settings.PIN", "entry_settings.json", "morphobricks_consumer.toml"]
+    },
     # The entry on a validated run folder: cellpatcher run | check | settings (Spec ADR 0007).
-    entry_points={"console_scripts": ["cellpatcher = cellpatcher.cli:main"]},
+    # The consumer entry point is named by the consumer ID, its value is the top-level package (ADR 0009 CM1).
+    entry_points={
+        "console_scripts": ["cellpatcher = cellpatcher.cli:main"],
+        "morphobricks.consumers": ["cellpatcher = cellpatcher"],
+    },
     python_requires=">=3.11",
     install_requires=[
         "numpy",

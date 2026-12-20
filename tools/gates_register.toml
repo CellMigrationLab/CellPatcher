@@ -105,6 +105,13 @@ ships = "script:cellpatcher"
 tests = ["tests/test_routes_demo_image.py::test_every_route_gives_bit_identical_patches_on_the_demo_image"]
 
 [[routes]]
+name = "consumer_manifest"  # data, not code: preprocessing reads morphobricks_consumer.toml (ADR 0009); its guard
+ships = "entry-point:morphobricks.consumers:cellpatcher"
+# callables: the owner's decision of 20 December 2026 (Owner-decision trailer, Z6 consumer manifests).
+callables = ["check_run"]
+tests = ["tests/test_consumer_manifest.py::test_the_guard_decides_as_preprocessing_applies_the_manifest_it_reads"]
+
+[[routes]]
 name = "notebook"
 ships = "notebook:notebooks/CellPatcher/CellPatcher.ipynb"
 tests = ["tests/test_routes_demo_image.py::test_every_route_gives_bit_identical_patches_on_the_demo_image"]
@@ -130,6 +137,15 @@ why = "the entry's record (Spec ADR 0007), written only by the run-folder entry 
 [[excluded_outputs]]
 pattern = "settings_used.toml"
 why = "the entry's settings (Spec ADR 0007), written only by the run-folder entry routes, not by the hand-built file run; the same test compares it byte for byte among the entry routes through equivalence"
+
+# The consumer manifest's own guard (Spec ADR 0009; consumer_guard.check_run): every route that opens a run.
+[[refusals]]
+code = "R_CONSUMER_DIMENSIONS_NOT_ALLOWED"
+rule = "consumer_manifest"
+applies_to = ["python", "cli", "notebook"]
+tests = ["tests/test_consumer_manifest.py::test_the_run_folder_entry_refuses_before_settings_reuse_or_any_read",
+         "tests/test_consumer_manifest.py::test_the_command_line_refuses_with_the_code_as_its_last_json_line",
+         "tests/test_consumer_manifest.py::test_the_notebook_routes_refuse_before_any_read"]
 
 [[refusals]]
 code = "ENTRY_SETTING_INVALID"

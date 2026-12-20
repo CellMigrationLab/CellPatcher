@@ -303,6 +303,9 @@ def run_folder(
     ------
     RunFolderError, DescriptionRequiredError, DraftRefusedError, RunStoppedError
         ``RunInputs.open``'s refusals, unchanged, before anything else is read.
+    ConsumerDimensionsNotAllowedError
+        ``R_CONSUMER_DIMENSIONS_NOT_ALLOWED``: a run with a Z-stack (CellPatcher's consumer manifest,
+        :func:`cellpatcher.consumer_guard.check_run`), before settings, reuse and any read.
     EntryError
         ``ENTRY_SETTING_MISSING``, ``ENTRY_SETTING_INVALID``, ``ENTRY_OUTPUT_PLACE``,
         ``ENTRY_OUTPUT_EXISTS``, ``ENTRY_OUTPUT_INCOMPLETE`` or ``ENTRY_IDENTITY_UNCERTAIN``.
@@ -358,9 +361,11 @@ def _prepare(
     from morphobricks_preprocessing.entry_record import recorded_settings, run_folder_part
     from morphobricks_preprocessing.run_inputs import RunInputs
 
+    from cellpatcher.consumer_guard import check_run
     from cellpatcher.moved_settings import renamed
 
     inputs = RunInputs.open(run_folder, experiment_root, masks_root)  # step 2, refusals unchanged
+    check_run(inputs)  # CellPatcher's consumer manifest guard: before settings, reuse and any read (ADR 0009)
     data, recorded = None, None
     if settings is not None and not isinstance(settings, Mapping) and Path(settings).is_dir():
         recorded = renamed(recorded_settings(check_entry_record(Path(settings) / ENTRY_FILENAME)))
