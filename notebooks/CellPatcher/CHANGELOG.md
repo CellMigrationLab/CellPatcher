@@ -10,6 +10,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 now keeps how a run on a folder picks its objects in one section, `[entry]`, and the border choice in
 `[common]`.
 
+### Added: CellPatcher's consumer manifest and its own guard (Z-stack plan step Z6; Spec ADR 0009)
+- CellPatcher ships `morphobricks_consumer.toml` (package data, entry point group `morphobricks.consumers`), so
+  that preprocessing refuses early, by name, a run CellPatcher cannot take when a user names it as the consumer
+  (`describe --consumer cellpatcher`, and the run's re-check). It declares `volume_support = "none"`,
+  `mixed_volume_support = false` and `requires_calibration = []` (CellPatcher patches 2-D plane images only);
+  channels, RGB units and time-lapses are allowed.
+- Every route that opens a run (`open_run`, hence `patch_run`, `validate_image_and_mask_folders`,
+  `load_plane_statistics`, the notebook and the object scan; `run_folder`, `config_for` and `cellpatcher check|run`)
+  now checks the whole run against the same file first, before settings, reuse or any read, whatever the run's
+  `consumer_check` says (`consumer_guard.check_run`). A run with a Z-stack is refused with
+  `R_CONSUMER_DIMENSIONS_NOT_ALLOWED`, naming every offending image.
+- Nothing changes for plane runs: the pinned preprocessing still refuses Z-stacks, so no run holds one yet.
+
 ### Changed
 - `cell.keep_border_objects` is now `common.keep_border_objects`.
 - `cell.mask_id`, `cell.object_set` and `cell.binary_mask_policy` are now `entry.mask_id`,
