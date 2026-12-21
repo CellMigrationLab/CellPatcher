@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
-## [Unreleased] - Settings: the border in [common], the choice of objects in [entry] (Spec ADR 0013)
+## [0.12.0] - 2026-12-21 - Settings: the border in [common], the choice of objects in [entry] (Spec ADR 0013)
 
 ### Changed: pin set P re-pinned to preprocessing v0.11.3 and normalization v0.12.1 (WAVE1)
 - `setup.py` (core dependency and the `zarr` extra) pins morphobricks-preprocessing to the v0.11.3 commit `79c1ea6` (was the v0.11.0 commit `574f4ab`) and morphobricks-normalization to the v0.12.1 commit `5587318` (was the v0.12.0 commit `b861476`); `tests/test_dependency_pins.py`, `AGENTS.md` and the install docs follow. No code change. `RunInputs.check_consumer` is now available to the consumer guard; this change does not use it.
