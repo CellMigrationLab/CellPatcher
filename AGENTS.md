@@ -29,6 +29,7 @@ Current health snapshot (2026-11-19, v0.8.1 release prep: preprocessing `v0.8.0`
 
 These rules override other implementation preferences.
 
+* **Changelog.** A PR adds `changelog.d/<branch-or-PR>.<added|changed|fixed|removed>.md`, never edits CHANGELOG.md; the release PR runs `tools/changelog.py assemble VERSION DATE` (`changelog.d/README.md`).
 * **Keep the core package coordinate-first.** The pipeline is: (1) generate
   patch regions (`PatchRegion` coordinates + metadata) via a strategy, (2)
   optionally filter regions (on raw values), (3) optionally extract arrays,
