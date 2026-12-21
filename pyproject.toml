@@ -7,7 +7,9 @@ target-version = "py311"
 src = ["src", "tests", "tools"]
 # The vendored Spec files are byte-exact copies (tests/spec_fixtures/README.md).
 # tools/gates is the Spec's vendored copy (ADR 0014 S9), checked in the Spec, never edited here.
-extend-exclude = ["tests/guard_fixtures", "tests/spec_fixtures", "references", ".tools", "app", "tools/gates"]
+extend-exclude = ["tests/guard_fixtures", "tests/spec_fixtures", "references", ".tools", "app", "tools/gates",
+    # The Spec's changelog tool, vendored byte for byte (tools/changelog.PIN).
+    "tools/changelog.py"]
 
 [tool.ruff.lint]
 # The MorphoBricks code standards (design v0.4 §9), as in morphobricks-preprocessing. Findings
