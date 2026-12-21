@@ -32,7 +32,7 @@ def test_a_settings_file_of_cellpatcher_0_11_is_refused_one_line_per_moved_key(t
 
 def test_set_of_a_moved_key_is_refused_naming_the_set_to_write(tmp_path, capsys):
     run = _run(tmp_path)
-    arguments = ["check", str(run.output), "--set", "cell.keep_border_objects=true", "--set", "cell.mask_id=Cells"]
+    arguments = ["check", str(run.output), "--set", "cell.keep_border_objects=true", "--set", 'cell.mask_id="Cells"']
     assert main(arguments) != 0
     refusal = json.loads(capsys.readouterr().err.strip().splitlines()[-1])
     assert refusal["subjects"] == ["cell.keep_border_objects", "cell.mask_id"]

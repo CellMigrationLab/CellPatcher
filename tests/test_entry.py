@@ -258,7 +258,8 @@ def test_set_changes_the_settings_file_and_the_mode(tmp_path):
     path = tmp_path / "settings.toml"
     assert main(["settings", "-o", str(path)]) == 0
     changes = [
-        "common.mode=grid", "grid.tile_size=8", "common.normalization.enabled=true", "common.normalization.scope=fov"
+        'common.mode="grid"', "grid.tile_size=8", "common.normalization.enabled=true",
+        'common.normalization.scope="fov"'
     ]
     arguments = [a for change in changes for a in ("--set", change)]
     assert main(["run", str(run.output), "--settings", str(path), "--output", str(tmp_path / "a"), *arguments]) == 0
@@ -534,14 +535,44 @@ def test_an_earlier_output_without_common_mode_is_refused_naming_it(tmp_path, mo
 
 
 @pytest.mark.parametrize("changes", [
-    ["grid=1", "grid.tile_size=64"],
-    ["grid.tile_size=64", "grid=1"],
+    ["grid.tile_size={a=1}", "grid.tile_size.a=2"],
+    ["grid.tile_size.a=2", "grid.tile_size={a=1}"],
 ])
 def test_set_refuses_a_key_that_is_both_a_value_and_a_table(changes):
     from cellpatcher.cli import changes_of
 
-    with pytest.raises(ValueError, match="another --set"):
+    with pytest.raises(ValueError, match="also set by"):
         changes_of(changes)
+
+
+def test_set_is_strict_toml_and_names_every_bad_item(tmp_path, capsys):
+    """``--set common.mode=fov`` (unquoted) is refused, never taken as text; every bad item is named."""
+    run = _run(tmp_path)
+    arguments = ["check", str(run.output), "--set", "common.mode=fov", "--set", "x"]
+    assert main(arguments) == 1
+    refusal = json.loads(capsys.readouterr().err.strip().splitlines()[-1])
+    assert refusal["code"] == "ENTRY_SETTING_INVALID"
+    assert len(refusal["subjects"]) == 2
+
+
+def test_a_written_settings_file_gets_the_umask_mode(tmp_path):
+    """A new settings file is ``0666 & ~umask`` (owner D3), not a temporary file's 0600."""
+    import os
+    import sys
+
+    from cellpatcher import _brick_settings
+
+    path = tmp_path / "s.toml"
+    old = os.umask(0o027)
+    try:
+        _brick_settings.save_settings({"settings_version": 1}, path)
+    finally:
+        os.umask(old)
+    mode = path.stat().st_mode & 0o777
+    if sys.platform == "win32":  # Windows has no group or other bits: a writable file reports 0o666
+        assert mode & 0o200
+    else:
+        assert mode == 0o640
 
 
 def test_the_notebook_card_refuses_another_cards_mode(monkeypatch, tmp_path):

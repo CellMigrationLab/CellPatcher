@@ -13,8 +13,8 @@ Normalization is **optional and off by default**. With it off, patches keep thei
 
 ## The workflow
 
-1. **Install** CellPatcher: the preprocessing (v0.11.0, commit 574f4ab) and
-   normalization (v0.12.0, commit b861476, the tag preprocessing v0.11.0 pins; each commit replaced by its tag at
+1. **Install** CellPatcher: the preprocessing (v0.11.3, commit 79c1ea6) and
+   normalization (v0.12.1, commit 5587318, the tag preprocessing v0.11.3 pins; each commit replaced by its tag at
    release) bricks are core dependencies. OME-Zarr images need the optional extra `pip install "cellpatcher[zarr]"` (the
    notebook's first cell installs it on Google Colab).
 2. **Describe the experiment and run the preprocessing notebook** on your experiment folder: publish
@@ -57,8 +57,8 @@ cellpatcher run ./experiment_MorphoBricks_Preprocessing --settings cellpatcher.t
 Without a file, give the same changes with `--set`:
 
 ```bash
-cellpatcher run ./experiment_MorphoBricks_Preprocessing --set common.mode=grid --set grid.tile_size=128 \
-    --set common.t_policy=all --set common.normalization.enabled=true --set common.normalization.scope=fov
+cellpatcher run ./experiment_MorphoBricks_Preprocessing --set 'common.mode="grid"' --set grid.tile_size=128 \
+    --set 'common.t_policy="all"' --set common.normalization.enabled=true --set 'common.normalization.scope="fov"'
 ```
 
 In Python, `run_folder` takes the same file or settings:

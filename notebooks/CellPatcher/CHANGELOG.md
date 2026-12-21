@@ -4,7 +4,16 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
-## [Unreleased] - Settings: the border in [common], the choice of objects in [entry] (Spec ADR 0013)
+## Unreleased
+
+### Changed (breaking): `--set` is strict TOML; the shared settings module re-vendored (Spec #146)
+- Re-vendored `_brick_settings.py` at blob `8f4ea7e`. `--set KEY=VALUE` goes through the shared parser: the value is one TOML value and text needs its quotes. **`--set common.mode=fov` no longer works; write `--set 'common.mode="fov"'`** (the refusal shows this form). Every bad item is named in one `ENTRY_SETTING_INVALID`; deep dotted paths (`common.normalization.scope`) keep working; a key set twice, or set whole and in part, is refused.
+- A new settings file keeps the umask mode (owner D3).
+
+## [0.12.0] - 2026-12-21 - Settings: the border in [common], the choice of objects in [entry] (Spec ADR 0013)
+
+### Changed: pin set P re-pinned to preprocessing v0.11.3 and normalization v0.12.1 (WAVE1)
+- `setup.py` (core dependency and the `zarr` extra) pins morphobricks-preprocessing to the v0.11.3 commit `79c1ea6` (was the v0.11.0 commit `574f4ab`) and morphobricks-normalization to the v0.12.1 commit `5587318` (was the v0.12.0 commit `b861476`); `tests/test_dependency_pins.py`, `AGENTS.md` and the install docs follow. No code change. `RunInputs.check_consumer` is now available to the consumer guard; this change does not use it.
 
 **Breaking: settings files of v0.11.0 and earlier must be changed once.** Every MorphoBricks brick
 now keeps how a run on a folder picks its objects in one section, `[entry]`, and the border choice in

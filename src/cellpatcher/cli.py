@@ -10,8 +10,9 @@
 A wrapper of the Python steps (:mod:`cellpatcher.settings`, :func:`cellpatcher.run_folder`): ``settings
 -o`` writes every setting with its default and help (``save_settings(default_settings(mode), FILE)``);
 ``run`` loads ``--settings`` (default: every default), applies each ``--set`` (``update_settings``)
-and patches the run folder. ``--set`` names a setting by its path, the value in TOML or a bare word:
-``--set common.mode=grid``, ``--set grid.tile_size=64``, ``--set common.normalization.scope=fov``.
+and patches the run folder. ``--set`` names a setting by its path, the value one TOML value
+(text in quotes): ``--set 'common.mode="grid"'``, ``--set grid.tile_size=64``,
+``--set 'common.normalization.scope="fov"'``.
 ``--settings`` may also be an earlier output folder (its recorded settings, without ``--set``). An
 existing settings file is never replaced.
 
@@ -27,7 +28,6 @@ from __future__ import annotations
 
 import argparse
 import sys
-import tomllib
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -54,27 +54,12 @@ def changes_of(changes: Sequence[str]) -> dict:
     """Return ``--set KEY=VALUE`` arguments as a change of :func:`~cellpatcher.settings.update_settings`.
 
     ``KEY`` is a dotted path (``common.mode``, ``grid.tile_size``, ``common.normalization.scope``); the value
-    is TOML (``64``, ``true``, ``[1.0, 99.8]``, ``"fov"``), or else taken as the text given (``fov``).
+    is one TOML value (``64``, ``true``, ``[1.0, 99.8]``, ``"fov"``): text needs its quotes. This is the
+    shared parser (``_brick_settings.parse_set``, Spec ADR 0011), which names every bad item in one ``SetError``.
     """
-    found: dict = {}
-    for change in changes:
-        key, equals, text = change.partition("=")
-        if not equals or not key.strip():
-            raise ValueError(f"--set {change!r} is not KEY=VALUE")
-        try:
-            value = tomllib.loads(f"value = {text}")["value"]
-        except tomllib.TOMLDecodeError:
-            value = text
-        *path, name = key.strip().split(".")
-        place = found
-        for part in path:
-            place = place.setdefault(part, {})
-            if not isinstance(place, dict):
-                raise ValueError(f"--set {change!r}: {part} is set to a value by another --set, not a table")
-        if isinstance(place.get(name), dict):
-            raise ValueError(f"--set {change!r}: {key.strip()} is a table set by another --set")
-        place[name] = value
-    return found
+    from cellpatcher.settings import parse_set
+
+    return parse_set(changes)
 
 
 def _settings_of(arguments: argparse.Namespace) -> object:
@@ -86,7 +71,7 @@ def _settings_of(arguments: argparse.Namespace) -> object:
     from morphobricks_preprocessing.entry_errors import InvalidSetting, entry_setting_invalid
 
     from cellpatcher.entry import given_settings, refuse_moved_changes
-    from cellpatcher.settings import update_settings
+    from cellpatcher.settings import SetError, update_settings
 
     given = arguments.settings
     if given is not None and Path(given).is_dir():
@@ -96,6 +81,11 @@ def _settings_of(arguments: argparse.Namespace) -> object:
     loaded = given_settings(given)
     try:
         changes = changes_of(arguments.set)
+    except SetError as exc:
+        fix = "One TOML line each, KEY=VALUE: quote text, --set 'common.mode=\"fov\"'."
+        parts = [problem.partition(": ") for problem in exc.problems]
+        problems = [InvalidSetting(item, reason or item, fix) for item, _, reason in parts]
+        raise entry_setting_invalid(problems) from exc
     except ValueError as exc:
         raise entry_setting_invalid([InvalidSetting("settings", str(exc), "Correct the settings.")]) from exc
     refuse_moved_changes(changes)  # one line per key, each the --set to write instead

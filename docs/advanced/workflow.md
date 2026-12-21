@@ -27,7 +27,7 @@ CellPatcher patches an experiment in three steps.
    cellpatcher run ./experiment_MorphoBricks_Preprocessing --settings cellpatcher.toml
    ```
 
-   `--set KEY=VALUE` changes one setting for this run (`--set common.mode=grid --set grid.tile_size=64`),
+   `--set KEY=VALUE` changes one setting for this run (`--set 'common.mode="grid"' --set grid.tile_size=64`),
    and `cellpatcher check` runs every check without writing anything. The notebook
    (`notebooks/CellPatcher/CellPatcher.ipynb`) and `cellpatcher.run_folder(run_folder, settings=...)`
    in Python are the same call: the same settings give the same files.
