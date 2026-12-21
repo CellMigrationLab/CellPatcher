@@ -558,6 +558,7 @@ def test_set_is_strict_toml_and_names_every_bad_item(tmp_path, capsys):
 def test_a_written_settings_file_gets_the_umask_mode(tmp_path):
     """A new settings file is ``0666 & ~umask`` (owner D3), not a temporary file's 0600."""
     import os
+    import sys
 
     from cellpatcher import _brick_settings
 
@@ -567,7 +568,11 @@ def test_a_written_settings_file_gets_the_umask_mode(tmp_path):
         _brick_settings.save_settings({"settings_version": 1}, path)
     finally:
         os.umask(old)
-    assert path.stat().st_mode & 0o777 == 0o640
+    mode = path.stat().st_mode & 0o777
+    if sys.platform == "win32":  # Windows has no group or other bits: a writable file reports 0o666
+        assert mode & 0o200
+    else:
+        assert mode == 0o640
 
 
 def test_the_notebook_card_refuses_another_cards_mode(monkeypatch, tmp_path):
