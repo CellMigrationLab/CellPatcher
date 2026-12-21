@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## Unreleased
+
+### Changed (breaking): `--set` is strict TOML; the shared settings module re-vendored (Spec #146)
+- Re-vendored `_brick_settings.py` at blob `8f4ea7e`. `--set KEY=VALUE` goes through the shared parser: the value is one TOML value and text needs its quotes. **`--set common.mode=fov` no longer works; write `--set 'common.mode="fov"'`** (the refusal shows this form). Every bad item is named in one `ENTRY_SETTING_INVALID`; deep dotted paths (`common.normalization.scope`) keep working; a key set twice, or set whole and in part, is refused.
+- A new settings file keeps the umask mode (owner D3).
+
 ## [0.12.0] - 2026-12-21 - Settings: the border in [common], the choice of objects in [entry] (Spec ADR 0013)
 
 ### Changed: pin set P re-pinned to preprocessing v0.11.3 and normalization v0.12.1 (WAVE1)

@@ -28,7 +28,7 @@ PYTHONPATH=src python -m pytest -q
 3. **Patch the run folder:**
 
    ```bash
-   cellpatcher run ./experiment_MorphoBricks_Preprocessing --settings cellpatcher.toml --set common.mode=grid
+   cellpatcher run ./experiment_MorphoBricks_Preprocessing --settings cellpatcher.toml --set 'common.mode="grid"'
    ```
 
 The same in Python (the notebook `notebooks/CellPatcher/CellPatcher.ipynb` makes the same call):

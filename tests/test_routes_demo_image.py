@@ -91,7 +91,7 @@ def _settings(mode, changes):
 
 def _set_arguments(changes, mode):
     """Return the ``--set KEY=VALUE`` arguments of a case (each leaf of the changes, by its path)."""
-    found = ["--set", f"common.mode={mode}"]
+    found = ["--set", f"common.mode={json.dumps(mode)}"]
 
     def walk(prefix, value):
         if isinstance(value, dict):
@@ -102,7 +102,7 @@ def _set_arguments(changes, mode):
 
     walk("", changes)
     if mode in ("cell", "random"):
-        found.extend(["--set", "common.matching.mask_type=cells"])
+        found.extend(["--set", 'common.matching.mask_type="cells"'])
     return found
 
 
