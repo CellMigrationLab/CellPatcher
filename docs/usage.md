@@ -17,10 +17,10 @@ and, when the run recorded several mask types, which one to use.
 
 ## Installation
 
-Install the latest release, v0.11.0, into a new virtual environment:
+Install the latest release, v0.12.0, into a new virtual environment:
 
 ```bash
-python -m pip install "cellpatcher @ git+https://github.com/CellMigrationLab/CellPatcher.git@v0.11.0"
+python -m pip install "cellpatcher @ git+https://github.com/CellMigrationLab/CellPatcher.git@v0.12.0"
 ```
 
 This installs CellPatcher with the MorphoBricks preprocessing and normalization bricks, which are core
