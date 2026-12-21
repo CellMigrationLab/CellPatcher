@@ -10,8 +10,9 @@
 A wrapper of the Python steps (:mod:`cellpatcher.settings`, :func:`cellpatcher.run_folder`): ``settings
 -o`` writes every setting with its default and help (``save_settings(default_settings(mode), FILE)``);
 ``run`` loads ``--settings`` (default: every default), applies each ``--set`` (``update_settings``)
-and patches the run folder. ``--set`` names a setting by its path, the value in TOML or a bare word:
-``--set common.mode=grid``, ``--set grid.tile_size=64``, ``--set common.normalization.scope=fov``.
+and patches the run folder. ``--set`` names a setting by its path, the value one TOML value
+(text in quotes): ``--set 'common.mode="grid"'``, ``--set grid.tile_size=64``,
+``--set 'common.normalization.scope="fov"'``.
 ``--settings`` may also be an earlier output folder (its recorded settings, without ``--set``). An
 existing settings file is never replaced.
 

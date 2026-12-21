@@ -57,8 +57,8 @@ cellpatcher run ./experiment_MorphoBricks_Preprocessing --settings cellpatcher.t
 Without a file, give the same changes with `--set`:
 
 ```bash
-cellpatcher run ./experiment_MorphoBricks_Preprocessing --set common.mode=grid --set grid.tile_size=128 \
-    --set common.t_policy=all --set common.normalization.enabled=true --set common.normalization.scope=fov
+cellpatcher run ./experiment_MorphoBricks_Preprocessing --set 'common.mode="grid"' --set grid.tile_size=128 \
+    --set 'common.t_policy="all"' --set common.normalization.enabled=true --set 'common.normalization.scope="fov"'
 ```
 
 In Python, `run_folder` takes the same file or settings:
