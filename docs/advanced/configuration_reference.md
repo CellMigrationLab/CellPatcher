@@ -54,8 +54,8 @@ scope = "fov"
 tile_size = 64
 ```
 
-With `--set`, a key is a dotted path and a value is TOML or a bare word:
-`--set common.mode=grid --set grid.tile_size=64 --set common.normalization.scope=fov`.
+With `--set`, a key is a dotted path and a value is one TOML value (text needs its quotes; a bare word is refused, and every bad item is named):
+`--set 'common.mode="grid"' --set grid.tile_size=64 --set 'common.normalization.scope="fov"'`.
 
 - The mode is `common.mode`. A top-level `mode` is refused.
 - A setting with no default (`extraction.output_size`, `matching.mask_type`, `cell.max_area`,
