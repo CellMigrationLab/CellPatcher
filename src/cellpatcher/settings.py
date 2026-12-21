@@ -138,6 +138,8 @@ NOT_SETTINGS: dict[str, str] = {
 }
 """Config fields that are not settings, and why: refused in a settings file or change."""
 SettingsError = _brick_settings.SettingsError
+SetError = _brick_settings.SetError
+parse_set = _brick_settings.parse_set
 
 
 class MovedSettingsError(SettingsError):
@@ -163,11 +165,13 @@ __all__ = [
     "NOT_SETTINGS",
     "MovedSettingsError",
     "SUB_TABLES",
+    "SetError",
     "SettingsError",
     "config_from_settings",
     "default_settings",
     "in_memory_config",
     "load_settings",
+    "parse_set",
     "request_parameters",
     "save_settings",
     "settings_from_config",

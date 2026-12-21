@@ -57,7 +57,7 @@ def changes_of(changes: Sequence[str]) -> dict:
     is one TOML value (``64``, ``true``, ``[1.0, 99.8]``, ``"fov"``): text needs its quotes. This is the
     shared parser (``_brick_settings.parse_set``, Spec ADR 0011), which names every bad item in one ``SetError``.
     """
-    from cellpatcher._brick_settings import parse_set
+    from cellpatcher.settings import parse_set
 
     return parse_set(changes)
 
@@ -70,9 +70,8 @@ def _settings_of(arguments: argparse.Namespace) -> object:
     """
     from morphobricks_preprocessing.entry_errors import InvalidSetting, entry_setting_invalid
 
-    from cellpatcher._brick_settings import SetError
     from cellpatcher.entry import given_settings, refuse_moved_changes
-    from cellpatcher.settings import update_settings
+    from cellpatcher.settings import SetError, update_settings
 
     given = arguments.settings
     if given is not None and Path(given).is_dir():
