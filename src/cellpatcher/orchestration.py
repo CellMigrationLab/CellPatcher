@@ -7,7 +7,6 @@ is no other file run.
 
 from __future__ import annotations
 
-import json
 import os
 from collections.abc import Callable
 from dataclasses import replace
@@ -19,7 +18,7 @@ from cellpatcher.file_runs import leaves, masks_used, open_file_run, patch_fovs,
 from cellpatcher.io import SINGLE_TECHNICAL_REPEAT_LABEL, ConditionRepeatFolder
 from cellpatcher.pipeline import RUN_CONFIG_FILENAME, PatchingResult
 from cellpatcher.positions import POSITION_TABLE_FILENAME, save_position_table_csv
-from cellpatcher.run_config_file import run_config_data
+from cellpatcher.run_config_file import run_config_data, write_run_config
 from cellpatcher.run_session import statistics_session
 
 Progress = Callable[[int, int, ConditionRepeatFolder | None], object]
@@ -109,8 +108,7 @@ def _write_tables(config: CellPatcherConfig, output_dir: Path, combined: Patchin
     data = run_config_data(config)  # before the file is created: a refusal leaves none
     output_dir.mkdir(parents=True, exist_ok=True)
     if config.export.save_run_config:
-        with (output_dir / RUN_CONFIG_FILENAME).open("w", encoding="utf-8") as handle:
-            json.dump(data, handle, indent=2, default=str)
+        write_run_config(output_dir / RUN_CONFIG_FILENAME, data)
     if config.export.save_metadata_csv:
         combined.metadata_file = str(output_dir / "patches.csv")
         combined.image_table_file = str(output_dir / IMAGE_TABLE_FILENAME)

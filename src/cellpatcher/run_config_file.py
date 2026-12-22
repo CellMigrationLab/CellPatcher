@@ -30,6 +30,8 @@ both). Every reader refuses any other version, and a file without one.
 
 from __future__ import annotations
 
+import json
+from collections.abc import Mapping
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
@@ -96,6 +98,12 @@ def run_config_data(config: CellPatcherConfig) -> dict:
     if settings is not None:
         data["normalization_settings"] = settings
     return data
+
+
+def write_run_config(path: Path, data: Mapping[str, Any]) -> None:
+    """Write *data* (:func:`run_config_data`) as the ``run_config.json`` at *path*: the one writer of that file."""
+    with path.open("w", encoding="utf-8") as handle:
+        json.dump(data, handle, indent=2, default=str)
 
 
 def _preprocessing_section(config: CellPatcherConfig) -> dict | None:
