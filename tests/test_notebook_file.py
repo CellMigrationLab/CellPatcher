@@ -251,6 +251,26 @@ def test_notebook_cells_run(capsys, name):
     assert "Local Jupyter: Python" in capsys.readouterr().out
 
 
+@EVERY
+@pytest.mark.parametrize("installed", ["0.11.0", None])
+def test_step_0_warns_when_the_installed_version_is_not_the_notebook_s(capsys, monkeypatch, name, installed):
+    # Issue #136: another installed release is still used, but the user is told (owner decision of 2026-12-22).
+    pytest.importorskip("ipywidgets", reason="the notebook extra installs ipywidgets")
+    pytest.importorskip("matplotlib", reason="the notebook extra installs matplotlib")
+    _needs_torch(name)
+    import cellpatcher
+
+    if installed is not None:
+        monkeypatch.setattr(cellpatcher, "__version__", installed)
+    namespace: dict = {}
+    exec(_code_cells(name)[0], namespace)
+    shown = capsys.readouterr().out
+    own = _setting("current_version", name)
+    expected = f"WARNING: this notebook is version {own}, but CellPatcher is version 0.11.0"
+    assert (expected in shown) == (installed is not None) == ("WARNING" in shown)
+    assert "notebook" in namespace  # a warning, never a refusal
+
+
 def _run_in_a_kernel(name, after=None):
     """Run a notebook as Jupyter runs it: a fresh kernel in its folder; *after* adds cells after some.
 

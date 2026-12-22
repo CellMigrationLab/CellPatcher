@@ -64,6 +64,9 @@ Core patching modes remain 2D `Y/X` and do not perform true 3D patching or autom
 - Every notebook's first cell is the same (`tests/test_notebook_file.py` checks it), except its
   title, `notebook_name`, `EXTRAS` and `INTERFACE` (`"module:class"` of its page); change all
   three together.
+  It warns, and still starts, when the CellPatcher it uses has another version than the notebook's
+  `current_version` (issue #136). It compares version numbers only, never commits: the desktop app and a
+  checkout are not installed from GitHub, so they have no commit to compare.
 - LabConstrictor portability (`.tools/docs/notebook_portability.md`): `# @title` first on every
   code cell; Colab-only code (Drive, the widget manager, pip through `subprocess`) only inside
   `if "google.colab" in sys.modules:`; no magics and no `/content` path outside it; the GitHub
