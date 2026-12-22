@@ -190,16 +190,17 @@ def _refuse_without_run(where: str, setting: str = "common.preprocessing_run") -
     ])
 
 
-def masks_used(config: CellPatcherConfig, masks_root: str | os.PathLike | None) -> bool:
-    """Return whether the run reads masks: always in ``cell`` mode, in ``random`` mode when asked.
+def masks_used(config: CellPatcherConfig) -> bool:
+    """Return whether the run reads masks: always in ``cell`` mode, in ``random`` mode when a setting asks.
 
-    ``random`` mode reads them when a masks folder or ``matching.mask_type`` is given. ``grid``
-    and ``whole_fov`` read none: a masks folder given for them only says where the run's masks
-    folder is now (owner decision of 2026-11-02), and the run checks its masks there.
+    ``random`` mode samples inside a mask when ``matching.mask_type`` is set or ``random.min_mask_fraction``
+    is above 0 (which needs a mask, in memory too; 0 excludes nothing). ``grid`` and ``whole_fov`` read
+    none. Only the settings decide (issue #162): a masks folder, recorded by the run or given, only says
+    where the run's masks are now (owner decision of 2026-11-02), and the run checks its masks there.
     """
-    if config.mode in {"grid", "whole_fov"}:
-        return False
-    return config.mode == "cell" or masks_root is not None or config.matching.mask_type is not None
+    if config.mode == "random":
+        return config.matching.mask_type is not None or bool(config.random.min_mask_fraction)
+    return config.mode == "cell"
 
 
 def open_file_run(

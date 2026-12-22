@@ -139,7 +139,7 @@ def test_tree_grid_mode_ignores_mask_root_path(tmp_path):
 def test_tree_random_mode_mask_root_needs_a_mask_for_every_image(tmp_path):
     # Issue #45: the whole tree is paired at once with the preprocessing
     # brick's rule, so an image without a mask is refused, never sampled
-    # without one; random mode without a mask root still samples everywhere.
+    # without one; random mode without a mask type still samples everywhere, also in a run with masks (#162).
     image_root = tmp_path / "raw_data"
     mask_root = tmp_path / "masks"
     write_array(image_root / "treated" / "img.tif", np.arange(64 * 64, dtype=np.float32).reshape(64, 64), axes="YX")
@@ -151,6 +151,7 @@ def test_tree_random_mode_mask_root_needs_a_mask_for_every_image(tmp_path):
     cfg = CellPatcherConfig(mode="random")
     cfg.random.n_patches = 3
     cfg.random.patch_size = 8
+    cfg.matching.mask_type = "mask"
     with pytest.raises(ValueError, match=r"(?s)present in 1 of 2 images.*control/img.tif.*A_SCOPE_INCOMPLETE"):
         _tree(image_root, config=cfg, masks_root=mask_root, representations={"mask": "binary"})
 
@@ -158,8 +159,12 @@ def test_tree_random_mode_mask_root_needs_a_mask_for_every_image(tmp_path):
     result = _tree(image_root, config=cfg, masks_root=mask_root, representations={"mask": "binary"})
     assert {leaf[0]: len(patches) for leaf, patches in _leaves(result).items()} == {"control": 3, "treated": 3}
 
-    result = _tree(image_root, config=cfg)
+    assert all(patch.mask_file for patch in result.patches)
+
+    cfg.matching.mask_type = None
+    result = _tree(image_root, config=cfg, masks_root=mask_root, representations={"mask": "binary"})
     assert {leaf[0]: len(patches) for leaf, patches in _leaves(result).items()} == {"control": 3, "treated": 3}
+    assert not any(patch.mask_file for patch in result.patches)
 
 
 def _combined_tree_config(tmp_path):

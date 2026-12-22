@@ -218,7 +218,7 @@ def _request_parts(inputs: RunInputs, config: object) -> tuple[dict, dict, str |
     from cellpatcher.run_request import ask, build_request, raise_refusals, request_for
 
     # The request open_file_run resolves for this config (its channel IDs, object set and region).
-    asked = request_for(config, inputs, masks_used(config, inputs.masks_root))
+    asked = request_for(config, inputs, masks_used(config))
     resolved = ask(inputs, build_request(asked.ids, asked.mask_id, config.cell.binary_mask_policy, asked.region_id))
     raise_refusals(resolved, asked.ids, asked.region_id)  # as the file run passes them on
     images = [fov.relative_path for fov in inputs.fovs()]
