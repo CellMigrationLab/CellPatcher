@@ -69,6 +69,15 @@ def test_the_cases_hold_every_mode_clipped_patches_and_a_repeated_draw():
     check_patch_descriptors("r", drawn, (9, 9))
 
 
+def test_object_patches_clipped_at_every_side_of_the_plane_pass():
+    labels = np.zeros(SHAPE, dtype=np.int32)
+    labels[1:3, 1:3], labels[37:39, 45:47] = 1, 2
+    plane = PatchPlane(*KEY, t=None, z=None, shape=SHAPE, masks={"Cells": labels})
+    cut = cut_patch_set(PatchSet(name="c", mode="cell", side=10, object_set="Cells"), plane)["c"]
+    assert [d.bounds for d in cut] == [(0, 7, 0, 7), (33, 40, 41, 48)]
+    check_patch_descriptors("c", cut, SHAPE)
+
+
 def test_every_plane_of_a_run_folder_passes(tmp_path):
     rng = np.random.default_rng(0)
     write_tiff(tmp_path / "exp" / "c" / "r" / "b.tif", rng.integers(0, 9, (3, 40, 48)).astype(np.uint16), "TYX")
