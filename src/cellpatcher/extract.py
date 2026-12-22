@@ -20,6 +20,33 @@ def padded_rectangle(region: PatchRegion) -> tuple[int, int, int, int]:
     return int(y0), int(y1), int(x0), int(x1)
 
 
+def check_constant_fits(value: float, dtype: np.dtype | type) -> None:
+    """Refuse a ``constant_values`` that *dtype* cannot hold exactly (it would be changed without a word).
+
+    An integer or boolean image holds only a whole number in its range (``-1`` would become white, ``0.5``
+    would become ``0``, NaN has no integer); a float image holds NaN and any value its range reaches (a value
+    is rounded to its precision, as the image's own pixels are, but never turned into infinity).
+    """
+    dtype = np.dtype(dtype)
+    number = float(value)
+    if dtype.kind == "f":
+        with np.errstate(over="ignore"):
+            holds = np.isnan(number) or np.isfinite(dtype.type(number)) or not np.isfinite(number)
+    elif dtype.kind in "iu":
+        info = np.iinfo(dtype)
+        holds = np.isfinite(number) and number == np.floor(number) and info.min <= number <= info.max
+    elif dtype.kind == "b":
+        holds = number in (0.0, 1.0)
+    else:
+        return
+    if not holds:
+        raise ValueError(
+            f"extraction.constant_values = {value!r} cannot be held exactly by the image type {dtype}: "
+            "pad_mode = 'constant' would write a different number. Set constant_values to a value "
+            f"{dtype} can hold, or use pad_mode = 'clip'."
+        )
+
+
 def extract_patch(image, region: PatchRegion, *, axes: str = "YX", pad_mode: str = "clip", constant_values=0):
     array = np.asarray(image)
     normalized_axes = normalize_axes(axes, array.ndim)
@@ -31,6 +58,7 @@ def extract_patch(image, region: PatchRegion, *, axes: str = "YX", pad_mode: str
     if pad_mode not in {"clip", "constant"}:
         raise ValueError("pad_mode must be either 'clip' or 'constant'.")
     if pad_mode == "constant":
+        check_constant_fits(constant_values, array.dtype)
         y0, y1, x0, x1 = padded_rectangle(region)
 
     h = array.shape[y_idx]

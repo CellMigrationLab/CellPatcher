@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from cellpatcher import iter_exported_patches, iter_patch_arrays, iter_run_patch_arrays, run_patching
+from cellpatcher import WindowedMask, iter_exported_patches, iter_patch_arrays, iter_run_patch_arrays, run_patching
 from cellpatcher.config import CellConfig, CellPatcherConfig, CommonConfig, ExportConfig, ExtractionConfig, GridConfig
 from tests.helpers import cell_folders, named, preprocessed_folder
 
@@ -167,3 +167,40 @@ def test_a_file_run_exports_and_delivers_padded_patches(tmp_path):
     assert len(exported) == len(result.patches) > 0
     for patch, array in zip(result.patches, delivered, strict=True):
         assert np.array_equal(exported[patch.patch_id], array)
+
+
+def test_a_windowed_run_pads_the_edge_patches_like_a_whole_mask_run():
+    """The mask is read by windows (only for the fractions): arrays, rows and fractions are the same."""
+    image, labels = _scene()
+    foreground = (labels > 0).astype(np.uint8)
+    window = WindowedMask(
+        read=lambda b: foreground[b[0] : b[1], b[2] : b[3]], shape=foreground.shape, dtype=foreground.dtype,
+        memory_limit=1 << 20,
+    )
+    whole = run_patching(image, labels, _config(), image_metadata=named(image), fraction_masks=[{"fg": foreground}])
+    windowed = run_patching(image, labels, _config(), image_metadata=named(image), fraction_masks=[{"fg": window}])
+    assert any(patch.pad_top or patch.pad_bottom or patch.pad_left or patch.pad_right for patch in windowed.patches)
+    assert [p.to_dict() for p in windowed.patches] == [p.to_dict() for p in whole.patches]
+    for found, expected in zip(windowed.patch_arrays, whole.patch_arrays, strict=True):
+        assert found.shape == (SIDE, SIDE) and np.array_equal(found, expected)
+
+
+@pytest.mark.parametrize("value", [-1, 70000, 0.5, float("nan")])
+def test_a_fill_the_image_type_cannot_hold_is_refused_before_any_patch(value):
+    image, labels = _scene()
+    config = _config()
+    config.extraction.constant_values = value
+    with pytest.raises(ValueError, match=r"constant_values = .* cannot be held exactly by the image type uint16"):
+        run_patching(image, labels, config, image_metadata=named(image))
+
+
+def test_a_nan_fill_is_accepted_on_a_float_image_and_clip_ignores_the_fill():
+    image, labels = _scene()
+    config = _config()
+    config.extraction.constant_values = float("nan")
+    result = run_patching(image.astype(np.float32), labels, config, image_metadata=named(image))
+    padded = [(p, a) for p, a in zip(result.patches, result.patch_arrays, strict=True) if p.pad_top]
+    assert padded and all(np.isnan(a[: p.pad_top]).all() for p, a in padded)
+    config = _config("clip")
+    config.extraction.constant_values = -1
+    assert run_patching(image, labels, config, image_metadata=named(image)).patches
