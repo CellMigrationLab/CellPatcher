@@ -69,6 +69,7 @@ from cellpatcher.patch_checks import (
     check_patch_bounds,
     context_bounds,
 )
+from cellpatcher.patch_descriptors import check_patch_descriptors
 from cellpatcher.patch_sets import (
     EmptyRegion,
     PatchDescriptor,
@@ -203,6 +204,7 @@ __all__ = [
     "cut_run_patch_sets",
     "PatchBoundsError",
     "check_patch_bounds",
+    "check_patch_descriptors",
     "WindowRecord",
     "context_bounds",
     "WindowedMask",
