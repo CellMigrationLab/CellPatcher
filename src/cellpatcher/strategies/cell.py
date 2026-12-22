@@ -46,7 +46,8 @@ class CellSegmentationStrategy(BasePatchStrategy):
     mode = "cell"
     # Coordinates are generated in Y/X patch space and clipped to image bounds.
     # Therefore, fixed patch_size near borders can yield smaller PatchRegion extents.
-    # If a fixed downstream array size is needed, use extraction padding/resizing.
+    # If a fixed downstream array size is needed, use extraction padding/resizing:
+    # pad_mode="constant" fills the requested_* square (cellpatcher.extract.padded_rectangle).
 
     def __init__(self, config: CellConfig | None = None, mask_axes: str = "YX") -> None:
         self.config = config if config is not None else CellConfig()

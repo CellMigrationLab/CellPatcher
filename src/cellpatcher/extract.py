@@ -4,6 +4,22 @@ from cellpatcher.axes import normalize_axes, require_spatial_axes
 from cellpatcher.types import PatchRegion
 
 
+def padded_rectangle(region: PatchRegion) -> tuple[int, int, int, int]:
+    """Return ``(y0, y1, x0, x1)`` of the rectangle ``pad_mode="constant"`` fills for *region*.
+
+    A cell patch near an image edge records the part inside the image (``y0`` ... ``x1``) and the square
+    asked for (``requested_*``): the square is filled, so every fixed-size cell patch has its full size.
+    Any other region, and a cell region without ``requested_*`` (built by hand), fills its own rectangle;
+    a partial grid tile stays partial.
+    """
+    requested = (region.requested_y0, region.requested_y1, region.requested_x0, region.requested_x1)
+    if region.mode == "cell" and None not in requested:
+        y0, y1, x0, x1 = requested
+    else:
+        y0, y1, x0, x1 = region.y0, region.y1, region.x0, region.x1
+    return int(y0), int(y1), int(x0), int(x1)
+
+
 def extract_patch(image, region: PatchRegion, *, axes: str = "YX", pad_mode: str = "clip", constant_values=0):
     array = np.asarray(image)
     normalized_axes = normalize_axes(axes, array.ndim)
@@ -14,6 +30,8 @@ def extract_patch(image, region: PatchRegion, *, axes: str = "YX", pad_mode: str
 
     if pad_mode not in {"clip", "constant"}:
         raise ValueError("pad_mode must be either 'clip' or 'constant'.")
+    if pad_mode == "constant":
+        y0, y1, x0, x1 = padded_rectangle(region)
 
     h = array.shape[y_idx]
     w = array.shape[x_idx]

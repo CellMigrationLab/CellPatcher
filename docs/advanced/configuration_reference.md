@@ -249,11 +249,16 @@ from the `axes` it is given (required for a TIFF).
 
 | Setting | Default | Allowed values | Description |
 |---|---|---|---|
-| `pad_mode` | `"clip"` | `clip`, `constant` | Patch past the image edge: clamp it, or pad with `constant_values` |
+| `pad_mode` | `"clip"` | `clip`, `constant` | Cell patch past the image edge: keep the part inside the image (a smaller patch), or pad with `constant_values` to the full `patch_size` |
 | `constant_values` | `0.0` | a number | Fill value of `pad_mode = "constant"` |
 | `output_size` | off | a side in px, or `[height, width]` | Resize every patch to this size |
 | `resize_order` | `1` | integer ≥ 0 | Spline order of resizing (0 nearest, 1 bilinear, 3 bicubic) |
 | `split_channels` | `false` | `true`, `false`, a list of channel IDs | One patch per channel |
+
+With `pad_mode = "constant"`, `y0`, `y1`, `x0` and `x1` in `patches.csv` still give the part of a cell
+patch inside the image; the `requested_*` columns give the full square and the `pad_*` columns what was
+added. The intensity and foreground filters judge the pixels inside the image only, so padding never
+changes which patches are kept. A partial grid tile (`grid.include_partial`) is never padded.
 
 Resizing uses `scipy.ndimage.zoom` (a core dependency) for every `resize_order`.
 

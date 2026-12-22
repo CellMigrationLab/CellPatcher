@@ -100,7 +100,8 @@ class PatchRegion:
       for every patch, whether or not arrays are extracted.
     - ``pad_top``, ``pad_bottom``, ``pad_left``, ``pad_right``: rows/columns
       of ``extraction.constant_values`` added on each side of the patch where
-      its rectangle extends past the image (``extraction.pad_mode="constant"``),
+      its rectangle extends past the image (``extraction.pad_mode="constant"``;
+      for a cell patch the ``requested_*`` square, ``y0/y1/x0/x1`` staying inside),
       before any resizing; 0 when nothing was padded (``"clip"`` never pads).
     - ``resized``: whether ``extraction.output_size`` changed the patch's Y/X
       shape (``False`` when no output size is set, or when the patch already

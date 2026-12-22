@@ -11,6 +11,7 @@ from cellpatcher.axes import normalize_axes, refuse_unsupported_inputs, require_
 from cellpatcher.config import CellPatcherConfig
 from cellpatcher.delivery import finish_patch, raw_export_array
 from cellpatcher.export import IMAGE_TABLE_FILENAME, export_patches
+from cellpatcher.extract import padded_rectangle
 from cellpatcher.filters import filter_regions
 from cellpatcher.fractions import check_fraction_masks, stamp_mask_fractions
 from cellpatcher.ids import (
@@ -295,23 +296,20 @@ def _padding(patch: PatchRegion, pad_mode: str) -> tuple[int, int, int, int]:
     """Rows/columns ``extract_patch`` pads on the top, bottom, left and right of *patch*.
 
     The same rule as ``extract_patch``: with ``"constant"``, each side is
-    padded by how far the rectangle extends past the image; ``"clip"`` never
-    pads (it returns the part inside the image).
+    padded by how far the rectangle to fill (``padded_rectangle``) extends past
+    the image; ``"clip"`` never pads (it returns the part inside the image).
     """
     if pad_mode != "constant":
         return 0, 0, 0, 0
-    return (
-        max(0, -patch.y0),
-        max(0, patch.y1 - patch.image_height),
-        max(0, -patch.x0),
-        max(0, patch.x1 - patch.image_width),
-    )
+    y0, y1, x0, x1 = padded_rectangle(patch)
+    return max(0, -y0), max(0, y1 - patch.image_height), max(0, -x0), max(0, x1 - patch.image_width)
 
 
 def _cropped_size(patch: PatchRegion, pad_mode: str) -> tuple[int, int]:
     """Y/X size of the extracted array before any resizing (padding included, clipping applied)."""
     if pad_mode == "constant":
-        return patch.height, patch.width
+        y0, y1, x0, x1 = padded_rectangle(patch)
+        return y1 - y0, x1 - x0
     return (
         min(patch.y1, patch.image_height) - max(0, patch.y0),
         min(patch.x1, patch.image_width) - max(0, patch.x0),
@@ -397,8 +395,8 @@ def _apply_filters(config: CellPatcherConfig, image_list, patches: list[PatchReg
                 grouped[image_id],
                 config.filters,
                 axes=config.common.image_axes,
-                pad_mode=config.extraction.pad_mode,
-                constant_values=config.extraction.constant_values,
+                # Padding is never judged: only the pixels inside the image decide.
+                pad_mode="clip",
             )
         )
     return kept
@@ -477,7 +475,7 @@ def _check_eager_memory(config: CellPatcherConfig, image_list, patches) -> None:
         image = image_list[int(patch.image_id.rsplit("_", 1)[1])]
         axes = normalize_axes(config.common.image_axes, len(image.shape))
         others = int(np.prod([n for axis, n in zip(axes, image.shape) if axis not in "YX"]))
-        height, width = output_size or (patch.y1 - patch.y0, patch.x1 - patch.x0)
+        height, width = output_size or _cropped_size(patch, config.extraction.pad_mode)
         estimate += others * height * width * np.dtype(np.float32).itemsize
     held = _EAGER_BYTES_HELD.get()
     if held + estimate > settings.memory_limit:
