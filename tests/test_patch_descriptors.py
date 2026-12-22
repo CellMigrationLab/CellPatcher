@@ -5,12 +5,14 @@ named. The checked rules are ``PatchDescriptor``'s, so every broken table starts
 """
 
 import json
+from dataclasses import replace
 
 import numpy as np
 import pytest
 
 from cellpatcher import (
     EmptyRegion,
+    PatchBoundsError,
     PatchPlane,
     PatchSet,
     PatchSetError,
@@ -19,6 +21,8 @@ from cellpatcher import (
     cut_patch_set,
     cut_run_patch_sets,
 )
+from cellpatcher.patch_descriptors import _IDENTITY
+from cellpatcher.patch_sets import MODES
 from tests.helpers import preprocess, write_tiff
 from tests.patch_set_cases import KEY, SETS, masks
 
@@ -137,6 +141,25 @@ def test_a_broken_row_is_refused_and_named(changes, message):
     assert "PatchDescriptor.plain()" in str(error.value)
 
 
+@pytest.mark.parametrize("value", [None, "no", 1])
+def test_whether_a_patch_touches_the_border_is_a_boolean(value):
+    table = _table()
+    table[2]["patch_touches_image_border"] = value
+    with pytest.raises(PatchSetError, match="patch 2 .*patch_touches_image_border must be true or false"):
+        check_patch_descriptors("grid_partial", table, SHAPE)
+
+
+def test_every_missing_field_of_a_row_is_named():
+    table = _table()
+    del table[2]["mode"], table[2]["bounds"]
+    with pytest.raises(PatchSetError, match=r"patch 2 .*lacks \['mode', 'bounds'\]"):
+        check_patch_descriptors("grid_partial", table, SHAPE)
+
+
+def test_every_mode_cellpatcher_cuts_has_its_identity_rule():
+    assert set(_IDENTITY) == {*MODES, "whole_fov_square"}
+
+
 def test_a_repeated_patch_id_names_both_rows():
     table = _table()
     table[4]["patch_id"] = table[1]["patch_id"]
@@ -171,6 +194,19 @@ def test_the_caller_chooses_the_error():
     class RequestError(Exception):
         pass
 
-    for table in ([{}], [{**_table()[0], "bounds": [0, 0, 0, 0]}]):
-        with pytest.raises(RequestError):
-            check_patch_descriptors("grid_partial", table, SHAPE, error=RequestError)
+    first = _cut("grid_partial")["grid_partial"][0]
+    refused = [
+        ([{}], SHAPE, PatchSetError),
+        ([replace(first, bounds=None)], SHAPE, PatchBoundsError),
+        ([replace(first, requested_bounds=None)], SHAPE, TypeError),
+        (None, SHAPE, PatchSetError),
+        *(([], shape, PatchBoundsError) for shape in (None, (40,), (0, 48), (40.0, 48))),
+        ([first], (40, 48, 3), PatchBoundsError),
+    ]
+    for table, shape, cause in refused:
+        with pytest.raises(RequestError, match="patch set 'grid_partial'") as error:
+            check_patch_descriptors("grid_partial", table, shape, error=RequestError)
+        assert type(error.value.__cause__) is cause
+        assert ("patch 0" in str(error.value)) == (bool(table) and shape == SHAPE)
+    # An optional field is not checked, in a descriptor as in its plain data.
+    check_patch_descriptors("grid_partial", [replace(first, mask_fractions=None)], SHAPE, error=RequestError)

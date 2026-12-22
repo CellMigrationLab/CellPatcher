@@ -7,10 +7,12 @@ so the feature bricks call this instead of each keeping a copy (Spec topology pl
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import MISSING, fields
 
-from cellpatcher.patch_checks import PatchBoundsError, _integer_tuple, _is_integer, check_patch_bounds
+import numpy as np
+
+from cellpatcher.patch_checks import _integer_tuple, _is_integer, _plane_shape, check_patch_bounds
 from cellpatcher.patch_sets import PatchDescriptor, PatchSetError
 
 _REQUIRED = [item.name for item in fields(PatchDescriptor) if item.default is item.default_factory is MISSING]
@@ -47,6 +49,9 @@ def _check_row(name: str, row: object, shape: Sequence[int]) -> None:
         if not (_is_integer(value) and value > 0 if field == "label_id" else _is_text(value)):
             kind = "a positive integer" if field == "label_id" else "text"
             raise PatchSetError(f"mode {mode!r} needs its {field} ({kind}), got {value!r}")
+    touches = row["patch_touches_image_border"]
+    if not isinstance(touches, bool | np.bool_):
+        raise PatchSetError(f"patch_touches_image_border must be true or false, got {touches!r}")
     bounds = check_patch_bounds(row["bounds"], shape, name="the patch")
     (y0, y1, x0, x1), (height, width) = _integer_tuple("requested_bounds", row["requested_bounds"], 4), shape
     clipped = (max(0, y0), min(height, y1), max(0, x0), min(width, x1))
@@ -67,9 +72,9 @@ def check_patch_descriptors(
     set ``name``, and has a ``patch_id`` no other row has, the one mode of the set, the identity that
     mode carries (``cell``: ``object_set`` and ``label_id``; ``whole_fov_square``: ``parent_id``),
     ``bounds`` that :func:`~cellpatcher.check_patch_bounds` accepts, and ``requested_bounds`` that give
-    them when clipped to the plane. Nothing is converted, renamed or filled in. Patches may overlap
-    and differ in size, other fields are not checked, and no row at all is a set cut in an empty
-    region (Spec ADR 0005 BM8).
+    them when clipped to the plane. ``patch_touches_image_border`` is a boolean, its value not verified.
+    Nothing is converted, renamed or filled in. Patches may overlap and differ in size, other fields
+    are not checked, and no row at all is a set cut in an empty region (Spec ADR 0005 BM8).
 
     Parameters
     ----------
@@ -78,19 +83,26 @@ def check_patch_descriptors(
     descriptors
         Its patches, as :class:`~cellpatcher.PatchDescriptor` or as its ``plain()`` data.
     shape
-        The ``(height, width)`` of the 2D plane they lie in.
+        The ``(height, width)`` of the 2D plane they lie in: the whole plane, also for a call on a window.
     error
         The exception to raise, for a caller with its own.
 
     Raises
     ------
     PatchSetError
-        (or ``error``) for the first row refused, by its index and ``patch_id``.
+        (or ``error``) for a shape or descriptors that are not such, else the first row refused, by its
+        index and ``patch_id``.
     """
+    try:
+        shape = _plane_shape(shape)
+        if not isinstance(descriptors, Iterable):
+            raise PatchSetError(f"the descriptors are a {type(descriptors).__name__}, not a sequence")
+    except ValueError as problem:
+        raise error(f"patch set {name!r}: {problem}") from problem
     first: dict[str, int] = {}
     mode = None
     for index, descriptor in enumerate(descriptors):
-        row = descriptor.plain() if isinstance(descriptor, PatchDescriptor) else descriptor
+        row = vars(descriptor) if isinstance(descriptor, PatchDescriptor) else descriptor
         patch_id = row.get("patch_id") if isinstance(row, Mapping) else None
         try:
             _check_row(name, row, shape)
@@ -99,7 +111,7 @@ def check_patch_descriptors(
             mode = mode or row["mode"]
             if row["mode"] != mode:
                 raise PatchSetError(f"mode {row['mode']!r} is not the {mode!r} of patch 0; a set has one mode")
-        except (PatchSetError, PatchBoundsError, TypeError) as problem:
+        except (ValueError, TypeError) as problem:
             raise error(
                 f"patch set {name!r}, patch {index} ({patch_id!r}): {problem}. Pass the set as CellPatcher "
                 "cut it on this plane (cut_patch_set, each PatchDescriptor or its PatchDescriptor.plain())"

@@ -224,11 +224,6 @@ def read_fov_objects(
     return stack.reshape([size for axis, size in zip("TZYX", stack.shape, strict=True) if axis in layout])
 
 
-def run_mask_layout(records: Sequence[Mapping]) -> str:
-    """Return the T and Z any recorded mask of a run has, then ``YX`` (the object scan reads every mask in it)."""
-    return union_layout(mask_layout(record) for record in records)
-
-
 def mask_file_name(record: Mapping) -> str:
     """Return a mask's ``mask_file``: its file name, or ``<image>/labels/<name>`` for a label image."""
     from morphobricks_preprocessing.masks import FOLDER

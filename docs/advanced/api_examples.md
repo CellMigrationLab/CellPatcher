@@ -404,6 +404,7 @@ never convert a value.
   | Refused | Rule |
   | --- | --- |
   | A field missing | `patch_set`, `patch_id`, `mode`, `bounds`, `requested_bounds` and `patch_touches_image_border` are always there |
+  | `patch_touches_image_border` | a boolean; its value is not verified |
   | A row of another set | `patch_set` is `name` |
   | `patch_id` empty, not text, or repeated | every patch of a set has its own |
   | `mode` unknown, or not the set's | `grid`, `random`, `cell`, `whole_fov` or `whole_fov_square`, one per set |
@@ -413,7 +414,8 @@ never convert a value.
 
   Accepted: overlapping patches, patches of different sizes (clipped tiles), fields it does not know,
   and no patch at all (a set sampled in an empty region). A `patches.csv` is checked by
-  `read_patch_table`.
+  `read_patch_table`. On the window route the descriptor's `bounds` stay global, so pass the plane's
+  shape (`context["window"]["plane_shape"]`), not the window's.
 - `context_bounds(bounds, margin, shape)` gives the **execution window** of a patch: the patch grown by
   `margin = (my, mx)` pixels per axis, clipped at the plane edge (nothing is padded), as a frozen
   `WindowRecord`:
