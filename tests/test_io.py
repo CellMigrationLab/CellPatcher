@@ -279,7 +279,7 @@ def test_validate_reads_a_moved_experiment_where_it_is_now_and_refuses_a_changed
 
 def test_validate_needs_a_mask_type_choice_and_a_mask_for_every_image(tmp_path):
     img_dir, mask_dir, run = _validated(tmp_path, ["a.tif", "b.tif"], ["a_cells.tif", "b_cells.tif", "a_nuclei.tif"])
-    with pytest.raises(ValueError, match=r"recorded 2 mask types \(cells, nuclei\); set matching.mask_type"):
+    with pytest.raises(ValueError, match=r"recorded 2 mask types \(cells, nuclei\); set mask_type to the one to use"):
         validate_image_and_mask_folders(img_dir, mask_dir, preprocessing_run=run)
     out = validate_image_and_mask_folders(img_dir, mask_dir, preprocessing_run=run, mask_type="cells")
     assert {image.name: mask.name for image, mask in out.items()} == {"a.tif": "a_cells.tif", "b.tif": "b_cells.tif"}

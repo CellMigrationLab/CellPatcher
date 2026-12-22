@@ -170,10 +170,11 @@ def open_run(
         When ``RunInputs`` refuses the run with a ``RUN_FOLDER_*`` code (Spec ADR 0007: not a run,
         stopped, an unreadable report, another version, stale, moved, unrecorded files, busy, a
         refused layout), that code and preprocessing's message, unchanged (:func:`_refusal_issues`);
-        a stopped run's own error issues follow. ``A_DESCRIPTION_REQUIRED`` and ``A_DRAFT_REFUSED``
-        are passed on unchanged the same way. Otherwise ``zarr_extra_missing`` or
-        ``preprocessing_run_refused`` (another refusal, or the run's manifest changed while this
-        call read it), or ``unreadable_plane_histograms`` when its table cannot be read.
+        a stopped run's own error issues follow. Every other refusal with a code
+        (``A_DESCRIPTION_REQUIRED``, ``masks_folder_not_found``, ...) is passed on unchanged the same
+        way. Otherwise ``zarr_extra_missing`` or ``preprocessing_run_refused`` (a refusal without a
+        code, or the run's manifest changed while this call read it), or
+        ``unreadable_plane_histograms`` when its table cannot be read.
     ConsumerDimensionsNotAllowedError
         ``R_CONSUMER_DIMENSIONS_NOT_ALLOWED``, unchanged: a run with a Z-stack (:mod:`cellpatcher.consumer_guard`).
     """
@@ -221,15 +222,14 @@ def _refusal_issues(exc: Exception, folder: Path) -> list[ValidationIssue]:
     with no prefix, suffix or advice of CellPatcher's (an empty action). For a stopped run (Spec
     ``v29``: ``R_HETEROGENEOUS_LAYOUT_NOT_ENABLED``) the stopped run's error ``issues`` follow,
     unchanged and in order; CellPatcher's own advice to run preprocessing again would loop there
-    (issue #126), and it never reads the run report itself. ``A_DESCRIPTION_REQUIRED`` (a run
-    without a published description, Spec ADR 0002 AR10) and ``A_DRAFT_REFUSED`` (an unconfirmed
-    repeat), which ADR 0007's refusal table also lists with preprocessing's message unchanged, are
-    passed on the same way, naming the run folder. Any other refusal is :func:`_refusal_issue`'s.
+    (issue #126), and it never reads the run report itself. Every other refusal that has a ``code``
+    is passed on the same way, naming the run folder (issue #144): ``A_DESCRIPTION_REQUIRED`` (a run
+    without a published description, Spec ADR 0002 AR10), ``A_DRAFT_REFUSED`` (an unconfirmed
+    repeat), ``masks_folder_not_found``, ``manifest_section_digest_mismatch``, ... A refusal without
+    one, and a missing zarr package (CellPatcher's own extra to install), is :func:`_refusal_issue`'s.
     """
     from morphobricks_preprocessing import (
         MANIFEST_FILENAME,
-        DescriptionRequiredError,
-        DraftRefusedError,
         RunFolderError,
         RunReportUnreadableError,
         RunStoppedError,
@@ -242,8 +242,9 @@ def _refusal_issues(exc: Exception, folder: Path) -> list[ValidationIssue]:
         return [error(exc.code, str(exc), [str(exc.path)])]
     if isinstance(exc, RunFolderError):
         return [error(exc.code, str(exc), list(exc.paths))]
-    if isinstance(exc, (DescriptionRequiredError, DraftRefusedError)):
-        return [error(exc.code, str(exc), [str(folder)])]
+    code = getattr(exc, "code", None)  # a ManifestFormatError has none
+    if code is not None and not _zarr_is_missing(exc):
+        return [error(code, str(exc), [str(folder)])]
     if not (folder / MANIFEST_FILENAME).exists():  # the manifest went away while this call read the run
         return [error(
             "preprocessing_run_refused",
@@ -263,10 +264,9 @@ def _refusal_issue(exc: Exception, folder: Path) -> ValidationIssue:
     preprocessing's without a code passed on unchanged, or CellPatcher's own when the run's manifest
     changed while this call read it) gets the generic advice.
     """
-    from morphobricks_preprocessing.run_inputs import ZarrUnavailableError
     from morphobricks_preprocessing.validation import error
 
-    if isinstance(exc.__cause__, ZarrUnavailableError):
+    if _zarr_is_missing(exc):
         return error(
             "zarr_extra_missing",
             f"The preprocessing run in {folder} cannot be used: {exc}",
@@ -282,6 +282,13 @@ def _refusal_issue(exc: Exception, folder: Path) -> ValidationIssue:
         "experiment only moved or copied since its run, give CellPatcher the experiment and masks "
         "folder where they are now (the image folder or root, and mask_folder_path or mask_root_path).",
     )
+
+
+def _zarr_is_missing(exc: Exception) -> bool:
+    """Return whether preprocessing refused the run because the zarr package is not installed."""
+    from morphobricks_preprocessing.run_inputs import ZarrUnavailableError
+
+    return isinstance(exc.__cause__, ZarrUnavailableError)
 
 
 def refuse_changed_manifest(output_folder: str | os.PathLike, opened_sha256: str) -> None:
