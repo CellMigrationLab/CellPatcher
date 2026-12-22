@@ -107,7 +107,7 @@ Key parameters (in the `[random]` section of the settings):
 - `patch_size`
 - `n_patches`
 - `seed` and `seed_scope`
-- optional sampling mask (in memory `run_patching(..., masks=...)`; in a file run the run's mask of `common.matching.mask_type`) with `min_mask_fraction`: the least share of each patch in the mask. Unset (the default), any overlap is accepted; an explicit `0` means the mask excludes nothing and the rectangles are those without it
+- optional sampling mask (in memory `run_patching(..., masks=...)`; in a file run the run's mask of `common.matching.mask_type`, read only when that is set or `min_mask_fraction` is above 0) with `min_mask_fraction`: the least share of each patch in the mask. Unset (the default), any overlap is accepted; an explicit `0` means the mask excludes nothing and the rectangles are those without it
 
 Common pitfalls:
 

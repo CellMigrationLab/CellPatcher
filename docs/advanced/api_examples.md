@@ -184,7 +184,7 @@ image = read_array(first_image_path)
 labels = read_array(first_mask_path)
 ```
 
-When patching the run with `run_folder`, set `common.matching.mask_type` instead (off: the run's only type).
+When patching the run with `run_folder`, set `common.matching.mask_type` instead (off: in cell mode the run's only type; in random mode no mask, so patches are drawn from the whole image).
 
 ## Example 6 — Filtering background patches
 

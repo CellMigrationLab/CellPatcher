@@ -231,7 +231,7 @@ def preview_image(config: CellPatcherConfig, summary: RunSummary, image: str) ->
     config = replace(config, export=replace(config.export, enabled=False))
     config.common.output_dir, config.common.extract_arrays = None, True
     with statistics_session():
-        use_masks = masks_used(config, summary.masks_argument)
+        use_masks = masks_used(config)
         run = open_file_run(
             config, summary.experiment_argument, summary.masks_argument, use_masks=use_masks, where=PREVIEW_WHERE
         )

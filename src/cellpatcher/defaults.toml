@@ -62,7 +62,7 @@ help = "Array extraction: pad_mode (clip or constant), constant_values, output_s
 [common.matching]
 default = {}
 unit = ""
-help = "Which masks to use: mask_type (the preprocessing run's mask type; off: its only one). The cell mode's mask ID is entry.mask_id."
+help = "Which masks to use: mask_type (the preprocessing run's mask type; off: in cell mode the run's only type, in random mode no mask, so random patches are drawn from the whole image). The cell mode's mask ID is entry.mask_id."
 
 [common.normalization]
 default = { enabled = false, method = "percentile", percentile = [1.0, 99.8], scope = "biological_repeat", per_time_point = false, export_values = "normalized", memory_limit = 4294967296, pooling = "pixels", image_type = "fluorescence", partial_channels = "refuse" }

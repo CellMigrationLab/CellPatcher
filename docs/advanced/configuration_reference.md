@@ -136,8 +136,9 @@ brick's `RunInputs`. CellPatcher finds, pairs and reads no file on its own.
 - **Labels.** Each image's `condition`, `biological_repeat`, `technical_repeat` and `position_id`
   are the ones the run recorded.
 - **Masks.** The masks the run paired, read with the brick's label checks. `cell` mode always reads
-  masks. `random` mode reads them as sampling masks when the run has a masks folder or
-  `matching.mask_type` is set. `grid` and `whole_fov` read none. Each mask is read in its own layout
+  masks. `random` mode reads one as its sampling mask only when `matching.mask_type` is set or
+  `random.min_mask_fraction` is above 0; masks the run recorded never restrict it on their own. `grid` and
+  `whole_fov` read none. Each mask is read in its own layout
   (its T and Z axes, then Y and X).
 - **Moved experiment.** `run_folder(..., experiment_root=, masks_root=)` (`--experiment-root`,
   `--masks-root`) say where the experiment and masks folders are now; left out, they are where the
@@ -275,7 +276,7 @@ before splitting.
 
 | Setting | Default | Allowed values | Description |
 |---|---|---|---|
-| `mask_type` | off | a mask type the run recorded | Which masks to use (off: the run's only type) |
+| `mask_type` | off | a mask type the run recorded | Which masks to use (off: in `cell` mode the run's only type; in `random` mode no mask, the whole image is sampled) |
 
 The preprocessing run pairs images and masks; CellPatcher uses the pairing it recorded. A run with
 several mask types needs `mask_type`. A mask is a TIFF file in the masks folder, in either layout
@@ -489,7 +490,9 @@ own image gets the same rectangles); `position` uses `position_id` only (every p
 gets the same rectangles). Channels split with `split_channels` always share their region's
 rectangles.
 
-**Sampling mask.** One stream of draws comes from the seed, `y0` then `x0` per draw, whatever the
+**Sampling mask.** In a file run, `common.matching.mask_type` names it; `min_mask_fraction` above 0
+alone asks for the run's only mask type (with several, the run is refused until you name one). With neither,
+patches are drawn from the whole image, also when the run recorded masks. One stream of draws comes from the seed, `y0` then `x0` per draw, whatever the
 mask. With `min_mask_fraction` off, a draw needs at least one mask pixel. With `0`, a non-empty mask
 excludes nothing (the rectangles are those of a run without it; a `UserWarning` says so). Above 0,
 the patches are the draws that reach the fraction, in order. When a non-empty mask cannot give
