@@ -377,3 +377,31 @@ def test_a_binary_mask_of_two_objects_is_never_described_as_instances(tmp_path):
     assert {m.source_type: m.representation for m in RunInputs.open(run).mask_semantics().values()} == {
         "mask": "binary"
     }
+
+
+# Fast channel layout (Spec ADR 0006) and the RGB header override (RH1) -------------------------
+
+RGB_IDS, STAINS = ("R", "G", "B"), ("DNA", "ACTIN")
+
+
+@pytest.mark.parametrize(("name", "masks", "image_type", "channel_ids", "other"), [
+    ("v40", ("Nuclei",), "rgb", RGB_IDS, {}),
+    ("v41", (), "channels", STAINS, {}),
+    ("v42", (), "channels", STAINS, {("DrugA", "rep2", "single"): ("ACTIN", "DNA")}),
+    ("v43", (), "rgb", RGB_IDS, {}),
+])
+def test_a_fast_layout_or_rgb_override_run_is_patched_with_each_units_own_channels(
+    tmp_path, name, masks, image_type, channel_ids, other
+):
+    # v42: one unit was tagged on its own, in the other order; its patches must say so, never the experiment's list.
+    from morphobricks_preprocessing.run_inputs import RunInputs
+
+    run = _described_run(tmp_path, name, masks=masks)
+    fovs = RunInputs.open(run.output).fovs()
+    assert {fov.image_type for fov in fovs} == {image_type}
+
+    found = {}
+    for patch in patch_run(run.experiment, config=_config(run, tmp_path / "out")).patches:
+        key = (patch.condition, patch.biological_repeat, patch.technical_repeat, patch.position_id)
+        found.setdefault(key, set()).add(patch.channel_ids)
+    assert found == {fov.key: {other.get(fov.key[:3], channel_ids)} for fov in fovs}  # every image, none left out
