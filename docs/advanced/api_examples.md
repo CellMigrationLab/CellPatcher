@@ -397,6 +397,25 @@ never convert a value.
   non-empty and inside the plane, or raises `PatchBoundsError` (a `ValueError`). A region mask of
   the plane is checked by normalization's `morphobricks_normalization.regions.check_region(mask, shape,
   name=...)`.
+- `check_patch_descriptors(name, descriptors, shape)` checks the descriptors of one patch set on one
+  plane before anything is measured, as `cut_patch_set` returns them or as their `plain()` data, and
+  raises `PatchSetError` (or the `error=` given) naming the first row refused and why:
+
+  | Refused | Rule |
+  | --- | --- |
+  | A field missing | `patch_set`, `patch_id`, `mode`, `bounds`, `requested_bounds` and `patch_touches_image_border` are always there |
+  | `patch_touches_image_border` | a boolean; its value is not verified |
+  | A row of another set | `patch_set` is `name` |
+  | `patch_id` empty, not text, or repeated | every patch of a set has its own |
+  | `mode` unknown, or not the set's | `grid`, `random`, `cell`, `whole_fov` or `whole_fov_square`, one per set |
+  | An identity field empty | `cell`: `object_set` and `label_id` (from 1); `whole_fov_square`: `parent_id` |
+  | `bounds` | as `check_patch_bounds` |
+  | `requested_bounds` | four integers that give `bounds` when clipped to the plane |
+
+  Accepted: overlapping patches, patches of different sizes (clipped tiles), fields it does not know,
+  and no patch at all (a set sampled in an empty region). A `patches.csv` is checked by
+  `read_patch_table`. On the window route the descriptor's `bounds` stay global, so pass the plane's
+  shape (`context["window"]["plane_shape"]`), not the window's.
 - `context_bounds(bounds, margin, shape)` gives the **execution window** of a patch: the patch grown by
   `margin = (my, mx)` pixels per axis, clipped at the plane edge (nothing is padded), as a frozen
   `WindowRecord`:
