@@ -117,7 +117,7 @@ MorphoCoverage, give `positions.csv` as the FOV table: it carries the run's repe
   version ([installation from a clone](advanced/workflow.md#installation--local-development)).
 - **`A_DESCRIPTION_REQUIRED`**: publish the experiment's description in the preprocessing notebook, then run
   preprocessing again.
-- **The run recorded several mask types**: set `common.matching.mask_type` to the one to use.
+- **The run recorded several mask types** (cell mode, or random mode with a mask): set `common.matching.mask_type` to the one to use. Random mode with no mask type samples the whole image.
 - **`RUN_FOLDER_UNRECORDED`**: images or masks were added after the run; run preprocessing again.
 - **`ENTRY_IDENTITY_UNCERTAIN`**: an editable install (`pip install -e .`) cannot prove its code identity, so
   it refuses to reuse or overwrite the output: give a new output folder (`run_folder(run, output)`).

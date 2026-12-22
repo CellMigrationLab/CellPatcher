@@ -38,8 +38,8 @@ def patch_run(
     experiment and its masks folder are now; None: where the run recorded the masks), design v0.4
     §6. Its images are read with the roles it recorded, with its labels and ``position_id``, and
     their masks are those it paired, of the type ``config.matching.mask_type`` (None: the run's
-    only type). ``cell`` mode reads masks; ``random`` mode when ``matching.mask_type`` is set or
-    ``random.min_mask_fraction`` is above 0; ``grid`` and ``whole_fov`` read none.
+    only type in ``cell`` mode). ``cell`` mode reads masks; ``random`` mode when ``matching.mask_type`` is set or
+    ``random.min_mask_fraction`` is above 0, else it samples the whole image; ``grid`` and ``whole_fov`` read none.
 
     The images are patched leaf by leaf (``<condition>/<biological_repeat>[/<technical_repeat>]``,
     sorted by those labels; ``image_id`` restarts in each leaf, ``patch_id`` starts with the FOV

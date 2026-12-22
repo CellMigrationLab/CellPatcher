@@ -73,6 +73,12 @@ CONNECTED_COMPONENTS_MESSAGE = (
 )
 """How a ``binary`` object set read with the recorded conversion is shown, with its mask ID."""
 
+RANDOM_WHOLE_IMAGE_MESSAGE = (
+    "This run has masks; random patches are drawn from the whole image. "
+    f"Set {MASK_TYPE_SETTING} to sample inside one."
+)
+"""Shown (once, as a ``UserWarning``) when a random run with masks available names none (issue #162)."""
+
 
 @dataclass(frozen=True)
 class ObjectMask:
@@ -371,7 +377,8 @@ def request_for(config: CellPatcherConfig, inputs: RunInputs, use_masks: bool) -
     """Return what *config* asks the run's resolver: its channel IDs, object set and sampling mask.
 
     The one place a file run's request is chosen: :func:`cellpatcher.file_runs.open_file_run` and the entry's record
-    (:mod:`cellpatcher.entry`) both call it. *use_masks* is :func:`cellpatcher.file_runs.masks_used`.
+    (:mod:`cellpatcher.entry`) both call it. *use_masks* is :func:`cellpatcher.file_runs.masks_used`. A random run with masks
+    available that names none is told, once, that it samples the whole image (a ``UserWarning``, as the conversion notices).
 
     Raises
     ------
@@ -384,6 +391,8 @@ def request_for(config: CellPatcherConfig, inputs: RunInputs, use_masks: bool) -
     mask_type = run_mask_type(
         config.matching.mask_type, inputs, f"mode={config.mode!r}", setting=MASK_TYPE_SETTING, alternative=by_mask_id,
     ) if reads_type else None
+    if config.mode == "random" and not use_masks and inputs.mask_types():
+        warnings.warn(RANDOM_WHOLE_IMAGE_MESSAGE, UserWarning, stacklevel=1)
     split = config.extraction.split_channels
     ids = () if isinstance(split, bool) else tuple(split)  # channel IDs; each image's are its own (Fov.channel_ids)
     mask_id = _cell_mask_id(config, inputs, mask_type) if use_masks else None

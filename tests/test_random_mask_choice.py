@@ -89,3 +89,33 @@ def test_a_mask_fraction_never_picks_one_of_several_masks(tmp_path):
     _, _, run = _experiment(tmp_path / "masked", ("tissue", "nuclei"))
     with pytest.raises(ValueError, match="recorded 2 mask types"):
         _patches(run, tmp_path / "out", fraction=0.5)
+
+
+# --- the run says it samples the whole image (owner decision of 2026-12-22) -------------------------------
+
+NOTICE = "random patches are drawn from the whole image"
+
+
+def _notices(run, output, mode="random", **kwargs):
+    import warnings
+    settings = {"common": {"mode": mode}, "random": {"patch_size": 6, "n_patches": 8, "seed": 3}}
+    if kwargs.get("mask_type"):
+        settings["common"]["matching"] = {"mask_type": kwargs["mask_type"]}
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("default")  # as a command line: the same notice once
+        run_folder(run, output, settings=settings)
+    return [str(w.message) for w in caught if NOTICE in str(w.message)]
+
+
+def test_a_random_run_with_masks_and_no_mask_type_is_told_once(tmp_path):
+    _, _, run = _experiment(tmp_path / "masked")
+    notices = _notices(run, tmp_path / "out")
+    assert len(notices) == 1 and "common.matching.mask_type" in notices[0]
+
+
+def test_the_notice_is_not_shown_without_masks_with_a_mask_type_or_in_other_modes(tmp_path):
+    _, _, plain = _experiment(tmp_path / "plain", kinds=())
+    assert _notices(plain, tmp_path / "o1") == []
+    _, _, run = _experiment(tmp_path / "masked")
+    assert _notices(run, tmp_path / "o2", mask_type="tissue") == []
+    assert _notices(run, tmp_path / "o3", mode="grid") == []

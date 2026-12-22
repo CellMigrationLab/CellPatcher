@@ -37,7 +37,7 @@ The same in Python (the notebook `notebooks/CellPatcher/CellPatcher.ipynb` makes
 from cellpatcher import load_settings, run_folder, update_settings
 
 settings = load_settings()  # every default (cell mode), or load_settings("cellpatcher.toml")
-settings = update_settings(settings, {"common": {"matching": {"mask_type": "cells"}}})  # None: the only type
+settings = update_settings(settings, {"common": {"matching": {"mask_type": "cells"}}})  # None: cell mode takes the only type; random mode uses no mask
 result = run_folder("./experiment_MorphoBricks_Preprocessing", settings=settings)
 print(result.output)  # ./experiment_MorphoBricks_Preprocessing__cellpatcher
 ```

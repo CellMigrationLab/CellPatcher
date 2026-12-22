@@ -276,7 +276,7 @@ before splitting.
 
 | Setting | Default | Allowed values | Description |
 |---|---|---|---|
-| `mask_type` | off | a mask type the run recorded | Which masks to use (off: the run's only type) |
+| `mask_type` | off | a mask type the run recorded | Which masks to use (off: in `cell` mode the run's only type; in `random` mode no mask, the whole image is sampled) |
 
 The preprocessing run pairs images and masks; CellPatcher uses the pairing it recorded. A run with
 several mask types needs `mask_type`. A mask is a TIFF file in the masks folder, in either layout
