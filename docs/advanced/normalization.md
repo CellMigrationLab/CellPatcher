@@ -287,10 +287,11 @@ report of another version; `RUN_FOLDER_STALE`: a table, description, image or ma
 since the run; `RUN_FOLDER_MOVED`: none of the run's images (or masks) where CellPatcher reads them.
 An experiment only moved or copied (times kept) since its run is read where it is now: give
 `run_folder` its `experiment_root` and `masks_root` (`--experiment-root`, `--masks-root`).
-`preprocessing_run_refused` is CellPatcher's own code, with its advice, for a refusal without a
-`RUN_FOLDER_*` code or a run whose manifest changed while CellPatcher read it. The `RUN_FOLDER_*`
-refusals, `A_DESCRIPTION_REQUIRED` and `A_DRAFT_REFUSED` keep preprocessing's code and message, with
-no advice added by CellPatcher.
+Every refusal of preprocessing that has a code (`RUN_FOLDER_*`, `A_DESCRIPTION_REQUIRED`,
+`A_DRAFT_REFUSED`, `masks_folder_not_found`, `manifest_section_digest_mismatch`, ...) keeps that code
+and its message, with no advice added by CellPatcher. `preprocessing_run_refused` is CellPatcher's
+own code, with its advice, for a refusal without a code or a run whose manifest changed while
+CellPatcher read it.
 
 **A stopped preprocessing run.** `RUN_FOLDER_STOPPED` is preprocessing's `RunStoppedError`, for
 example RGB units beside fluorescence units (`R_HETEROGENEOUS_LAYOUT_NOT_ENABLED`). It is passed on
