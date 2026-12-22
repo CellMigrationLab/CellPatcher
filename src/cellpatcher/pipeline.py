@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 from collections import Counter
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
@@ -33,7 +32,7 @@ from cellpatcher.patch_normalization import split_channel_normalization
 from cellpatcher.planes import iter_image_planes, plane_choices, splits_planes
 from cellpatcher.positions import position_table_beside
 from cellpatcher.resize import normalize_output_size
-from cellpatcher.run_config_file import run_config_data
+from cellpatcher.run_config_file import run_config_data, write_run_config
 from cellpatcher.run_open import image_type_of
 from cellpatcher.run_session import one_session
 from cellpatcher.setting_checks import check_run_settings
@@ -583,10 +582,8 @@ def _finish_result(
         out_dir = Path(config.common.output_dir)
         out_dir.mkdir(parents=True, exist_ok=True)
         if config.export.save_run_config:
-            config_path = out_dir / RUN_CONFIG_FILENAME
-            data = run_config_data(config)  # before the file is created: a refusal leaves none
-            with config_path.open("w", encoding="utf-8") as f:
-                json.dump(data, f, indent=2, default=str)
+            # run_config_data runs before the file is created: a refusal leaves none.
+            write_run_config(out_dir / RUN_CONFIG_FILENAME, run_config_data(config))
             for patch in patches:
                 patch.config_file = RUN_CONFIG_FILENAME
 

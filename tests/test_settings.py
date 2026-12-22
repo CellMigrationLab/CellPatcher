@@ -231,6 +231,18 @@ def test_the_scope_words_and_default_are_the_normalization_bricks():
     assert set(CSV_SCOPES) == set(scope_words.SCOPES) - {"patch"}
 
 
+def test_the_normalization_choices_are_the_normalization_bricks_own():
+    # Issue #140: imported, not copied, so a choice normalization adds or removes is CellPatcher's too.
+    from morphobricks_normalization import settings as brick
+
+    from cellpatcher import setting_checks
+
+    assert setting_checks.NORMALIZATION_SCOPES is scope_words.SCOPES
+    assert setting_checks.NORMALIZATION_METHODS is brick.FLUORESCENCE_METHODS
+    for name in ("IMAGE_TYPES", "RGB_METHODS", "POOLING_WEIGHTS", "PARTIAL_CHANNELS"):
+        assert getattr(setting_checks, name) is getattr(brick, name), name
+
+
 def test_image_is_read_as_fov_and_never_kept():
     with pytest.warns(DeprecationWarning, match="'image' is now called 'fov'"):
         config = NormalizationConfig(scope="image")

@@ -16,7 +16,10 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import PurePath
 
+from morphobricks_normalization.scope_words import SCOPES as NORMALIZATION_SCOPES
 from morphobricks_normalization.scope_words import canonical_scope
+from morphobricks_normalization.settings import FLUORESCENCE_METHODS as NORMALIZATION_METHODS
+from morphobricks_normalization.settings import IMAGE_TYPES, PARTIAL_CHANNELS, POOLING_WEIGHTS, RGB_METHODS
 
 from cellpatcher.fractions import (
     check_choice,
@@ -34,17 +37,11 @@ SEED_SCOPES = ("plane_channel", "plane", "position")
 GRID_PARTIAL_MODES = ("flush", "clipped")
 PAD_MODES = ("clip", "constant")
 IMAGE_FORMATS = ("tif", "tiff", "npy")
-NORMALIZATION_METHODS = ("minmax", "percentile", "zscore", "robust_zscore")
-# The scope words every brick shares (morphobricks_normalization.scope_words.SCOPES, normalization v0.9.0;
-# tests/test_settings.py holds them equal). The old word "image" is read as "fov" (canonical_scope).
-NORMALIZATION_SCOPES = ("biological_repeat", "fov", "plane", "patch")
+# The normalization choices (methods, scope words, pooling weights, partial channels, image types) are the
+# normalization brick's own, imported above (issue #140). Its old scope word "image" is read as "fov"
+# (canonical_scope), and StarDist's percentile is its one RGB method (its decision N33).
 # Removed without a deprecation period (normalization brick decision N29).
 REMOVED_NORMALIZATION_SCOPES = ("condition", "technical_repeat")
-POOLING_WEIGHTS = ("pixels", "conditions")
-PARTIAL_CHANNELS = ("refuse", "planes_with_channel")  # morphobricks_normalization.settings.PARTIAL_CHANNELS
-IMAGE_TYPES = ("fluorescence", "rgb")
-# StarDist's percentile normalization is the one RGB method (normalization brick decision N33).
-RGB_METHODS = ("percentile",)
 PATCH_REGIONS = ("mask", "bbox", "patch")
 EXPORT_VALUES = ("normalized", "raw")
 

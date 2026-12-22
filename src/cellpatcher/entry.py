@@ -490,7 +490,8 @@ def _record_fit(path: Path, fit: Mapping) -> None:
     """
     import json
 
+    from cellpatcher.run_config_file import write_run_config
+
     data = json.loads(path.read_text(encoding="utf-8"))
     data[FIT_KEY] = {"setting": AUTO, **fit}
-    with path.open("w", encoding="utf-8") as handle:
-        json.dump(data, handle, indent=2, default=str)
+    write_run_config(path, data)
