@@ -136,8 +136,9 @@ class RandomPatchStrategy(BasePatchStrategy):
         image_shape
             The image's shape; its Y/X size is read with *axes*.
         labels
-            Optional sampling mask of the plane's Y/X shape. It excludes draws only when
-            ``min_mask_fraction`` > 0.
+            Optional sampling mask of the plane's Y/X shape. With ``min_mask_fraction`` ``None`` a draw
+            needs one mask pixel, above 0 that share of them; 0 excludes no draw. An empty mask
+            gives no region at all.
         image_id
             Stamped on every region.
         axes

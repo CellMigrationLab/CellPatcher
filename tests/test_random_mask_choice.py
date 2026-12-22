@@ -119,3 +119,28 @@ def test_the_notice_is_not_shown_without_masks_with_a_mask_type_or_in_other_mode
     _, _, run = _experiment(tmp_path / "masked")
     assert _notices(run, tmp_path / "o2", mask_type="tissue") == []
     assert _notices(run, tmp_path / "o3", mode="grid") == []
+
+
+@pytest.mark.parametrize("asked", [{"mask_type": "tissue"}, {"fraction": 0.5}])
+def test_the_parameters_per_group_never_say_a_named_mask_is_ignored(tmp_path, asked):
+    """The table reads no mask, but the export samples inside it: the notice would be false (review jy, S1)."""
+    import warnings
+
+    from cellpatcher import CellPatcherConfig
+    from cellpatcher.notebook_session import group_parameters_of_run, summarize_run
+
+    _, _, run = _experiment(tmp_path / "masked")
+    config = CellPatcherConfig(mode="random")
+    config.normalization.enabled, config.normalization.scope = True, "fov"
+    config.matching.mask_type, config.random.min_mask_fraction = asked.get("mask_type"), asked.get("fraction")
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        group_parameters_of_run(config, summarize_run(run))
+    assert not [w for w in caught if NOTICE in str(w.message)]
+
+
+def test_a_fraction_of_zero_samples_the_whole_image_also_where_the_mask_is_empty(tmp_path, without_masks, monkeypatch):
+    """Up to v0.12.0 this run read the empty mask and gave no patch (review jy, B1)."""
+    monkeypatch.setattr("tests.test_random_mask_choice.BLOCK", np.zeros(SHAPE, np.uint8))
+    _, _, run = _experiment(tmp_path / "masked")
+    assert _patches(run, tmp_path / "out", fraction=0) == without_masks

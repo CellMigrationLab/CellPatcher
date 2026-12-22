@@ -14,11 +14,12 @@ from pathlib import Path
 
 from cellpatcher.config import CellPatcherConfig
 from cellpatcher.export import IMAGE_TABLE_FILENAME, save_image_table_csv, save_metadata_csv
-from cellpatcher.file_runs import leaves, masks_used, open_file_run, patch_fovs, run_config_for
+from cellpatcher.file_runs import leaves, open_file_run, patch_fovs, run_config_for
 from cellpatcher.io import SINGLE_TECHNICAL_REPEAT_LABEL, ConditionRepeatFolder
 from cellpatcher.pipeline import RUN_CONFIG_FILENAME, PatchingResult
 from cellpatcher.positions import POSITION_TABLE_FILENAME, save_position_table_csv
 from cellpatcher.run_config_file import run_config_data, write_run_config
+from cellpatcher.run_request import masks_used
 from cellpatcher.run_session import statistics_session
 
 Progress = Callable[[int, int, ConditionRepeatFolder | None], object]

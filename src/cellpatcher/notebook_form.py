@@ -309,7 +309,7 @@ class SettingsForm:
         """Return whether the form asks for a mask type: cell mode, and random mode with its box ticked.
 
         Only which settings the form passes on; whether a run reads masks is decided from the
-        config, by :func:`cellpatcher.file_runs.masks_used`.
+        config, by :func:`cellpatcher.run_request.masks_used`.
         """
         return self.mode.value == "cell" or (self.mode.value == "random" and self.random_masks.value)
 

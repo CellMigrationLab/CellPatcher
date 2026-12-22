@@ -214,8 +214,7 @@ def _request_parts(inputs: RunInputs, config: object) -> tuple[dict, dict, str |
     """
     from morphobricks_preprocessing.entry_record import resolver_part, source_part
 
-    from cellpatcher.file_runs import masks_used
-    from cellpatcher.run_request import ask, build_request, raise_refusals, request_for
+    from cellpatcher.run_request import ask, build_request, masks_used, raise_refusals, request_for
 
     # The request open_file_run resolves for this config (its channel IDs, object set and region).
     asked = request_for(config, inputs, masks_used(config))
