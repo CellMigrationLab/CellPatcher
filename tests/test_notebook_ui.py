@@ -59,6 +59,31 @@ def test_the_config_is_a_file_run_of_the_checked_run(clean):
     assert (ran.common.image_axes, ran.common.mask_axes) == ("YX", "YX")
 
 
+@pytest.mark.parametrize(("mask_types", "message"), [
+    (("Cells", "Nuclei"), "choose the Mask type (Cells, Nuclei)"),
+    ((), "recorded no masks"),
+])
+def test_the_ticked_mask_box_never_runs_without_a_mask(tmp_path, mask_types, message):
+    # Issue #162: only the mask type asks for the sampling mask, so a ticked box without one is refused,
+    # never patched over the whole image.
+    from tests.helpers import make_clean_run
+
+    run = make_clean_run(tmp_path / "run", axes="CYX", shape=(2, 32, 40), mask_types=mask_types)
+    notebook = _checked(run)
+    notebook.form.mode.value = "random"
+    notebook.form.random_size.value, notebook.form.random_count.value = 4, 2
+    notebook.output_folder.value = str(tmp_path / "patches")
+    notebook.form.random_masks.value = True
+    assert notebook.show_preview() is None and message in notebook.preview_message.value
+    assert notebook.export() is None and message in notebook.export_message.value
+    assert not (tmp_path / "patches").exists()
+    notebook.form.random_masks.value = False  # unticked: the whole image, whatever masks the run has
+    assert notebook.config().matching.mask_type is None
+    if mask_types:
+        notebook.form.random_masks.value, notebook.form.mask_type.value = True, "Nuclei"
+        assert notebook.config().matching.mask_type == "Nuclei"
+
+
 def test_the_split_channels_are_chosen_by_their_ids(clean):
     # Owner decision of 13 November 2026: channels are chosen by canonical channel ID only, never by position.
     notebook = _checked(clean)
