@@ -18,15 +18,20 @@ A brick that patches with CellPatcher does the same.
 The file (``defaults.toml`` declares every setting, its default, unit and help):
 
 - ``[common]``: what every mode uses: ``mode`` (the patch mode, ``cell``, ``grid``, ``random`` or
-  ``whole_fov``), the plane settings and the sub-tables ``filters``, ``export``,
-  ``extraction``, ``matching`` and ``normalization``;
+  ``whole_fov``), the plane settings, the border choice ``keep_border_objects`` (used in cell
+  mode) and the sub-tables ``filters``, ``export``, ``extraction``, ``matching`` and
+  ``normalization``;
+- ``[entry]`` (Spec ADR 0013): how a run on a folder picks the cell mode's objects
+  (:data:`ENTRY_KEYS`: ``mask_id``, ``object_set``, ``binary_mask_policy``);
 - ``[cell]``, ``[grid]``, ``[random]``, ``[whole_fov]``: what only that mode uses. A file holds
   every section; the sections of the other modes are kept, checked, and not used.
 
-So ``common`` overlaid with the mode's section (:func:`request_parameters`) is exactly what one
-run uses. The cell-only settings that the config keeps in shared places (:data:`CELL_ONLY`:
-``object_set``, ``mask_id``, ``apply_mask``, ``mask_fill_value``) are in ``[cell]`` and reach
-the config in cell mode only.
+So ``common`` overlaid with the mode's section (:func:`request_parameters`) is the mode's own
+settings; ``[entry]`` reaches the config in cell mode. The cell-only settings of ``[cell]`` that
+the config keeps in a shared sub-table (:data:`CELL_ONLY`: ``apply_mask``, ``mask_fill_value``)
+reach it in cell mode only. Until CellPatcher 0.11 ``keep_border_objects`` and the three keys of
+``[entry]`` were in ``[cell]``: a file or change that still has them there is refused, naming the
+line to move (:mod:`cellpatcher.moved_settings`).
 
 Only choices are settings. What a run folder records (each image's condition and repeats, the
 axes, the statistics and the folders: ``CommonConfig.condition``, ``image_axes``,
@@ -41,7 +46,8 @@ removes it (TOML has no null). The old scope word ``image`` is read as ``fov`` a
 **Old files stay readable:** a settings file without ``common.mode`` (its one mode section is the mode),
 a JSON config of CellPatcher before v0.10.0, and a ``run_config.json`` are read as settings; what
 in them is not a setting is left out, ``cell.exclude_border`` becomes
-``cell.keep_border_objects``, and the cell-only fields move to ``[cell]``.
+``common.keep_border_objects``, the choice of objects moves to ``[entry]`` and the other
+cell-only fields to ``[cell]``.
 """
 
 from __future__ import annotations
@@ -58,7 +64,7 @@ from typing import Any
 
 from morphobricks_normalization.scope_words import canonical_scope
 
-from cellpatcher import _brick_settings
+from cellpatcher import _brick_settings, moved_settings
 from cellpatcher.config import (
     CellConfig,
     CellPatcherConfig,
@@ -77,6 +83,8 @@ from cellpatcher.setting_checks import MODES
 DEFAULTS_FILE = "defaults.toml"
 """The package-data file that declares every setting, its default, unit and help."""
 COMMON = _brick_settings.COMMON
+ENTRY = moved_settings.ENTRY
+"""The section of how a run on a folder picks the cell mode's objects (Spec ADR 0013)."""
 MODE = "mode"
 """The ``common`` setting that picks the patch mode."""
 SUB_TABLES: dict[str, type] = {
@@ -94,13 +102,19 @@ MODE_SECTIONS: dict[str, type] = {
     "whole_fov": WholeFOVConfig,
 }
 """One section per patch mode, and its dataclass."""
-CELL_ONLY: dict[str, tuple[str | None, str]] = {
-    "object_set": (None, "object_set"),
-    "mask_id": ("matching", "mask_id"),
+CELL_ONLY: dict[str, tuple[str, str]] = {
     "apply_mask": ("extraction", "apply_mask"),
     "mask_fill_value": ("extraction", "mask_fill_value"),
 }
-"""Settings of ``[cell]`` that the config keeps in ``common`` (sub-table None) or a shared sub-table."""
+"""Settings of ``[cell]`` that the config keeps in a shared sub-table."""
+ENTRY_KEYS: dict[str, tuple[str, str]] = {
+    "mask_id": ("matching", "mask_id"),
+    "object_set": (COMMON, "object_set"),
+    "binary_mask_policy": ("cell", "binary_mask_policy"),
+}
+"""Settings of ``[entry]``, and the config's section and field of each."""
+BORDER = "keep_border_objects"
+"""The ``common`` border setting: ``CellConfig.exclude_border`` negated."""
 NOT_SETTINGS: dict[str, str] = {
     "common.image_axes": "the run folder records each image's axes (in memory: the run_patching call's)",
     "common.mask_axes": "the run folder records each mask's axes (in memory: the run_patching call's)",
@@ -115,27 +129,49 @@ NOT_SETTINGS: dict[str, str] = {
     "common.normalization.manifest": "the run folder's manifest is used",
     "common.normalization.experiment_root": "run_folder's experiment_root says where a moved experiment is",
     "common.normalization.masks_root": "run_folder's masks_root says where a moved masks folder is",
-    "cell.exclude_border": "write cell.keep_border_objects (its inverse)",
+    "cell.exclude_border": f"write {COMMON}.{BORDER} (its inverse)",
+    **{f"{COMMON}.{table}.{name}": f"cell mode only: write cell.{name}" for name, (table, _) in CELL_ONLY.items()},
     **{
-        f"{COMMON}.{name}" if table is None else f"{COMMON}.{table}.{name}": f"cell mode only: write cell.{name}"
-        for name, (table, _) in CELL_ONLY.items()
+        f"{COMMON}.{name}" if table == COMMON else f"{COMMON}.{table}.{name}": f"write {ENTRY}.{name}"
+        for name, (table, _) in ENTRY_KEYS.items() if table != "cell"
     },
 }
 """Config fields that are not settings, and why: refused in a settings file or change."""
 SettingsError = _brick_settings.SettingsError
+SetError = _brick_settings.SetError
+parse_set = _brick_settings.parse_set
+
+
+class MovedSettingsError(SettingsError):
+    """A settings file or change that still names a key of ``[cell]`` that moved (Spec ADR 0013).
+
+    ``problems`` holds one :class:`~morphobricks_preprocessing.entry_errors.InvalidSetting` per key, with the
+    line to move; the message has a line for each.
+    """
+
+    def __init__(self, problems: list) -> None:
+        super().__init__(moved_settings.message(problems))
+        self.problems = list(problems)
+
 
 __all__ = [
+    "BORDER",
     "CELL_ONLY",
     "DEFAULTS_FILE",
+    "ENTRY",
+    "ENTRY_KEYS",
     "MODE",
     "MODE_SECTIONS",
     "NOT_SETTINGS",
+    "MovedSettingsError",
     "SUB_TABLES",
+    "SetError",
     "SettingsError",
     "config_from_settings",
     "default_settings",
     "in_memory_config",
     "load_settings",
+    "parse_set",
     "request_parameters",
     "save_settings",
     "settings_from_config",
@@ -181,7 +217,8 @@ def load_settings(
     ------
     ValueError
         A ``SettingsError`` for an unknown section or key, a key that is not a setting (naming
-        why) or another ``settings_version``, otherwise the config dataclasses' message.
+        why) or another ``settings_version`` (a ``MovedSettingsError`` for a key of ``[cell]`` that
+        moved), otherwise the config dataclasses' message.
     """
     if path_or_mapping is None:
         return default_settings(mode)
@@ -208,6 +245,9 @@ def update_settings(settings: Mapping, changes: Mapping) -> dict[str, Any]:
     refusals as :func:`load_settings`; ``settings`` itself is left unchanged.
     """
     changes = copy.deepcopy(dict(changes))
+    moved = moved_settings.moved_problems(changes)
+    if moved:
+        raise MovedSettingsError(moved)
     if MODE in changes:
         raise SettingsError(f"the patch mode is a setting of [common]: write common.mode = {changes[MODE]!r}")
     _refuse_not_settings(changes)
@@ -240,7 +280,7 @@ def settings_text(settings: Mapping) -> str:
     defaults = _defaults()
     lines = [
         "# CellPatcher settings: change what you need, then `cellpatcher run RUN_FOLDER --settings FILE`.",
-        "# Only [common] and the section of common.mode are used.",
+        "# Only [common] and the section of common.mode are used, and [entry] in cell mode.",
         f"settings_version = {_brick_settings.SETTINGS_VERSION}",
     ]
     for section, table in settings.items():
@@ -284,13 +324,22 @@ def config_from_settings(settings: Mapping, mode: str | None = None) -> CellPatc
     common = {field.name: parameters[field.name] for field in fields(CommonConfig) if field.name in parameters}
     tables = {name: dict(parameters.get(name, {})) for name in SUB_TABLES}
     for name, (table, field_name) in CELL_ONLY.items():
-        if mode == "cell" and table is not None and name in parameters:
+        if mode == "cell" and name in parameters:
             tables[table][field_name] = parameters[name]
+    cell = {}
+    for name, (table, field_name) in ENTRY_KEYS.items():
+        value = settings.get(ENTRY, {}).get(name)
+        if value is None or mode != "cell":  # the choice of objects is the cell mode's only
+            continue
+        target = common if table == COMMON else cell if table == "cell" else tables[table]
+        target[field_name] = value
+    if BORDER in settings.get(COMMON, {}):
+        cell["exclude_border"] = not settings[COMMON][BORDER]
     built = {name: kind(**tables[name]) for name, kind in SUB_TABLES.items()}
     for name, kind in MODE_SECTIONS.items():
         values = dict(parameters if name == mode else settings.get(name, {}))
-        if name == "cell" and "keep_border_objects" in values:
-            values["exclude_border"] = not values.pop("keep_border_objects")
+        if name == "cell":
+            values.update(cell)
         built[name] = kind(**{field.name: values[field.name] for field in fields(kind) if field.name in values})
     return CellPatcherConfig(mode=mode, common=CommonConfig(**common), **built)
 
@@ -326,12 +375,12 @@ def settings_from_config(config: CellPatcherConfig) -> dict[str, Any]:
     common = {key: data["common"][key] for key in _defaults()[COMMON] if key in data["common"]}
     for name in SUB_TABLES:
         common[name] = {k: v for k, v in data[name].items() if f"{COMMON}.{name}.{k}" not in NOT_SETTINGS}
-    common = {MODE: config.mode, **common}
+    common = {MODE: config.mode, **common, BORDER: not config.cell.exclude_border}
     settings: dict[str, Any] = {"settings_version": _brick_settings.SETTINGS_VERSION, COMMON: common}
+    settings[ENTRY] = _entry_of(data)
     for name in MODE_SECTIONS:
-        settings[name] = {k: v for k, v in data[name].items() if f"{name}.{k}" not in NOT_SETTINGS}
-    settings["cell"].update(_cell_only(data["common"], data))
-    settings["cell"]["keep_border_objects"] = not config.cell.exclude_border
+        settings[name] = {k: v for k, v in data[name].items() if _is_mode_setting(name, k)}
+    settings["cell"].update(_cell_only(data))
     return _without_off_values(settings)
 
 
@@ -474,23 +523,42 @@ def _from_config_file(data: Mapping, where: str | None) -> dict[str, Any]:
             common[name] = {k: v for k, v in data[name].items() if f"{COMMON}.{name}.{k}" not in NOT_SETTINGS}
     if data.get(MODE) is not None:
         common[MODE] = data[MODE]
+    if "exclude_border" in (data.get("cell") or {}):
+        common[BORDER] = not data["cell"]["exclude_border"]
     settings: dict[str, Any] = {"settings_version": _brick_settings.SETTINGS_VERSION, COMMON: common}
+    entry = _entry_of(data)
+    if entry:
+        settings[ENTRY] = entry
     for name in MODE_SECTIONS:
         if name in data:
-            settings[name] = {k: v for k, v in data[name].items() if f"{name}.{k}" not in NOT_SETTINGS}
-    cell_only = _cell_only(data.get(COMMON) or {}, data)
+            settings[name] = {k: v for k, v in data[name].items() if _is_mode_setting(name, k)}
+    cell_only = _cell_only(data)
     if cell_only:
         settings.setdefault("cell", {}).update(cell_only)
-    if "exclude_border" in data.get("cell", {}):
-        settings["cell"]["keep_border_objects"] = not data["cell"]["exclude_border"]
     return _without_off_values(settings)
 
 
-def _cell_only(common: Mapping, tables: Mapping) -> dict[str, Any]:
-    """Return the :data:`CELL_ONLY` values a config holds in ``common`` and its shared tables, by setting name."""
+def _is_mode_setting(section: str, key: str) -> bool:
+    """Return whether a config field of a mode section is a setting of that section."""
+    name = f"{section}.{key}"
+    return name not in NOT_SETTINGS and name not in moved_settings.MOVED
+
+
+def _cell_only(config: Mapping) -> dict[str, Any]:
+    """Return the :data:`CELL_ONLY` values a config (as a mapping) holds in its shared tables, by setting name."""
+    return _config_values(config, CELL_ONLY)
+
+
+def _entry_of(config: Mapping) -> dict[str, Any]:
+    """Return the :data:`ENTRY_KEYS` values a config (as a mapping) holds, by setting name."""
+    return _config_values(config, ENTRY_KEYS)
+
+
+def _config_values(config: Mapping, places: Mapping[str, tuple[str, str]]) -> dict[str, Any]:
+    """Return the values that are not None of each setting's place (section, field) in a config mapping."""
     found = {}
-    for name, (table, field_name) in CELL_ONLY.items():
-        source = common if table is None else (tables.get(table) or {})
-        if field_name in source:
-            found[name] = source[field_name]
+    for name, (table, field_name) in places.items():
+        value = (config.get(table) or {}).get(field_name)
+        if value is not None:
+            found[name] = value
     return found

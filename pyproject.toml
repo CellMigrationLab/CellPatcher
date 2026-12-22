@@ -7,7 +7,9 @@ target-version = "py311"
 src = ["src", "tests", "tools"]
 # The vendored Spec files are byte-exact copies (tests/spec_fixtures/README.md).
 # tools/gates is the Spec's vendored copy (ADR 0014 S9), checked in the Spec, never edited here.
-extend-exclude = ["tests/guard_fixtures", "tests/spec_fixtures", "references", ".tools", "app", "tools/gates"]
+extend-exclude = ["tests/guard_fixtures", "tests/spec_fixtures", "references", ".tools", "app", "tools/gates",
+    # The Spec's changelog tool, vendored byte for byte (tools/changelog.PIN).
+    "tools/changelog.py"]
 
 [tool.ruff.lint]
 # The MorphoBricks code standards (design v0.4 §9), as in morphobricks-preprocessing. Findings
@@ -67,6 +69,7 @@ baseline = "tools/code_rules_baseline.json"
 "cellpatcher.cell_scan" = "pure"
 "cellpatcher.cli" = "ui"
 "cellpatcher.config" = "pure"
+"cellpatcher.consumer_guard" = "io"
 "cellpatcher.delivery" = "io"
 "cellpatcher.entry" = "orchestration"
 "cellpatcher.errors" = "pure"
@@ -79,6 +82,7 @@ baseline = "tools/code_rules_baseline.json"
 "cellpatcher.io" = "io"
 "cellpatcher.mask_policy" = "pure"
 "cellpatcher.mask_windows" = "pure"
+"cellpatcher.moved_settings" = "pure"
 "cellpatcher.masking" = "pure"
 "cellpatcher.normalization" = "orchestration"
 "cellpatcher.normalization_review" = "pure"
@@ -92,6 +96,7 @@ baseline = "tools/code_rules_baseline.json"
 "cellpatcher.object_geometry" = "pure"
 "cellpatcher.orchestration" = "orchestration"
 "cellpatcher.patch_checks" = "pure"
+"cellpatcher.patch_descriptors" = "orchestration"
 "cellpatcher.patch_normalization" = "pure"
 "cellpatcher.patch_sets" = "orchestration"
 "cellpatcher.pipeline" = "orchestration"

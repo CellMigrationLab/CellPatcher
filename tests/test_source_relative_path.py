@@ -1,6 +1,6 @@
 """``PatchRegion.source_relative_path``: the image's real path under the experiment root.
 
-See docs/normalization_contract.md §2 and §10.
+See docs/advanced/normalization_contract.md §2 and §10.
 """
 
 import csv

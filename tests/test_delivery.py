@@ -1,4 +1,4 @@
-"""Delivery modes give identical arrays (docs/normalization_contract.md §12).
+"""Delivery modes give identical arrays (docs/advanced/normalization_contract.md §12).
 
 The same configuration is delivered as eager arrays, normalized files, raw
 files normalized on load, the lazy NumPy iterator (from arrays and from file

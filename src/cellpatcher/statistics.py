@@ -1,7 +1,7 @@
 """Link CellPatcher's planes to the plane statistics of the preprocessing brick.
 
 Reads a clean preprocessing run through the brick's ``RunInputs`` (design
-v0.4 §6) and runs the checks of ``docs/normalization_contract.md`` §5, which
+v0.4 §6) and runs the checks of ``docs/advanced/normalization_contract.md`` §5, which
 block a run before any patch is normalized:
 
 - :func:`cellpatcher.run_open.load_plane_statistics` opens the

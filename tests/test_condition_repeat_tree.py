@@ -98,7 +98,7 @@ def test_tree_cell_mode_mask_folder_with_several_masks_per_image(tmp_path):
     cfg.cell.patch_size = 24
     with pytest.raises(
         ValueError,
-        match="4 mask types .cells, mito, nuclei, nucleoli.; set cell.mask_id .*, or common.matching.mask_type",
+        match="4 mask types .cells, mito, nuclei, nucleoli.; set entry.mask_id .*, or common.matching.mask_type",
     ):
         _tree(image_root, config=cfg, masks_root=mask_root)
 

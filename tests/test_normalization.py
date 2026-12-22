@@ -1,4 +1,4 @@
-"""Normalization with the preprocessing brick's statistics (docs/normalization_contract.md §6–§11).
+"""Normalization with the preprocessing brick's statistics (docs/advanced/normalization_contract.md §6–§11).
 
 Fixtures are simulated experiments whose plane_histograms.parquet and
 run_manifest.json are written by the real ``morphobricks_preprocessing``; the
@@ -218,7 +218,7 @@ def test_fov_scope_pools_every_z_plane_of_the_image_per_channel(experiment, tmp_
     saved = json.loads((tmp_path / "out" / RUN_CONFIG_FILENAME).read_text(encoding="utf-8"))
     assert saved["normalization"]["scope"] == "fov"
     inputs = saved["normalization_inputs"]
-    assert (inputs["schema_version"], inputs["manifest_used"], inputs["manifest_version"]) == ("6", True, "6")
+    assert (inputs["schema_version"], inputs["manifest_used"], inputs["manifest_version"]) == ("6", True, "7")
     from morphobricks_normalization import NormalizationSettings, content_sha256
     from morphobricks_normalization.settings import load_settings, request_parameters
 
@@ -469,9 +469,9 @@ def test_warnings_explain_the_scope(experiment):
         return " ".join(str(w.message) for w in caught)
 
     assert "background" in messages(_config(csv_path, scope="fov"))
-    assert "differences between conditions within a repeat are kept" in messages(
-        _config(csv_path, scope="biological_repeat")
-    )
+    repeat = messages(_config(csv_path, scope="biological_repeat"))  # normalization 0.11.0 (decision 135)
+    assert "one rescaling per biological repeat, shared by its conditions, reduces the intensity differences " \
+        "between repeats but does not guarantee they vanish" in repeat and "not rescaled away" in repeat
     image = np.arange(256, dtype=np.uint8).reshape(16, 16)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
@@ -615,10 +615,10 @@ def test_clipping_after_the_brick_equals_clipping_before_rounding():
     rng = np.random.default_rng(1)
     pixels = rng.normal(0.5, 0.4, (3, 64, 64)) * 1000
     parameters = mbn.Parameters(
-        "min-max", "fov", "g", True, offset=(1.0, -3.5, 0.25), scale=(999.7, 1000.3, 0.1), channels=("A", "B", "C")
+        "min-max", "fov", "g", True, offset=(1.0, -3.5, 0.25), scale=(999.7, 1000.3, 0.1), channels=("A", "B", "D")
     )
     for clip in ((0.0, 1.0), (0.1, 0.30000001), (-1e-9, 1e-9)):
-        new = PatchNormalization(parameters, ("A", "B", "C")).apply(pixels, "CYX", clip=clip)
+        new = PatchNormalization(parameters, ("A", "B", "D")).apply(pixels, "CYX", clip=clip)
         old = np.stack([
             mbn.NormalizationParameters("min-max", o, s).apply(pixels[c], clip=clip, dtype=np.float32)
             for c, (o, s) in enumerate(zip(parameters.offset, parameters.scale))

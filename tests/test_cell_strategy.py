@@ -351,7 +351,7 @@ def test_cell_strategy_4d_labels_produces_non_2d_selected_raises():
 
 
 def test_d47_an_in_memory_region_is_one_object_through_run_patching():
-    # Decision D47, kept by the owner on 17 November 2026 (issue #124; docs/plan.md §13): an in-memory
+    # Decision D47, kept by the owner on 17 November 2026 (issue #124; docs/developer/plan.md §13): an in-memory
     # array carries no representation, so a 0/1 integer region of two separate blobs is instance label 1,
     # one object, through the public run_patching too: never labelled, never refused.
     from cellpatcher.config import CellPatcherConfig

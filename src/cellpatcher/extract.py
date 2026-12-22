@@ -63,10 +63,3 @@ def extract_patch(image, region: PatchRegion, *, axes: str = "YX", pad_mode: str
     pad_width[x_idx] = (pad_left, pad_right)
 
     return np.pad(cropped, pad_width=pad_width, mode="constant", constant_values=constant_values)
-
-
-def extract_patches(image, regions, *, axes: str = "YX", pad_mode: str = "clip", constant_values=0) -> list[np.ndarray]:
-    return [
-        extract_patch(image, region, axes=axes, pad_mode=pad_mode, constant_values=constant_values)
-        for region in regions
-    ]

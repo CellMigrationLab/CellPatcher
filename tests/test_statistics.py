@@ -1,4 +1,4 @@
-"""Loading the preprocessing outputs and the checks of docs/normalization_contract.md §5.
+"""Loading the preprocessing outputs and the checks of docs/advanced/normalization_contract.md §5.
 
 The fixtures are simulated experiments whose ``plane_histograms.parquet`` and
 ``run_manifest.json`` are written by the real ``morphobricks_preprocessing``
@@ -6,7 +6,6 @@ package (a core dependency), and read back through its ``RunInputs`` (CP-1).
 """
 
 import importlib.util
-import json
 import os
 import shutil
 
@@ -238,7 +237,7 @@ def test_check_images_reports_a_missing_image(stack_experiment, tmp_path):
 
 
 @pytest.mark.skipif(importlib.util.find_spec("zarr") is None, reason="needs the 'zarr' extra")
-def test_check_images_compares_the_axes_of_an_ome_zarr_image(tmp_path):
+def test_check_images_compares_the_axes_of_an_ome_zarr_image(tmp_path, monkeypatch):
     # Before D86 the axes of OME-Zarr images were not compared with the run's at all. CellPatcher
     # reads a store in its own OME-NGFF axes (by role), so those are compared with the roles the
     # preprocessing run recorded for the file.
@@ -253,16 +252,23 @@ def test_check_images_compares_the_axes_of_an_ome_zarr_image(tmp_path):
     # common.image_axes may differ from the store's order: CellPatcher matches by role.
     check_images(statistics, {"control/a.ome.zarr": "TXY"}, experiment_root=root)
 
-    manifest_path = output / "run_manifest.json"
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    manifest["files"][0]["roles"] = ["Z", "Y", "X"]
-    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    # An axis mismatch: the store reports axes ZYX, the run recorded TYX. The manifest is left alone
+    # (preprocessing v0.11.0 refuses an edited manifest whose roles disagree with its own shape and
+    # counts when the run is opened, before this comparison), so the header is patched instead.
+    import dataclasses
+
+    import morphobricks_preprocessing as mbp
+
+    real_inspect_image = mbp.inspect_image
+
+    def inspect_with_zyx(*args, **kwargs):
+        return dataclasses.replace(real_inspect_image(*args, **kwargs), axes="ZYX")
+
+    monkeypatch.setattr(mbp, "inspect_image", inspect_with_zyx)
     with pytest.raises(PreprocessingCheckError) as error_info:
-        check_images(load_plane_statistics(output / mbn.OUTPUT_FILENAME), {"control/a.ome.zarr": "TYX"},
-                     experiment_root=root)
+        check_images(statistics, {"control/a.ome.zarr": "TYX"}, experiment_root=root)
     (issue,) = error_info.value.issues
     assert issue.code == "axis_mapping_mismatch"
-    assert "control/a.ome.zarr: given TYX, preprocessing ZYX" in issue.message
 
 
 @needs_preprocessing

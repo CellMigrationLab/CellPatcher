@@ -4,7 +4,67 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
-## [Unreleased] - One route for the notebook, the command line and Python
+## Unreleased
+
+### Changed (breaking): `--set` is strict TOML; the shared settings module re-vendored (Spec #146)
+- Re-vendored `_brick_settings.py` at blob `8f4ea7e`. `--set KEY=VALUE` goes through the shared parser: the value is one TOML value and text needs its quotes. **`--set common.mode=fov` no longer works; write `--set 'common.mode="fov"'`** (the refusal shows this form). Every bad item is named in one `ENTRY_SETTING_INVALID`; deep dotted paths (`common.normalization.scope`) keep working; a key set twice, or set whole and in part, is refused.
+- A new settings file keeps the umask mode (owner D3).
+
+## [0.12.0] - 2026-12-21 - Settings: the border in [common], the choice of objects in [entry] (Spec ADR 0013)
+
+### Changed: pin set P re-pinned to preprocessing v0.11.3 and normalization v0.12.1 (WAVE1)
+- `setup.py` (core dependency and the `zarr` extra) pins morphobricks-preprocessing to the v0.11.3 commit `79c1ea6` (was the v0.11.0 commit `574f4ab`) and morphobricks-normalization to the v0.12.1 commit `5587318` (was the v0.12.0 commit `b861476`); `tests/test_dependency_pins.py`, `AGENTS.md` and the install docs follow. No code change. `RunInputs.check_consumer` is now available to the consumer guard; this change does not use it.
+
+**Breaking: settings files of v0.11.0 and earlier must be changed once.** Every MorphoBricks brick
+now keeps how a run on a folder picks its objects in one section, `[entry]`, and the border choice in
+`[common]`.
+
+### Added: CellPatcher's consumer manifest and its own guard (Z-stack plan step Z6; Spec ADR 0009)
+- CellPatcher ships `morphobricks_consumer.toml` (package data, entry point group `morphobricks.consumers`), so
+  that preprocessing refuses early, by name, a run CellPatcher cannot take when a user names it as the consumer
+  (`describe --consumer cellpatcher`, and the run's re-check). It declares `volume_support = "none"`,
+  `mixed_volume_support = false` and `requires_calibration = []` (CellPatcher patches 2-D plane images only);
+  channels, RGB units and time-lapses are allowed.
+- Every route that opens a run (`open_run`, hence `patch_run`, `validate_image_and_mask_folders`,
+  `load_plane_statistics`, the notebook and the object scan; `run_folder`, `config_for` and `cellpatcher check|run`)
+  now checks the whole run against the same file first, before settings, reuse or any read, whatever the run's
+  `consumer_check` says (`consumer_guard.check_run`). A run with a Z-stack is refused with
+  `R_CONSUMER_DIMENSIONS_NOT_ALLOWED`, naming every offending image.
+- Nothing changes for plane runs: the pinned preprocessing still refuses Z-stacks, so no run holds one yet.
+
+### Changed
+- `cell.keep_border_objects` is now `common.keep_border_objects`.
+- `cell.mask_id`, `cell.object_set` and `cell.binary_mask_policy` are now `entry.mask_id`,
+  `entry.object_set` and `entry.binary_mask_policy`. They are still used in cell mode only.
+- The names, values and meaning are unchanged; the other keys of `[cell]` stay.
+- The output's record (`morphobricks_entry.json`) and `settings_used.toml` use the new names.
+
+### How to update a settings file
+- Move each line to its new section, for example `keep_border_objects = true` from `[cell]` to
+  `[common]`, and `mask_id = "Cells"` from `[cell]` to a new `[entry]` section.
+- Or write a new file with `cellpatcher settings -o FILE` and copy your values over.
+- An old file, mapping or `--set` is refused (`ENTRY_SETTING_INVALID`), one line per key, naming
+  the line to move (with `--set`, the `--set` to write instead). Nothing is read in part.
+- An earlier output folder given as `--settings` still works: its recorded settings are read under
+  the new names.
+- The `CellPatcherConfig` fields (`CellConfig.exclude_border`, `CellConfig.binary_mask_policy`,
+  `MatchConfig.mask_id`, `CommonConfig.object_set`) did not change.
+
+## [0.11.0] - 2026-12-09
+
+### Changed
+- Version updated from 0.10.0 to 0.11.0
+
+**Commit Details:**
+- Hash: [`d2fb9d48`](https://github.com/CellMigrationLab/CellPatcher/commit/d2fb9d48675bf7ae33dc4526c2714b0a7b7393f4)
+- Author: guijacquemet
+- Date: 2026-12-09 23:04:32 +0200
+- Message: Merge pull request #169 from CellMigrationLab/claude/release-version
+
+Release version bump: CellPatcher 0.11.0
+
+---
+## [0.11.0] - 2026-12-10 - One route for the notebook, the command line and Python
 
 **A major, breaking release.** The notebook, `cellpatcher run` and `cellpatcher.run_folder` now run
 the same steps with the same defaults: the notebook's export is `run_folder`, and the same settings

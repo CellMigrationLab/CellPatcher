@@ -209,8 +209,8 @@ def test_a_channel_the_images_lack_is_refused_before_patching(tmp_path):
 
 def test_a_channel_selection_set_after_construction_is_checked_too():
     config = _grid_config()
-    config.extraction.split_channels = ["NUCLEUS"]
-    with pytest.raises(ValueError, match="names NUCLEUS, which the image"):
+    config.extraction.split_channels = ["TUBULIN"]
+    with pytest.raises(ValueError, match="names TUBULIN, which the image"):
         run_patching(images=[_channel_image()], config=config, image_metadata=_named([_channel_image()]))
 
 

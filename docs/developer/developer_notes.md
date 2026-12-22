@@ -1,6 +1,6 @@
 # Developer notes
 
-> See also: [Docs map](README.md) · [Quick start](quick_start.md) · [Patching modes](patching_modes.md) · [API examples](api_examples.md) · [Preprocessing](preprocessing.md) · [Config reference](configuration_reference.md)
+> See also: [Docs map](../advanced/README.md) · [Quick start](../advanced/quick_start.md) · [Patching modes](../advanced/patching_modes.md) · [API examples](../advanced/api_examples.md) · [Preprocessing](../advanced/preprocessing.md) · [Config reference](../advanced/configuration_reference.md)
 
 ## Architecture
 

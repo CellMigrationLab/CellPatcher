@@ -70,7 +70,7 @@ def test_the_label_image_is_chosen_by_its_type(tmp_path):
 
     config.matching.mask_type = None
     with pytest.raises(
-        ValueError, match=r"recorded 2 mask types \(cells, nuclei\); set cell.mask_id .*, or common.matching.mask_type"
+        ValueError, match=r"recorded 2 mask types \(cells, nuclei\); set entry.mask_id .*, or common.matching.mask_type"
     ):
         patch_run(tmp_path, config=config)
     config.matching.mask_type = "membranes"

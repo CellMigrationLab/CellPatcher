@@ -7,7 +7,7 @@ One route: load the settings, change what you need, and patch a preprocessed run
 >>> run_folder("experiment_MorphoBricks_Preprocessing", settings=settings)  # doctest: +SKIP
 
 ``cellpatcher run`` and the notebook are wrappers of :func:`run_folder`; :func:`run_patching` takes
-the same settings for arrays in memory. See ``docs/quick_start.md``.
+the same settings for arrays in memory. See ``docs/advanced/quick_start.md``.
 """
 
 from cellpatcher.axes import axis_index, axes_dict, mapping_to_axes, move_axes, normalize_axes, require_spatial_axes
@@ -69,6 +69,7 @@ from cellpatcher.patch_checks import (
     check_patch_bounds,
     context_bounds,
 )
+from cellpatcher.patch_descriptors import check_patch_descriptors
 from cellpatcher.patch_sets import (
     EmptyRegion,
     PatchDescriptor,
@@ -113,7 +114,7 @@ from cellpatcher.strategies import (
 )
 from cellpatcher.types import PatchRegion
 
-__version__ = "0.10.0"
+__version__ = "0.12.0"
 
 __all__ = [
     "PatchRegion",
@@ -203,6 +204,7 @@ __all__ = [
     "cut_run_patch_sets",
     "PatchBoundsError",
     "check_patch_bounds",
+    "check_patch_descriptors",
     "WindowRecord",
     "context_bounds",
     "WindowedMask",

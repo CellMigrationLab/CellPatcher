@@ -10,6 +10,7 @@ import tomllib
 from dataclasses import MISSING, asdict, fields
 from importlib import resources
 
+import numpy as np
 import pytest
 from morphobricks_normalization import scope_words
 from morphobricks_normalization.settings import DEFAULT_PERCENTILE
@@ -48,14 +49,17 @@ def _settable(section, kind):
 def test_the_defaults_file_has_the_mode_common_and_one_section_per_mode():
     data = _declared()
     assert data["settings_version"] == 1 and data["common"]["mode"]["default"] == CellPatcherConfig().mode
-    assert set(data) - {"settings_version", "mode"} == {"common", *MODES}
+    assert set(data) - {"settings_version", "mode"} == {"common", "entry", *MODES}
     assert set(cp_settings.MODE_SECTIONS) == set(MODES)
 
 
 def test_every_common_setting_is_a_commonconfig_field_with_its_default():
     common = _declared()["common"]
-    flat = {key: entry for key, entry in common.items() if key not in (*cp_settings.SUB_TABLES, cp_settings.MODE)}
+    skipped = (*cp_settings.SUB_TABLES, cp_settings.MODE, cp_settings.BORDER)
+    flat = {key: entry for key, entry in common.items() if key not in skipped}
     assert common[cp_settings.MODE]["default"] == CellPatcherConfig().mode  # the mode is CellPatcherConfig's
+    # the border setting is CellConfig.exclude_border written as its inverse, false: no border object kept
+    assert common[cp_settings.BORDER]["default"] is (not CellPatcherConfig().cell.exclude_border)
     assert list(flat) == _settable("common", CommonConfig)
     for field in fields(CommonConfig):
         if field.name not in flat:
@@ -83,14 +87,13 @@ def test_every_sub_table_default_is_its_dataclass_without_its_off_fields(name):
 def test_every_mode_section_equals_its_dataclass(mode):
     kind = cp_settings.MODE_SECTIONS[mode]
     section = _declared()[mode]
-    names = [field.name for field in fields(kind)]
-    if mode == "cell":  # the border setting is written as its inverse, false: no border object kept
-        names[names.index("exclude_border")] = "keep_border_objects"
-        assert section["keep_border_objects"]["default"] is (not CellPatcherConfig().cell.exclude_border)
+    moved = ("exclude_border", "binary_mask_policy")  # in [common] and [entry] (Spec ADR 0013)
+    names = [field.name for field in fields(kind) if mode != "cell" or field.name not in moved]
+    if mode == "cell":
         names += list(cp_settings.CELL_ONLY)  # cell-only settings the config keeps in shared places
     assert list(section) == names
     for field in fields(kind):
-        if field.name == "exclude_border":
+        if field.name not in section:
             continue
         if _default(field) is None:
             assert "default" not in section[field.name], (mode, field.name)
@@ -101,36 +104,95 @@ def test_every_mode_section_equals_its_dataclass(mode):
 def test_the_cell_only_settings_are_in_the_cell_section_with_the_configs_defaults():
     config = CellPatcherConfig()
     for name, (table, field_name) in cp_settings.CELL_ONLY.items():
-        held = config.common if table is None else getattr(config, table)
         entry = _declared()["cell"][name]
-        assert entry.get("default") == getattr(held, field_name), name
-        assert name not in (_declared()["common"] if table is None else _declared()["common"][table]["default"])
+        assert entry.get("default") == getattr(getattr(config, table), field_name), name
+        assert name not in _declared()["common"][table]["default"]
+
+
+def test_the_entry_settings_are_the_configs_choice_of_objects_off_by_default():
+    config = CellPatcherConfig()
+    assert list(_declared()["entry"]) == list(cp_settings.ENTRY_KEYS)
+    for name, (table, field_name) in cp_settings.ENTRY_KEYS.items():
+        assert "default" not in _declared()["entry"][name], name
+        assert getattr(getattr(config, table), field_name) is None, name
 
 
 @pytest.mark.parametrize(
     ("changes", "written"),
     [
-        ({"common": {"object_set": "cells"}}, "cell.object_set"),
-        ({"common": {"matching": {"mask_id": "Cells"}}}, "cell.mask_id"),
-        ({"common": {"extraction": {"apply_mask": True}}}, "cell.apply_mask"),
-        ({"common": {"extraction": {"mask_fill_value": 1.0}}}, "cell.mask_fill_value"),
+        ({"common": {"object_set": "cells"}}, "write entry.object_set"),
+        ({"common": {"matching": {"mask_id": "Cells"}}}, "write entry.mask_id"),
+        ({"common": {"extraction": {"apply_mask": True}}}, "cell mode only: write cell.apply_mask"),
+        ({"common": {"extraction": {"mask_fill_value": 1.0}}}, "cell mode only: write cell.mask_fill_value"),
     ],
 )
 def test_a_cell_only_setting_in_common_is_refused_naming_its_place(changes, written):
-    with pytest.raises(cp_settings.SettingsError, match=f"cell mode only: write {written}"):
+    with pytest.raises(cp_settings.SettingsError, match=written):
         cp_settings.load_settings(changes)
 
 
 def test_the_cell_only_settings_reach_the_config_in_cell_mode_only():
-    cell = {"object_set": "cells", "mask_id": "Cells", "apply_mask": True, "mask_fill_value": 2.0}
-    settings = cp_settings.load_settings({"cell": cell})
+    cell = {"apply_mask": True, "mask_fill_value": 2.0}
+    entry = {"object_set": "cells", "mask_id": "Cells", "binary_mask_policy": "connected_components"}
+    settings = cp_settings.load_settings({"cell": cell, "entry": entry})
     config = cp_settings.config_from_settings(settings, "cell")
     assert (config.common.object_set, config.matching.mask_id) == ("cells", "Cells")
+    assert config.cell.binary_mask_policy == "connected_components"
     assert (config.extraction.apply_mask, config.extraction.mask_fill_value) == (True, 2.0)
-    grid = cp_settings.config_from_settings(settings, "grid")  # kept in [cell], not used by grid
+    grid = cp_settings.config_from_settings(settings, "grid")  # kept in [cell] and [entry], not used by grid
     assert grid.common == CellPatcherConfig().common and grid.extraction == CellPatcherConfig().extraction
     assert grid.matching == CellPatcherConfig().matching
-    assert cp_settings.settings_from_config(config)["cell"] == {**settings["cell"]}
+    again = cp_settings.settings_from_config(config)
+    assert (again["cell"], again["entry"]) == (settings["cell"], settings["entry"])
+
+
+def test_the_binary_mask_policy_applies_in_cell_mode_only():
+    # Spec ADR 0013: [entry] is the cell mode's choice of objects; another mode keeps it unused, so an
+    # in-memory grid run is not refused for a policy it never applies.
+    settings = cp_settings.load_settings({"entry": {"binary_mask_policy": "connected_components"}})
+    assert cp_settings.config_from_settings(settings, "cell").cell.binary_mask_policy == "connected_components"
+    for mode in ("grid", "random", "whole_fov"):
+        assert cp_settings.config_from_settings(settings, mode).cell.binary_mask_policy is None, mode
+    image = np.zeros((16, 16), dtype=np.uint16)
+    grid = cp_settings.update_settings(settings, {"common": {"mode": "grid"}, "grid": {"tile_size": 8}})
+    result = cellpatcher.run_patching(image, settings=grid, image_metadata=[{"position_id": "fov1"}])
+    assert len(result.patches) == 4
+
+
+def test_the_border_setting_is_in_common_and_reaches_the_cell_config():
+    settings = cp_settings.load_settings({"common": {"keep_border_objects": True}})
+    assert cp_settings.config_from_settings(settings, "cell").cell.exclude_border is False
+    assert cp_settings.config_from_settings(cp_settings.default_settings()).cell.exclude_border is True
+    assert cp_settings.settings_from_config(cp_settings.config_from_settings(settings))["common"][
+        "keep_border_objects"] is True
+
+
+@pytest.mark.parametrize(("key", "section"), [
+    ("keep_border_objects", "common"), ("object_set", "entry"), ("mask_id", "entry"), ("binary_mask_policy", "entry"),
+])
+def test_a_key_that_moved_out_of_cell_is_refused_naming_the_line_to_move(tmp_path, key, section):
+    value = True if key == "keep_border_objects" else "cells"
+    for given in ({"cell": {key: value}}, _written(tmp_path, f"[cell]\n{key} = {json.dumps(value)}\n")):
+        with pytest.raises(cp_settings.MovedSettingsError) as caught:
+            cp_settings.load_settings(given)
+        assert f"cell.{key}: {key} is now in [{section}] ({section}.{key})" in str(caught.value)
+        assert f"Move the line `{key} = {json.dumps(value)}` from [cell] to [{section}]" in str(caught.value)
+        assert "`cellpatcher settings -o FILE` writes a new file to fill" in str(caught.value)
+    with pytest.raises(cp_settings.MovedSettingsError):
+        cp_settings.update_settings(cp_settings.default_settings(), {"cell": {key: value}})
+
+
+def test_every_moved_key_of_a_file_is_named_once():
+    with pytest.raises(cp_settings.MovedSettingsError) as caught:
+        cp_settings.load_settings({"cell": {"keep_border_objects": True, "mask_id": "Cells", "min_area": 4}})
+    assert [problem.key for problem in caught.value.problems] == ["cell.keep_border_objects", "cell.mask_id"]
+    assert len(str(caught.value).splitlines()) == 2
+
+
+def _written(tmp_path, text):
+    path = tmp_path / "old.toml"
+    path.write_text(f"settings_version = 1\n{text}", encoding="utf-8")
+    return path
 
 
 def test_common_with_the_mode_section_is_what_a_run_uses():
@@ -192,7 +254,7 @@ def test_an_unknown_scope_names_the_shared_words():
 
 def test_default_settings_hold_the_mode_and_every_section():
     settings = cp_settings.default_settings("grid")
-    assert list(settings) == ["settings_version", "common", "cell", "grid", "random", "whole_fov"]
+    assert list(settings) == ["settings_version", "common", "entry", "cell", "grid", "random", "whole_fov"]
     assert settings["common"]["mode"] == "grid" and cp_settings.default_settings()["common"]["mode"] == "cell"
     with pytest.raises(ValueError, match="mode must be one of"):
         cp_settings.default_settings("tiles")
@@ -246,7 +308,7 @@ def test_request_parameters_overlay_common_with_the_modes_section():
 @pytest.mark.parametrize("suffix", [".toml", ".json"])
 def test_load_modify_save_load_gives_the_same_config(tmp_path, suffix):
     settings = cp_settings.load_settings(
-        {"cell": {"object_set": "cells"}, "common": {"normalization": {"enabled": True, "scope": "fov"}}}, mode="cell"
+        {"entry": {"object_set": "cells"}, "common": {"normalization": {"enabled": True, "scope": "fov"}}}, mode="cell"
     )
     settings = cp_settings.update_settings(
         settings,
@@ -380,7 +442,7 @@ def test_a_run_config_json_record_is_read_as_settings_ignoring_its_records(tmp_p
         data["common"].pop(name)
     data["cell"]["exclude_border"] = False
     settings = cp_settings.load_settings(data)
-    assert settings["common"]["mode"] == "cell" and settings["cell"]["keep_border_objects"] is True
+    assert settings["common"]["mode"] == "cell" and settings["common"]["keep_border_objects"] is True
     assert "preprocessing_run" not in settings["common"]  # a run record, not a setting: left out
     assert cp_settings.config_from_settings(settings).cell.exclude_border is False
 

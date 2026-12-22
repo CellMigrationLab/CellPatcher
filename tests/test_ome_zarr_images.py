@@ -1,6 +1,6 @@
 """OME-Zarr images (folders ending in ``.zarr``): discovery, reading, axes and patching.
 
-See docs/normalization_contract.md §2. Reading needs the ``zarr`` extra;
+See docs/advanced/normalization_contract.md §2. Reading needs the ``zarr`` extra;
 those tests skip without it.
 """
 
@@ -136,7 +136,7 @@ def test_cell_mode_matches_tiff_masks_to_stores(tmp_path):
 
 @needs_zarr
 @pytest.mark.parametrize("label_name, mask_type, outcome", [
-    ("cells", None, r"recorded 2 mask types \(cells, mask\); set cell.mask_id .*, or common.matching.mask_type"),
+    ("cells", None, r"recorded 2 mask types \(cells, mask\); set entry.mask_id .*, or common.matching.mask_type"),
     ("cells", "mask", "a_mask.tif"),
     ("cells", "cells", "a.ome.zarr/labels/cells"),
 ])

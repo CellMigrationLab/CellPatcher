@@ -96,14 +96,15 @@ def test_a_run_with_ome_zarr_images_without_the_zarr_package_is_refused_with_the
 
 def test_a_run_recording_a_mask_without_axes_is_refused_when_opened(tmp_path):
     # A run before v0.4.0 (rc1) recorded a mask whose header put X before Y with no axes; rc2's
-    # RunInputs.open refuses such a record. CellPatcher's own check (file_runs._record) stays as a
-    # safety net behind it.
+    # RunInputs.open refuses such a record (v0.11.0: a record of another type). CellPatcher's own
+    # check (file_runs._record) stays as a safety net behind it.
     run = _clean_run(tmp_path, mask_types=("Cells",))
     manifest_path = run.output / "run_manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     manifest["masks"]["files"][0]["axes"] = ""
     manifest["masks"]["files"][0]["roles"] = []
     manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
-    with pytest.raises(PreprocessingCheckError, match="recorded 1 mask without axes") as refused:
+    expected = r"records masks\.files\[0\]\.roles = \[\]"
+    with pytest.raises(PreprocessingCheckError, match=expected) as refused:
         patch_run(run.experiment, config=_config(run, "cell"), masks_root=run.masks)
     assert [issue.code for issue in refused.value.issues] == ["preprocessing_run_refused"]

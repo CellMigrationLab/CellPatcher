@@ -9,6 +9,7 @@ code (the Spec's shared ``tools/gates/equivalence.py``).
 from __future__ import annotations
 
 import sys
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -21,9 +22,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools" / "gates"))
 from equivalence import assert_same_refusal, cli_refusal  # noqa: E402  (the Spec's, vendored in tools/gates)
 
 REFUSED = {  # the register's [[refusals]] rule = the --set changes that break it, on the grid defaults
-    "unknown_mode": ["common.mode=tiles"],
-    "run_fact_as_setting": ["common.image_axes=YX"],
-    "missing_conditional_setting": ["common.t_policy=select"],
+    "unknown_mode": ['common.mode="tiles"'],
+    "run_fact_as_setting": ['common.image_axes="YX"'],
+    "missing_conditional_setting": ['common.t_policy="select"'],
 }
 
 
@@ -45,7 +46,7 @@ def test_the_command_line_refuses_as_the_python_route(tmp_path, capsys, rule):
         target = python
         for section in sections:
             target = target.setdefault(section, {})
-        target[name] = {"true": True, "false": False}.get(value, value)
+        target[name] = tomllib.loads(f"value = {value}")["value"]
     python.setdefault("settings_version", 1)
     python.setdefault("common", {}).setdefault("mode", "grid")
     capsys.readouterr()

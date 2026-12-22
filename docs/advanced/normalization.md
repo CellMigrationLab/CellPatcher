@@ -13,8 +13,9 @@ Normalization is **optional and off by default**. With it off, patches keep thei
 
 ## The workflow
 
-1. **Install** CellPatcher: the preprocessing (v0.10.0) and normalization (v0.10.0) bricks are core
-   dependencies. OME-Zarr images need the optional extra `pip install "cellpatcher[zarr]"` (the
+1. **Install** CellPatcher: the preprocessing (v0.11.3, commit 79c1ea6) and
+   normalization (v0.12.1, commit 5587318, the tag preprocessing v0.11.3 pins; each commit replaced by its tag at
+   release) bricks are core dependencies. OME-Zarr images need the optional extra `pip install "cellpatcher[zarr]"` (the
    notebook's first cell installs it on Google Colab).
 2. **Describe the experiment and run the preprocessing notebook** on your experiment folder: publish
    its experiment description (`morphobricks.toml`: conditions, biological and technical repeats,
@@ -56,8 +57,8 @@ cellpatcher run ./experiment_MorphoBricks_Preprocessing --settings cellpatcher.t
 Without a file, give the same changes with `--set`:
 
 ```bash
-cellpatcher run ./experiment_MorphoBricks_Preprocessing --set common.mode=grid --set grid.tile_size=128 \
-    --set common.t_policy=all --set common.normalization.enabled=true --set common.normalization.scope=fov
+cellpatcher run ./experiment_MorphoBricks_Preprocessing --set 'common.mode="grid"' --set grid.tile_size=128 \
+    --set 'common.t_policy="all"' --set common.normalization.enabled=true --set 'common.normalization.scope="fov"'
 ```
 
 In Python, `run_folder` takes the same file or settings:
@@ -146,7 +147,7 @@ channels never share parameters (except the three channels of an RGB image).
 
 | `scope` | Parameters from | Typical use |
 |---|---|---|
-| `"biological_repeat"` (default) | One biological repeat in every condition, all its wells or dishes together | Correct day-to-day differences while keeping the differences between conditions |
+| `"biological_repeat"` (default) | One biological repeat in every condition, all its wells or dishes together | Reduce day-to-day differences while keeping the differences between conditions |
 | `"fov"` | All Z and T planes of the patch's source image (one field of view) | Correct per-image differences (exposure, illumination) |
 | `"plane"` | The patch's own Z and T plane of its source image | Correct differences between planes of one image (for example photobleaching over time) |
 | `"patch"` | The patch's own pixels | Cell-level normalization; no preprocessing table needed |
@@ -155,8 +156,9 @@ These are the scope words every MorphoBricks brick shares. The old word `"image"
 `"fov"` (in a setting, a settings or config file, a `run_config.json` or a `patches.csv` row), with
 a `DeprecationWarning`, and is never written.
 
-- **`biological_repeat` keeps the differences between conditions and removes the differences
-  between repeats.** The repeats are paired across conditions by the run's published experiment
+- **`biological_repeat` applies one rescaling per biological repeat, shared by its conditions,
+  which reduces intensity differences between repeats but does not guarantee they vanish;**
+  differences between the conditions of a repeat are not rescaled away. The repeats are paired across conditions by the run's published experiment
   description (each image's `repeat_group`; the derived `experiment_design.csv` is never read), where
   you also confirm that each repeat was prepared and acquired under the same circumstances. An
   image without a repeat group stops the run before any image is read. `pooling="conditions"` weighs
@@ -308,4 +310,4 @@ statistics, the `biological_repeat` scope (what it keeps and removes), repeat gr
 images from some condition, and patches discarded for having no intensity spread.
 
 The exact rules are in the [normalization contract](normalization_contract.md); the reasons
-behind them are in the [plan](plan.md).
+behind them are in the [plan](../developer/plan.md).

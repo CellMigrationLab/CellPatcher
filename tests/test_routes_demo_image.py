@@ -46,18 +46,18 @@ ENTRY_ONLY = {"morphobricks_entry.json", "settings_used.toml"}
 
 # Every case keeps the objects touching the border: only 2 of the demo's 10 objects are interior.
 CASES = {
-    "cell_fixed": ("cell", {"cell": {"patch_size": 96, "keep_border_objects": True, "min_area": 5}}),
-    "cell_auto": ("cell", {"cell": {"patch_size": "auto", "keep_border_objects": True, "min_area": 5}}),
+    "cell_fixed": ("cell", {"cell": {"patch_size": 96, "min_area": 5}, "common": {"keep_border_objects": True}}),
+    "cell_auto": ("cell", {"cell": {"patch_size": "auto", "min_area": 5}, "common": {"keep_border_objects": True}}),
     "cell_mask_resize_normalized": ("cell", {
-        "cell": {"patch_size": 64, "keep_border_objects": True, "min_area": 5, "center_on": "centroid",
+        "cell": {"patch_size": 64, "min_area": 5, "center_on": "centroid",
                  "apply_mask": True},
-        "common": {"extraction": {"output_size": 32},
+        "common": {"keep_border_objects": True, "extraction": {"output_size": 32},
                    "normalization": {"enabled": True, "scope": "fov"}},
     }),
     "cell_mask_resize_normalized_bbox_center": ("cell", {  # as the case above, on the notebook's own strategy
-        "cell": {"patch_size": 64, "keep_border_objects": True, "min_area": 5, "center_on": "bbox_center",
+        "cell": {"patch_size": 64, "min_area": 5, "center_on": "bbox_center",
                  "apply_mask": True},
-        "common": {"extraction": {"output_size": 32},
+        "common": {"keep_border_objects": True, "extraction": {"output_size": 32},
                    "normalization": {"enabled": True, "scope": "fov"}},
     }),
     "grid_normalized": ("grid", {
@@ -91,7 +91,7 @@ def _settings(mode, changes):
 
 def _set_arguments(changes, mode):
     """Return the ``--set KEY=VALUE`` arguments of a case (each leaf of the changes, by its path)."""
-    found = ["--set", f"common.mode={mode}"]
+    found = ["--set", f"common.mode={json.dumps(mode)}"]
 
     def walk(prefix, value):
         if isinstance(value, dict):
@@ -102,7 +102,7 @@ def _set_arguments(changes, mode):
 
     walk("", changes)
     if mode in ("cell", "random"):
-        found.extend(["--set", "common.matching.mask_type=cells"])
+        found.extend(["--set", 'common.matching.mask_type="cells"'])
     return found
 
 
@@ -124,7 +124,7 @@ def _fitted(demo, settings):
 
     cell = settings["cell"]
     fit = fit_max_object_extent(
-        RunInputs.open(demo), ["cells"], keep_border_objects=cell["keep_border_objects"],
+        RunInputs.open(demo), ["cells"], keep_border_objects=settings["common"]["keep_border_objects"],
         min_area=cell["min_area"], max_area=cell.get("max_area"),
     )
     return fit["cells"].extent
@@ -154,7 +154,7 @@ def _notebook(demo, mode, settings, output):
         size = cell["patch_size"]
         form.cell.size.value = "auto" if size == "auto" else "fixed"
         form.cell.fixed.value = 64 if size == "auto" else size
-        form.cell.keep_border.value = cell["keep_border_objects"]
+        form.cell.keep_border.value = common["keep_border_objects"]
         form.cell.min_area.value = cell["min_area"]
         form.cell.apply_mask.value = cell.get("apply_mask", False)
     if mode == "grid":

@@ -1,7 +1,7 @@
 """What a file run asks of its preprocessing run's resolver, and the cell-mode object set (layer: orchestration).
 
 Spec ADR 0002 (the shared resolver) and ADR 0005 (one policy for binary masks, resolver
-contract version 3): CellPatcher does not interpret the experiment description itself. A file
+contract version 5): CellPatcher does not interpret the experiment description itself. A file
 run builds one ``Request`` and reads through the ``FovSelection``s:
 
 - the channel IDs ``extraction.split_channels`` names, which every image must have (``A_SCOPE_INCOMPLETE``
@@ -60,11 +60,11 @@ PREPROCESSING_COMMAND = (
 
 MASK_TYPE_SETTING = "common.matching.mask_type"
 """The settings key (``cellpatcher.settings``) a file run's refusals name for ``config.matching.mask_type``."""
-MASK_ID_SETTING = "cell.mask_id"
-"""The settings key a file run's refusals name for ``config.matching.mask_id`` (cell mode only, in ``[cell]``)."""
+MASK_ID_SETTING = "entry.mask_id"
+"""The settings key a file run's refusals name for ``config.matching.mask_id`` (cell mode only, in ``[entry]``)."""
 
-SUPPORTED_RESOLVER_VERSIONS = frozenset({3})
-"""The resolver contract versions this CellPatcher reads (Spec ADR 0005 BM10): exactly 3, never ">= 3"."""
+SUPPORTED_RESOLVER_VERSIONS = frozenset({5})
+"""The resolver contract versions this CellPatcher reads (Spec ADR 0005 BM10): exactly 5, never ">= 5"."""
 
 CONNECTED_COMPONENTS_MESSAGE = (
     "{mask_id!r}: the binary mask is converted to objects by connected_components (8-connected), as the "
@@ -287,7 +287,7 @@ def _refusal_issue(refusal: object, ids: tuple[str, ...], region_id: str | None 
     else:
         setting = (
             f"The random-mode sampling mask ({MASK_TYPE_SETTING}) {refusal.subject!r}" if refusal.subject == region_id
-            else f"The cell-mode object set ({MASK_ID_SETTING}) {refusal.subject!r}"
+            else f"The cell-mode object set ({MASK_ID_SETTING}; config matching.mask_id) {refusal.subject!r}"
         )
         hint = _MASK_HINTS.get(refusal.code, "See the message; the run's description declares its masks.")
         if refusal.code == "A_MASK_NOT_INSTANCES" and "parent_labels" in refusal.message:
@@ -297,7 +297,8 @@ def _refusal_issue(refusal: object, ids: tuple[str, ...], region_id: str | None 
 
 _MASK_HINTS = {
     "A_MASK_NOT_INSTANCES": (
-        "A binary mask has no object identity. Set cell.binary_mask_policy='connected_components' to have the "
+        "A binary mask has no object identity. Set entry.binary_mask_policy = \"connected_components\" "
+        "(config: cell.binary_mask_policy) to have the "
         "preprocessing run convert it to its 8-connected components for this run (recorded in run_config.json "
         "under mask_conversions), or use an instances mask."
     ),
@@ -311,7 +312,8 @@ _MASK_HINTS = {
 
 _PARENT_LABELS_HINT = (
     "A parent_labels (grouped) mask is never an object set and is never converted (no binary_mask_policy applies). "
-    f"Name an instances mask of the run's description as the cell-mode objects ({MASK_ID_SETTING})."
+    f"Name an instances mask of the run's description as the cell-mode objects ({MASK_ID_SETTING}; "
+    "config matching.mask_id)."
 )
 
 
@@ -410,7 +412,8 @@ def _cell_mask_id(config: CellPatcherConfig, inputs: RunInputs, mask_type: str |
     if len(ids) != 1:
         raise ValueError(
             f"The run's description declares {len(ids)} masks of source type {mask_type!r} "
-            f"({', '.join(ids) or 'none'}): set {MASK_ID_SETTING} to the description's mask ID of the object set."
+            f"({', '.join(ids) or 'none'}): set {MASK_ID_SETTING} (config matching.mask_id) to the "
+            "description's mask ID of the object set."
         )
     return ids[0]
 
@@ -434,7 +437,7 @@ def run_mask_type(
 
     *setting* is the name the caller's user sets *wanted* by (a file run's settings key
     ``common.matching.mask_type``, or ``validate_image_and_mask_folders``' ``mask_type``); *alternative*,
-    another setting that also resolves several types (cell mode's ``cell.mask_id``), is named first.
+    another setting that also resolves several types (cell mode's ``entry.mask_id``), is named first.
     """
     types = inputs.mask_types()
     if not types:

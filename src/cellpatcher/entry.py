@@ -13,9 +13,11 @@ the reuse-or-refuse rule.
   or mapping is loaded onto the defaults (``load_settings``: what it leaves out is the default, and
   what is not a setting is refused naming why), and its ``common.mode`` picks the section the run uses. The
   **declaration** is ``defaults.toml`` plus ``entry_settings.json`` (type, allowed values, when
-  required), for ``common`` and that mode's section: those settings are resolved, recorded and in
-  the output's identity. ``cell.keep_border_objects`` (``false``; ADR 0012 FP9) is the border
-  setting.
+  required), for ``common``, that mode's section and, in cell mode, ``entry`` (the choice of objects,
+  Spec ADR 0013): those settings are resolved, recorded and in the output's identity.
+  ``common.keep_border_objects`` (``false``; ADR 0012 FP9) is the border setting. A file that still
+  holds a moved key in ``[cell]`` is refused with one line per key (:mod:`cellpatcher.moved_settings`);
+  an earlier output's record is read under the new names.
 - **``cell.patch_size = "auto"``** (owner decision B1 Q8 of 2 December 2026) is the run's crop
   extent, Spec ADR 0012 FP3: :func:`~cellpatcher.object_extent.fit_max_object_extent` of the cell
   mode's object set over every FOV of the run folder, over the objects the run keeps (its border
@@ -64,6 +66,8 @@ DECLARATION_FILE = "entry_settings.json"
 SETTINGS_FILE = "settings_used.toml"
 """The effective settings, written in the output and listed in its record (ADR 0007 R2)."""
 MODES = ("cell", "grid", "random", "whole_fov")
+ENTRY = "entry"
+"""The section of the cell mode's choice of objects (Spec ADR 0013)."""
 AUTO = "auto"
 """``cell.patch_size``'s one text value in the entry: the run's fitted crop extent (ADR 0012 FP3)."""
 PATCH_SIZE, FITTED_KEY = "cell.patch_size", "cell.patch_size_fitted"
@@ -72,7 +76,9 @@ FIT_KEY = "patch_size_fit"
 
 
 def declaration(mode: str | None = None) -> EntryDeclaration:
-    """Return CellPatcher's entry declaration: every section, or ``common`` and ``mode``'s.
+    """Return CellPatcher's entry declaration: every section, or the sections a run of ``mode`` uses.
+
+    Those of :func:`run_section_names`.
 
     ``defaults.toml`` (default, unit, help) with ``entry_settings.json`` (type, allowed values,
     when required).
@@ -90,7 +96,7 @@ def declaration(mode: str | None = None) -> EntryDeclaration:
 
     if mode is not None and mode not in MODES:
         raise ValueError(f"mode {mode!r} is not one of {list(MODES)}")
-    sections = ("common", *(MODES if mode is None else (mode,)))
+    sections = ("common", ENTRY, *MODES) if mode is None else run_section_names(mode)
     defaults = {section: entries for section, entries in _defaults().items() if section in sections}
     data = json.loads((resources.files(__package__) / DECLARATION_FILE).read_bytes())
     declared = {key: item for key, item in data.items() if key.split(".", 1)[0] in sections}
@@ -119,18 +125,54 @@ def given_settings(settings: str | os.PathLike | Mapping | None) -> dict:
     """
     from morphobricks_preprocessing.entry_errors import InvalidSetting, entry_setting_invalid
 
-    from cellpatcher.settings import load_settings
+    from cellpatcher.settings import MovedSettingsError, load_settings
 
     try:
         return load_settings(settings)
+    except MovedSettingsError as exc:
+        raise entry_setting_invalid(_with_replay(exc.problems, settings)) from exc
     except (ValueError, TypeError, OSError) as exc:
         raise entry_setting_invalid([InvalidSetting("settings", str(exc), "Correct the settings.")]) from exc
 
 
+def run_section_names(mode: str) -> tuple[str, ...]:
+    """Return the sections a run of ``mode`` uses: ``common``, ``entry`` in cell mode, and the mode's section."""
+    return ("common", *((ENTRY,) if mode == "cell" else ()), mode)
+
+
+def refuse_moved_changes(changes: Mapping) -> None:
+    """Refuse ``--set`` changes that name a moved key of ``[cell]``: one problem per key, each the ``--set`` to write.
+
+    Raises
+    ------
+    EntryError
+        ``ENTRY_SETTING_INVALID`` (:mod:`cellpatcher.moved_settings`).
+    """
+    from morphobricks_preprocessing.entry_errors import entry_setting_invalid
+
+    from cellpatcher.moved_settings import moved_problems
+
+    problems = moved_problems(changes, command_line=True)
+    if problems:
+        raise entry_setting_invalid(problems)
+
+
+def _with_replay(problems: list, settings: object) -> list:
+    """Return the moved keys' problems, saying so when the file is an earlier output's ``settings_used.toml``."""
+    from morphobricks_preprocessing import ENTRY_FILENAME
+    from morphobricks_preprocessing.entry_errors import InvalidSetting
+
+    if isinstance(settings, Mapping) or not (Path(settings).parent / ENTRY_FILENAME).is_file():
+        return problems
+    last = problems[-1]
+    again = f" To repeat the run of {Path(settings).parent}, give that folder as the settings instead of this file."
+    return [*problems[:-1], InvalidSetting(last.key, last.reason, last.fix + again)]
+
+
 def _run_sections(settings: Mapping) -> dict:
-    """Return the sections a run of ``settings`` uses: ``common`` and its mode's section."""
-    mode = settings["common"]["mode"]
-    return {"settings_version": 1, "common": settings["common"], mode: settings[mode]}
+    """Return the sections a run of ``settings`` uses (:func:`run_section_names`)."""
+    names = run_section_names(settings["common"]["mode"])
+    return {"settings_version": 1, **{name: settings.get(name, {}) for name in names}}
 
 
 def with_patch_size(declared: EntryDeclaration, given: Mapping | None) -> EntryDeclaration:
@@ -189,7 +231,7 @@ def fitted_patch_size(inputs: RunInputs, config: object, object_set: str) -> dic
 
     Every FOV of the run folder, the mask asked in the role ``objects`` with the cell mode's
     ``binary_mask_policy``, over the objects the run keeps (owner decision B1 Q14 of 2 December
-    2026): those touching the border only with ``cell.keep_border_objects = true``, and only those
+    2026): those touching the border only with ``common.keep_border_objects = true``, and only those
     within ``cell.min_area`` and ``cell.max_area``. Returns the
     fit's record with the object set: ``object_set``, ``extent``, ``plane``, ``label_id``,
     ``n_objects``, ``n_planes``.
@@ -261,6 +303,9 @@ def run_folder(
     ------
     RunFolderError, DescriptionRequiredError, DraftRefusedError, RunStoppedError
         ``RunInputs.open``'s refusals, unchanged, before anything else is read.
+    ConsumerDimensionsNotAllowedError
+        ``R_CONSUMER_DIMENSIONS_NOT_ALLOWED``: a run with a Z-stack (CellPatcher's consumer manifest,
+        :func:`cellpatcher.consumer_guard.check_run`), before settings, reuse and any read.
     EntryError
         ``ENTRY_SETTING_MISSING``, ``ENTRY_SETTING_INVALID``, ``ENTRY_OUTPUT_PLACE``,
         ``ENTRY_OUTPUT_EXISTS``, ``ENTRY_OUTPUT_INCOMPLETE`` or ``ENTRY_IDENTITY_UNCERTAIN``.
@@ -316,10 +361,14 @@ def _prepare(
     from morphobricks_preprocessing.entry_record import recorded_settings, run_folder_part
     from morphobricks_preprocessing.run_inputs import RunInputs
 
+    from cellpatcher.consumer_guard import check_run
+    from cellpatcher.moved_settings import renamed
+
     inputs = RunInputs.open(run_folder, experiment_root, masks_root)  # step 2, refusals unchanged
+    check_run(inputs)  # CellPatcher's consumer manifest guard: before settings, reuse and any read (ADR 0009)
     data, recorded = None, None
     if settings is not None and not isinstance(settings, Mapping) and Path(settings).is_dir():
-        recorded = recorded_settings(check_entry_record(Path(settings) / ENTRY_FILENAME))
+        recorded = renamed(recorded_settings(check_entry_record(Path(settings) / ENTRY_FILENAME)))
         mode = _recorded_mode(recorded)
     else:
         loaded = given_settings(settings)

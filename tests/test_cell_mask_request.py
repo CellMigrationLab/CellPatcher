@@ -1,7 +1,7 @@
 """Cell mode asks the resolver for its object set by mask ID (CP-2; Spec P27, P28, ADR 0002, ADR 0005).
 
 A file run in ``mode="cell"`` builds ``Request(channel_ids, (MaskRequest(<mask ID>, "objects",
-cell.binary_mask_policy),))``, checks the resolver's contract version (exactly 3, Spec ADR 0005
+cell.binary_mask_policy),))``, checks the resolver's contract version (exactly 5, Spec ADR 0005
 BM10), and reads the object set's planes with preprocessing's ``RunInputs.read_objects``:
 
 - an ``instances`` mask as stored (D47: an ``instances`` mask holding 0 and 1 is one object);
@@ -101,7 +101,7 @@ def test_v08_p27_a_b_c_binary_region_as_objects(v08, tmp_path, monkeypatch):
             _tree(v08, _cell_config(v08.output, tmp_path / "a", mask_id="TumorRegion"))
     assert _codes(raised) == ["A_MASK_NOT_INSTANCES"]
     assert raised.value.issues[0].message == str(refuse_not_instances("TumorRegion", declared="binary"))
-    assert "binary_mask_policy='connected_components'" in raised.value.issues[0].action
+    assert 'entry.binary_mask_policy = "connected_components"' in raised.value.issues[0].action
     assert not (tmp_path / "a").exists()
 
     # (b) with the per-request conversion: read by RunInputs.read_objects, the record copied.
@@ -160,7 +160,7 @@ def test_v08_a_policy_on_an_instances_mask_is_the_resolvers_error_unchanged(v08)
 
 
 def test_v08_mask_id_and_mask_type_must_name_one_mask(v08):
-    with pytest.raises(ValueError, match=r"cell\.mask_id='Nuclei' is the mask of source type 'nuclei', but "
+    with pytest.raises(ValueError, match=r"entry\.mask_id='Nuclei' is the mask of source type 'nuclei', but "
                                          r"common\.matching\.mask_type='tumor_region'"):
         _tree(v08, _cell_config(v08.output, mask_id="Nuclei", mask_type="tumor_region"))
 
@@ -339,7 +339,7 @@ def _resolver_of_version(monkeypatch, version):
     monkeypatch.setattr(RunInputs, "resolve_request", resolve_request)
 
 
-@pytest.mark.parametrize("version", [2, 4])
+@pytest.mark.parametrize("version", [2, 3, 4])
 def test_f13_a_resolver_of_another_contract_version_is_refused_before_any_read(v08, tmp_path, monkeypatch, version):
     from morphobricks_normalization.contracts import refuse_resolver_version
 
@@ -351,8 +351,8 @@ def test_f13_a_resolver_of_another_contract_version_is_refused_before_any_read(v
         with pytest.raises(ValueError) as raised:
             _tree(v08, config)
         assert raised.value.code == "RESOLVER_VERSION_UNSUPPORTED"
-        assert str(raised.value) == str(refuse_resolver_version(version, [3]))
-        assert f"has contract version {version}; this consumer supports exactly [3]" in str(raised.value)
+        assert str(raised.value) == str(refuse_resolver_version(version, [5]))
+        assert f"has contract version {version}; this consumer supports exactly [5]" in str(raised.value)
         assert not (tmp_path / "out").exists()  # no output, no run_config.json
 
 
@@ -369,7 +369,7 @@ def _mask_free_config(output, mode, out_dir=None):
 
 
 @pytest.mark.parametrize("mode", ["grid", "whole_fov", "random"])
-@pytest.mark.parametrize("version", [2, 4])
+@pytest.mark.parametrize("version", [2, 3, 4])
 def test_cp1_a_mask_free_run_without_channels_checks_the_resolver_version_before_any_read(
     v08, tmp_path, monkeypatch, mode, version
 ):
@@ -387,7 +387,7 @@ def test_cp1_a_mask_free_run_without_channels_checks_the_resolver_version_before
     with pytest.raises(ValueError) as raised:
         _tree(v08, config)
     assert raised.value.code == "RESOLVER_VERSION_UNSUPPORTED"
-    assert str(raised.value) == str(refuse_resolver_version(version, [3]))
+    assert str(raised.value) == str(refuse_resolver_version(version, [5]))
     assert not (tmp_path / "tree").exists()  # no output, no run_config.json
     with pytest.raises(ValueError) as raised:
         patch_run(v08.experiment, config=_mask_free_config(v08.output, mode, tmp_path / "folder"))
@@ -412,11 +412,11 @@ def test_cp1_a_mask_free_run_asks_the_resolver_with_an_empty_request(v08, monkey
     assert asked and all((request.channel_ids, request.masks) == ((), ()) for request in asked)
 
 
-def test_f13_contract_version_3_is_accepted(v08, monkeypatch):
+def test_f13_contract_version_5_is_accepted(v08, monkeypatch):
     from cellpatcher.run_request import SUPPORTED_RESOLVER_VERSIONS
 
-    assert SUPPORTED_RESOLVER_VERSIONS == frozenset({3})
-    _resolver_of_version(monkeypatch, 3)
+    assert SUPPORTED_RESOLVER_VERSIONS == frozenset({5})
+    _resolver_of_version(monkeypatch, 5)
     assert len(_tree(v08, _cell_config(v08.output, mask_id="Nuclei"))) == 8
 
 
@@ -505,7 +505,7 @@ def test_f3_only_a_real_empty_resolver_record_writes_an_empty_list(v08, tmp_path
 
 
 def test_several_mask_types_refusal_names_the_settings_keys_to_set(v08, tmp_path, monkeypatch):
-    # The refusal of a file run names the settings-file keys (cell.mask_id, common.matching.mask_type),
+    # The refusal of a file run names the settings-file keys (entry.mask_id, common.matching.mask_type),
     # not the config's attribute paths (matching.mask_id is no setting; e2e of 8 Dec 2026), and each
     # key it names resolves the object set.
     from morphobricks_preprocessing.run_inputs import RunInputs
@@ -518,12 +518,12 @@ def test_several_mask_types_refusal_names_the_settings_keys_to_set(v08, tmp_path
     with pytest.raises(ValueError) as raised:
         run_folder(str(v08.output), settings=load_settings(), output=str(tmp_path / "out"))
     message = str(raised.value)
-    assert "recorded 2 mask types (nuclei, tumor_region); set cell.mask_id to the description's mask ID" in message
+    assert "recorded 2 mask types (nuclei, tumor_region); set entry.mask_id to the description's mask ID" in message
     assert "or common.matching.mask_type to the one to use" in message
     assert "set matching." not in message
 
     inputs = RunInputs.open(v08.output)
-    for change in ({"cell": {"mask_id": "Nuclei"}}, {"common": {"matching": {"mask_type": "nuclei"}}}):
+    for change in ({"entry": {"mask_id": "Nuclei"}}, {"common": {"matching": {"mask_type": "nuclei"}}}):
         config = config_from_settings(update_settings(load_settings(), change))
         assert request_for(config, inputs, use_masks=True).mask_id == "Nuclei"
 

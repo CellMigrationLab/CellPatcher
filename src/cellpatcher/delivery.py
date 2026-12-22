@@ -1,4 +1,4 @@
-"""Deliver patches one at a time, or from exported files (``docs/normalization_contract.md`` §12).
+"""Deliver patches one at a time, or from exported files (``docs/advanced/normalization_contract.md`` §12).
 
 Besides the eager arrays of ``run_patching(... extract_arrays=True)`` and the
 exported files, patches can be delivered:
