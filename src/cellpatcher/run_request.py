@@ -377,8 +377,9 @@ def request_for(config: CellPatcherConfig, inputs: RunInputs, use_masks: bool) -
     """Return what *config* asks the run's resolver: its channel IDs, object set and sampling mask.
 
     The one place a file run's request is chosen: :func:`cellpatcher.file_runs.open_file_run` and the entry's record
-    (:mod:`cellpatcher.entry`) both call it. *use_masks* is :func:`cellpatcher.file_runs.masks_used`. A random run with masks
-    available that names none is told, once, that it samples the whole image (a ``UserWarning``, as the conversion notices).
+    (:mod:`cellpatcher.entry`) both call it. *use_masks* is :func:`cellpatcher.file_runs.masks_used`.
+    A random run with masks available that names none is told that it samples the whole image (a
+    ``UserWarning``, like the conversion notices).
 
     Raises
     ------
