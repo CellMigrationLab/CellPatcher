@@ -27,7 +27,6 @@ from typing import TYPE_CHECKING
 from cellpatcher.cell_scan import scan_cell_patch_size
 from cellpatcher.entry import config_for, run_folder
 from cellpatcher.file_runs import (
-    masks_used,
     normalization_settings,
     open_file_run,
     patch_fovs,
@@ -39,6 +38,7 @@ from cellpatcher.normalization_review import BeforeAfter, before_after
 from cellpatcher.pipeline import RUN_CONFIG_FILENAME
 from cellpatcher.run_open import open_run, run_image_type
 from cellpatcher.run_reading import run_layout
+from cellpatcher.run_request import masks_used
 from cellpatcher.run_session import statistics_session
 from cellpatcher.settings import settings_from_config
 

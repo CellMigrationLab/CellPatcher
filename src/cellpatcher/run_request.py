@@ -373,13 +373,26 @@ class RunRequest:
     region_id: str | None
 
 
+def masks_used(config: CellPatcherConfig) -> bool:
+    """Return whether the run reads masks: always in ``cell`` mode, in ``random`` mode when a setting asks.
+
+    ``random`` mode samples inside a mask when ``matching.mask_type`` is set or ``random.min_mask_fraction``
+    is above 0 (which needs a mask, in memory too; 0 excludes nothing). ``grid`` and ``whole_fov`` read
+    none. Only the settings decide (issue #162): a masks folder, recorded by the run or given, only says
+    where the run's masks are now (owner decision of 2026-11-02), and the run checks its masks there.
+    """
+    if config.mode == "random":
+        return config.matching.mask_type is not None or bool(config.random.min_mask_fraction)
+    return config.mode == "cell"
+
+
 def request_for(config: CellPatcherConfig, inputs: RunInputs, use_masks: bool) -> RunRequest:
     """Return what *config* asks the run's resolver: its channel IDs, object set and sampling mask.
 
     The one place a file run's request is chosen: :func:`cellpatcher.file_runs.open_file_run` and the entry's record
-    (:mod:`cellpatcher.entry`) both call it. *use_masks* is :func:`cellpatcher.file_runs.masks_used`.
-    A random run with masks available that names none is told that it samples the whole image (a
-    ``UserWarning``, like the conversion notices).
+    (:mod:`cellpatcher.entry`) both call it. *use_masks* is :func:`masks_used`, or False for a step
+    that reads no mask (the notebook's parameters per group). A random run with masks available whose settings ask
+    for none is told that it samples the whole image (a ``UserWarning``, like the conversion notices).
 
     Raises
     ------
@@ -392,7 +405,7 @@ def request_for(config: CellPatcherConfig, inputs: RunInputs, use_masks: bool) -
     mask_type = run_mask_type(
         config.matching.mask_type, inputs, f"mode={config.mode!r}", setting=MASK_TYPE_SETTING, alternative=by_mask_id,
     ) if reads_type else None
-    if config.mode == "random" and not use_masks and inputs.mask_types():
+    if config.mode == "random" and not masks_used(config) and inputs.mask_types():
         warnings.warn(RANDOM_WHOLE_IMAGE_MESSAGE, UserWarning, stacklevel=1)
     split = config.extraction.split_channels
     ids = () if isinstance(split, bool) else tuple(split)  # channel IDs; each image's are its own (Fov.channel_ids)

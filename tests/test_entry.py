@@ -555,6 +555,15 @@ def test_set_is_strict_toml_and_names_every_bad_item(tmp_path, capsys):
     assert len(refusal["subjects"]) == 2
 
 
+def test_set_with_an_earlier_output_is_a_coded_refusal(tmp_path, capsys):
+    """``--set`` changes a settings file, never a recorded run (review jy, S3)."""
+    run = _run(tmp_path)
+    arguments = ["check", str(run.output), "--settings", str(tmp_path), "--set", "grid.tile_size=64"]
+    assert main(arguments) == 1
+    refusal = json.loads(capsys.readouterr().err.strip().splitlines()[-1])
+    assert (refusal["code"], refusal["subjects"]) == ("ENTRY_SETTING_INVALID", ["--set"])
+
+
 def test_a_written_settings_file_gets_the_umask_mode(tmp_path):
     """A new settings file is ``0666 & ~umask`` (owner D3), not a temporary file's 0600."""
     import os

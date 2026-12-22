@@ -77,13 +77,16 @@ def _settings_of(arguments: argparse.Namespace) -> object:
     given = arguments.settings
     if given is not None and Path(given).is_dir():
         if arguments.set:
-            raise ValueError("--set changes a settings file, not an earlier output folder's settings")
+            raise entry_setting_invalid([InvalidSetting(
+                "--set", "--set changes a settings file, not an earlier output folder's settings",
+                "Write a settings file (cellpatcher settings -o FILE), give it with --settings, then --set.",
+            )])
         return given
     loaded = given_settings(given)
     try:
         changes = changes_of(arguments.set)
     except SetError as exc:
-        fix = "One TOML line each, KEY=VALUE: quote text, --set 'common.mode=\"fov\"'."
+        fix = "One TOML line each, KEY=VALUE: quote text, --set 'common.mode=\"grid\"'."
         parts = [problem.partition(": ") for problem in exc.problems]
         problems = [InvalidSetting(item, reason or item, fix) for item, _, reason in parts]
         raise entry_setting_invalid(problems) from exc
