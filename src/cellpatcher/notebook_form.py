@@ -313,13 +313,30 @@ class SettingsForm:
         """
         return self.mode.value == "cell" or (self.mode.value == "random" and self.random_masks.value)
 
+    def _asked_mask_type(self, summary: RunSummary) -> str | None:
+        """Return the mask type to pass on; refuse random mode's ticked box without one (issue #162).
+
+        Random mode samples the whole image when no setting asks for a mask, so passing None on
+        would ignore the box. Cell mode always reads masks: the run itself refuses an unclear type.
+        """
+        if not self.uses_masks():
+            return None
+        if self.mode.value == "random" and self.mask_type.value is None:
+            box = f'"{self.random_masks.description}"'
+            if summary.mask_types:
+                types = ", ".join(summary.mask_types)
+                raise ValueError(f"{box} is ticked: choose the Mask type ({types}), or untick it.")
+            raise ValueError(f"{box} is ticked, but the preprocessing run recorded no masks: untick it.")
+        return self.mask_type.value
+
     def settings(self, summary: RunSummary, dataset_size: Callable[[str], int | str]) -> dict:
         """Return the settings: :func:`~cellpatcher.settings.default_settings` changed by every control.
 
         Raises
         ------
         ValueError
-            From the settings' own checks (for example a minimum area above the maximum).
+            From the settings' own checks (for example a minimum area above the maximum), or random
+            mode's mask box is ticked and no mask type is chosen.
         """
         from cellpatcher.settings import update_settings
 
@@ -336,7 +353,7 @@ class SettingsForm:
                     "split_channels": list(self.channels.value) or False,
                 },
                 "export": {"image_format": self.file_format.value},
-                "matching": {"mask_type": self.mask_type.value if self.uses_masks() else None},
+                "matching": {"mask_type": self._asked_mask_type(summary)},
                 "normalization": self.normalization.settings(summary),
             },
             "cell": self.cell.settings(dataset_size),
