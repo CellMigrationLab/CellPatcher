@@ -768,6 +768,7 @@ enough to reproduce the patch.
 | Key | Content |
 |---|---|
 | `run_config_version` | `2`; readers refuse any other version, and a file without one |
+| `code` | `cellpatcher`: the CellPatcher that wrote the run, as preprocessing records code: `distribution`, `version`, `verified`, `record_sha256`, `vcs_commit` (`null` when the install records no commit) and `reason` (why it is not verified, else `null`). Older files do not have it and are read as before |
 | `mode` | The patch mode |
 | `common`, `cell`, `grid`, `random`, `whole_fov`, `filters`, `export`, `extraction`, `matching`, `normalization` | Every config field. A run folder's `cell.patch_size` is the fitted side; `common` holds no axes or labels (each patch's labels are in `patches.csv`) |
 | `preprocessing` | `run` (the run folder), `manifest_sha256` (of its `run_manifest.json`) and `layout`: the `image` and `mask` axes the arrays were read in (plus `images`, per image path, when the layouts differ) |
