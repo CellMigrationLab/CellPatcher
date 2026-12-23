@@ -10,10 +10,10 @@ on:
       - '.github/workflows/update_docs_figures.yml'
   workflow_dispatch:
 
-# Share the lock with the other auto-committing workflows so their pushes
-# never race each other.
+# One run of this workflow at a time per branch, in its own group: in a group shared with another
+# auto-committing workflow, a third push cancels the waiting run. The commit step rebases instead.
 concurrency:
-  group: notebooks-global-lock-${{ github.ref }}
+  group: docs-figures-lock-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -27,8 +27,8 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          # Check out the branch tip (not the triggering commit) so a commit
-          # pushed by a workflow that ran earlier in the lock is included.
+          # The branch tip (not the triggering commit), with a commit pushed since; the full history, for the rebase.
+          fetch-depth: 0
           ref: ${{ github.ref_name }}
 
       - name: Set up Python
@@ -47,7 +47,31 @@ jobs:
         run: python .tools/python/generate_docs_figures.py
 
       - name: Commit updated figures
-        uses: stefanzweifel/git-auto-commit-action@v5
-        with:
-          commit_message: GitHub Action - Updated documentation figures
-          file_pattern: docs/assets/*.png
+        env:
+          BRANCH: ${{ github.ref_name }}
+          COMMIT_MESSAGE: GitHub Action - Updated documentation figures
+        # As in update_on_src_change.yaml: a rejected push is retried after a rebase onto the latest branch.
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -- 'docs/assets/*.png'
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+            exit 0
+          fi
+          git commit -m "$COMMIT_MESSAGE"
+          for attempt in 1 2 3 4 5; do
+            if git push origin "HEAD:refs/heads/$BRANCH"; then
+              exit 0
+            fi
+            echo "The push was rejected (attempt $attempt of 5): rebasing onto the latest $BRANCH."
+            sleep $((attempt * 5))
+            git fetch origin "$BRANCH"
+            if ! git rebase --autostash "origin/$BRANCH"; then
+              git rebase --abort || true
+              echo "::error::The commit of this run conflicts with the latest $BRANCH; run this workflow again (Actions > Run workflow)."
+              exit 1
+            fi
+          done
+          echo "::error::The push was rejected 5 times; run this workflow again (Actions > Run workflow)."
+          exit 1

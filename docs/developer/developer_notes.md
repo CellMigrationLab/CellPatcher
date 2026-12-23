@@ -104,8 +104,12 @@ Core patching modes remain 2D `Y/X` and do not perform true 3D patching or autom
 
 The installers, the release and notebook workflows and `.tools/` come from the
 [LabConstrictor](https://github.com/CellMigrationLab/LabConstrictor) template. The repository is
-at template version **0.1.19** (`.template_sync/manifest.yaml`; synced on 2026-11-02 from
-LabConstrictor `139efea`).
+at template version **0.1.48** (`.template_sync/manifest.yaml`; synced on 2026-12-23 from
+LabConstrictor `ad4396a`). The migrations left three scripts CellPatcher had changed for a merge by
+hand: `bump_constructor.py` and `bump_version.py` are the template's files with the changes listed
+below, `test_conda_environment.sh` is the template's file. Pages of `.tools/docs/` they did not
+recognise stay as they were. `publish_pypi.yml` came with the sync and does nothing: it runs only when
+the repository variable `PYPI_PUBLISH` is set, and CellPatcher is not published on PyPI.
 
 **How to sync.** Use the template's own mechanism
 (`.tools/docs/template_synchronization.md`): the **Sync with Template Repository** workflow
@@ -130,7 +134,8 @@ stale `bump_constructor.py`, and why its changes are listed here and guarded by 
 **CellPatcher's own files** (not in the template, so a sync leaves them alone):
 `.github/workflows/cellpatcher_tests.yml` (the CI: the code-rules job, the Spec pin job, the
 extras matrix, the Windows job and the CPU-torch job; named so that it does not meet the template's own `tests.yml`, which runs only in
-the template repository), `.github/workflows/update_docs_figures.yml`,
+the template repository), `.github/workflows/update_docs_figures.yml` (it commits with the rebase and retry
+of the template's `update_on_src_change.yaml`, in a concurrency group of its own),
 `.tools/python/generate_docs_figures.py`, and `.github/workflows/spec-freshness.yml` (a MorphoBricks-Spec
 brick template, maintained in the Spec).
 
