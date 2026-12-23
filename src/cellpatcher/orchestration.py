@@ -102,6 +102,7 @@ def _add(combined: PatchingResult, result: PatchingResult, folder: str | None, c
         combined.patch_arrays = [*(combined.patch_arrays or []), *result.patch_arrays]
     combined.exported_files.extend(result.exported_files)
     combined.image_records.extend(result.image_records)
+    combined.discarded.extend(result.discarded)
 
 
 def _write_tables(config: CellPatcherConfig, output_dir: Path, combined: PatchingResult) -> None:

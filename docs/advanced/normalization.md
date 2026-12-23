@@ -179,7 +179,9 @@ a `DeprecationWarning`, and is never written.
   labels (a boolean array is refused, `A_MASK_NOT_INSTANCES`).
   A patch without any intensity spread (for example an empty background tile, or for robust
   z-score a patch where more than half the pixels share one value) cannot be normalized from
-  its own pixels: it is **discarded** and listed in a warning. An RGB patch without spread is
+  its own pixels: it is **discarded** and listed in a warning. In memory, `PatchingResult.discarded`
+  has a record of every one: `patch_id`, `object_set`, `label_id` (None outside cell mode) and
+  `reason` (`zero_intensity_spread` or `no_finite_pixels`); no file holds them. An RGB patch without spread is
   kept and becomes zeros, as in StarDist.
 
 ## Stacks, channels and OME-Zarr images
