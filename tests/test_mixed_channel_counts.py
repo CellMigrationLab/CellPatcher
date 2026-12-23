@@ -10,7 +10,7 @@ G3``). Now:
   ``normalization.partial_channels="planes_with_channel"``, the normalization brick's explicit
   opt-in, which ``run_config.json`` records.
 
-The fixtures' images are written by preprocessing's ``make_described_run`` with one intensity range per
+The fixtures' images are written over preprocessing's described tree with one intensity range per
 channel ID (the **swap detector**: a channel read at another C index lands outside its range). Every
 normalized patch value of channel ``X`` must equal the value of a fit over only the planes that have
 ``X`` (the run of only that channel's images), applied to the image's own ``X`` plane.
@@ -40,30 +40,36 @@ BASE = {"DNA": 1000, "ACTIN": 5000, "PAXILLIN": 9000, "PHASE": 13000}
 SPREAD = 2000  # each channel's values lie in [BASE, BASE + SPREAD): disjoint ranges
 
 
-def _write_image(path, unit, seed):
-    """Write the unit's channels in its order, each in its own intensity range (uint16, CYX)."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    rng = np.random.default_rng(seed)
-    pixels = np.stack([
-        BASE[channel] + rng.integers(0, SPREAD, (16, 16)) for channel in unit.channels
-    ]).astype(np.uint16)
-    tifffile.imwrite(path, pixels, photometric="minisblack", metadata={"axes": "CYX"})
+def _described_run(root, description):
+    """Run the described experiment, each channel's pixels in its own intensity range (uint16, CYX)."""
+    from morphobricks_preprocessing.axes import prefill_mapping
+    from morphobricks_preprocessing.testing_described import (
+        description_of,
+        publish_and_run,
+        unit_folder,
+        write_described_tree,
+    )
+
+    parsed, data = description_of(description)
+    channels = {
+        unit_folder(parsed, repeat_id, condition_id, unit): unit.channels
+        for repeat_id, repeat in parsed.repeats.items()
+        for condition_id, member in repeat.members.items()
+        for unit in member.technical_repeats.values()
+    }
+    experiment = root / "experiment"
+    for seed, image in enumerate(write_described_tree(experiment, None, parsed)):
+        rng = np.random.default_rng(seed)
+        order = channels[Path(image).parent]
+        pixels = np.stack([BASE[c] + rng.integers(0, SPREAD, (16, 16)) for c in order]).astype(np.uint16)
+        tifffile.imwrite(experiment / image, pixels, photometric="minisblack", metadata={"axes": "CYX"})
+    return publish_and_run(root, experiment, None, prefill_mapping("CYX"), data)
 
 
 @pytest.fixture(scope="module")
 def runs(tmp_path_factory):
-    import morphobricks_preprocessing.testing_described as described
-
-    original = described._write_image
-    described._write_image = _write_image
-    try:
-        folder = tmp_path_factory.mktemp("g1")
-        return {
-            name: described.make_described_run(folder / name, (VALID / toml).read_bytes())
-            for name, toml in FIXTURES.items()
-        }
-    finally:
-        described._write_image = original
+    folder = tmp_path_factory.mktemp("g1")
+    return {name: _described_run(folder / name, (VALID / toml).read_bytes()) for name, toml in FIXTURES.items()}
 
 
 def _config(run, scope, output=None, *, partial=None, mode="grid", **sections):
