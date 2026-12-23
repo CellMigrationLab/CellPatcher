@@ -13,6 +13,7 @@ import pytest
 from cellpatcher import (
     EmptyRegion,
     PatchBoundsError,
+    PatchDescriptor,
     PatchPlane,
     PatchSet,
     PatchSetError,
@@ -184,7 +185,7 @@ def test_the_identity_a_mode_carries_is_needed(name, key, field, values):
 
 
 def test_a_table_for_another_plane_and_a_row_that_is_no_descriptor_are_refused():
-    with pytest.raises(PatchSetError, match=r"leave the \(32, 48\) plane"):
+    with pytest.raises(PatchSetError, match=r"border is False, but bounds .* on the \(32, 48\) plane give True"):
         check_patch_descriptors("grid_partial", _table(), (32, 48))
     with pytest.raises(PatchSetError, match="patch 0 .*is a str, not a patch descriptor"):
         check_patch_descriptors("grid_partial", ["t0"], SHAPE)
@@ -208,5 +209,74 @@ def test_the_caller_chooses_the_error():
             check_patch_descriptors("grid_partial", table, shape, error=RequestError)
         assert type(error.value.__cause__) is cause
         assert ("patch 0" in str(error.value)) == (bool(table) and shape == SHAPE)
-    # An optional field is not checked, in a descriptor as in its plain data.
+    # An optional field that is None is one not given, in a descriptor as in its plain data.
     check_patch_descriptors("grid_partial", [replace(first, mask_fractions=None)], SHAPE, error=RequestError)
+
+
+@pytest.mark.parametrize("name", ["grid_partial", "grid_fractions", "random_mask_half", "cell_numeric", "whole"])
+def test_the_descriptors_of_every_mode_are_the_same_after_plain_and_json_and_back(name):
+    for key, descriptors in _cut(name).items():
+        rows = json.loads(json.dumps([descriptor.plain() for descriptor in descriptors]))
+        back = tuple(
+            PatchDescriptor(**{**row, **{field: tuple(row[field]) for field in ("bounds", "requested_bounds")}})
+            for row in rows
+        )
+        assert descriptors and back == tuple(descriptors)
+        check_patch_descriptors(key, rows, SHAPE)
+        check_patch_descriptors(key, back, SHAPE)
+
+
+@pytest.mark.parametrize("descriptors", [{}, "", b"", {"t0": 1}, "t0"])
+def test_a_mapping_or_text_is_not_a_set_of_patches(descriptors):
+    with pytest.raises(PatchSetError, match="'tiles': the descriptors are a .*, not a sequence of patches"):
+        check_patch_descriptors("tiles", descriptors, SHAPE)
+
+
+@pytest.mark.parametrize("empty", [[], ()])
+def test_an_empty_list_or_tuple_is_a_set_cut_in_an_empty_region(empty):
+    check_patch_descriptors("tiles", empty, SHAPE)
+
+
+@pytest.mark.parametrize("name", ["", "  ", None, 3])
+def test_a_set_has_a_name(name):
+    with pytest.raises(PatchSetError, match="the set's name must be non-empty text"):
+        check_patch_descriptors(name, [], SHAPE)
+
+
+@pytest.mark.parametrize(("name", "key"), [
+    ("grid_partial", "grid_partial"), ("random_position", "random_position"), ("cell_numeric", "cell_numeric"),
+    ("whole", "whole"), ("whole", "whole_squares"),
+])
+def test_whether_a_patch_touches_the_border_is_what_its_bounds_give(name, key):
+    for index, row in enumerate(_table(name, key)):
+        table = _table(name, key)
+        table[index]["patch_touches_image_border"] = not row["patch_touches_image_border"]
+        with pytest.raises(PatchSetError, match=f"patch {index} .*patch_touches_image_border is .*, but bounds"):
+            check_patch_descriptors(key, table, SHAPE)
+
+
+@pytest.mark.parametrize("value", ["false", 0, 1.0])
+def test_whether_an_object_touches_the_border_is_a_boolean_when_given(value):
+    table = _table("cell_numeric")
+    table[1]["object_touches_image_border"] = value
+    with pytest.raises(PatchSetError, match="patch 1 .*object_touches_image_border must be true, false or None"):
+        check_patch_descriptors("cell_numeric", table, SHAPE)
+
+
+@pytest.mark.parametrize("value", [
+    "0.5", [0.5], 0.5, {"tissue": "0.5"}, {"tissue": None}, {"tissue": True}, {"tissue": 1.5}, {"tissue": -0.1},
+    {"tissue": float("nan")}, {"": 0.5}, {1: 0.5},
+])
+def test_mask_fractions_are_names_to_numbers_from_0_to_1(value):
+    table = _table("grid_fractions")
+    table[1]["mask_fractions"] = value
+    with pytest.raises(PatchSetError, match="patch 1 .*mask_fractions must map mask names to numbers from 0 to 1"):
+        check_patch_descriptors("grid_fractions", table, SHAPE)
+
+
+def test_numpy_booleans_and_numbers_and_the_ends_of_the_range_are_accepted():
+    table = _table("grid_fractions")
+    table[0]["patch_touches_image_border"] = np.True_
+    table[0]["object_touches_image_border"] = np.False_
+    table[0]["mask_fractions"] = {"tissue": np.float32(0.5), "none": 0, "all": 1.0}
+    check_patch_descriptors("grid_fractions", table, SHAPE)
