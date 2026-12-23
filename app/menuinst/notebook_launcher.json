@@ -15,7 +15,14 @@
       ],
       "platforms": {
         "win": {
-          "icon": ""
+          "icon": "",
+          "command": [
+            "{{ PYTHON }}",
+            "{{ PREFIX }}/CellPatcher/launch_jupyter.py",
+            "{{ PREFIX }}/CellPatcher/notebooks/Welcome.ipynb",
+            "&",
+            "exit"
+          ]
         },
         "linux": {
           "icon": ""

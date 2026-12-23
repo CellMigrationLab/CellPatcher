@@ -67,6 +67,10 @@ IF EXIST "%GPU_REQUIREMENTS%" (
     echo GPU requirements file not found, installing CPU requirements from "%BASE_REQUIREMENTS%" >> "%LOG_FILE%"
 )
 
+REM A lock file (requirements*.lock.txt next to the requirements file: every package with its exact version, written by
+REM .tools/python/lock_requirements.py) is installed instead of the requirements file when the installer bundles one.
+SET "SELECTED_LOCK=%SELECTED_REQUIREMENTS:~0,-4%.lock.txt"
+IF EXIST "%SELECTED_LOCK%" SET "SELECTED_REQUIREMENTS=%SELECTED_LOCK%"
 echo Installing requirements from "%SELECTED_REQUIREMENTS%" >> "%LOG_FILE%"
 "%PYTHON_EXE%" -m pip install -r "%SELECTED_REQUIREMENTS%" >> "%LOG_FILE%" 2>&1
 IF ERRORLEVEL 1 (
@@ -74,9 +78,11 @@ IF ERRORLEVEL 1 (
     GOTO :fail
 )
 
+SET "WINDOWS_REQUIREMENTS=%PROJECT_ROOT%\requirements-windows.txt"
+IF EXIST "%PROJECT_ROOT%\requirements-windows.lock.txt" SET "WINDOWS_REQUIREMENTS=%PROJECT_ROOT%\requirements-windows.lock.txt"
 IF EXIST "%PROJECT_ROOT%\requirements-windows.txt" (
-    echo Installing Windows-specific requirements. >> "%LOG_FILE%"
-    "%PYTHON_EXE%" -m pip install -r "%PROJECT_ROOT%\requirements-windows.txt" >> "%LOG_FILE%" 2>&1
+    echo Installing Windows-specific requirements from "%WINDOWS_REQUIREMENTS%". >> "%LOG_FILE%"
+    "%PYTHON_EXE%" -m pip install -r "%WINDOWS_REQUIREMENTS%" >> "%LOG_FILE%" 2>&1
     IF ERRORLEVEL 1 (
         SET "FAILURE_MESSAGE=Windows-specific requirements installation failed."
         GOTO :fail
@@ -128,7 +134,7 @@ SET "LC_APP_MANIFEST="
 IF EXIST "%PROJECT_ROOT%\labconstrictor-app.yaml" SET "LC_APP_MANIFEST=%PROJECT_ROOT%\labconstrictor-app.yaml"
 "%PYTHON_EXE%" -c "import importlib.util, sys; sys.exit(0 if importlib.util.find_spec('cellpatcher_lc_tools') else 1)" >> "%LOG_FILE%" 2>&1
 IF NOT ERRORLEVEL 1 (
-    echo Found cellpatcher_lc_tools: registering the tools of CellPatcher for Napari and Fiji. >> "%LOG_FILE%"
+    echo Found cellpatcher_lc_tools: registering the tools of CellPatcher for Napari, Fiji and QuPath. >> "%LOG_FILE%"
     REM Which hosts list the app (the sentence is the one Tools uses for an app without hosts). Logged before the READY check, which sets the errorlevel.
     IF NOT DEFINED LC_APP_MANIFEST echo WARNING: labconstrictor-app.yaml was not found in "%PROJECT_ROOT%" ^(add it to extra_files in construct.yaml^), so CellPatcher is registered without hosts. 'CellPatcher' declares no hosts, so it is listed in every host; register it with --app-manifest ^(or --hosts^) to choose >> "%LOG_FILE%"
     IF DEFINED LC_APP_MANIFEST echo Passing the hosts of "%LC_APP_MANIFEST%" to Tools ^(--app-manifest^); Tools logs the same sentence if the file declares no hosts. >> "%LOG_FILE%"
@@ -180,21 +186,9 @@ IF ERRORLEVEL 1 (
     GOTO :fail
 )
 
-SET "ARP_KEY=HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\CellPatcher"
-SET "UNINSTALL_EXE=%PREFIX%\Uninstall-CellPatcher.exe"
-SET "DISPLAY_ICON=%PROJECT_ROOT%\logo.ico"
-SET "DISPLAY_VERSION=0.1.2"
-SET "PUBLISHER=CellMigrationLab"
-echo Registering CellPatcher in Windows Apps list >> "%LOG_FILE%"
-reg add "%ARP_KEY%" /v DisplayName /d "CellPatcher" /f >> "%LOG_FILE%" 2>&1
-reg add "%ARP_KEY%" /v DisplayVersion /d "%DISPLAY_VERSION%" /f >> "%LOG_FILE%" 2>&1
-reg add "%ARP_KEY%" /v Publisher /d "%PUBLISHER%" /f >> "%LOG_FILE%" 2>&1
-reg add "%ARP_KEY%" /v InstallLocation /d "%PREFIX%" /f >> "%LOG_FILE%" 2>&1
-reg add "%ARP_KEY%" /v DisplayIcon /d "%DISPLAY_ICON%" /f >> "%LOG_FILE%" 2>&1
-reg add "%ARP_KEY%" /v UninstallString /d "\"%UNINSTALL_EXE%\"" /f >> "%LOG_FILE%" 2>&1
-reg add "%ARP_KEY%" /v QuietUninstallString /d "\"%UNINSTALL_EXE%\" /S" /f >> "%LOG_FILE%" 2>&1
-reg add "%ARP_KEY%" /v NoModify /t REG_DWORD /d 1 /f >> "%LOG_FILE%" 2>&1
-reg add "%ARP_KEY%" /v NoRepair /t REG_DWORD /d 1 /f >> "%LOG_FILE%" 2>&1
+REM Windows "Installed apps": the installer's own entry, which constructor writes after this script (uninstall_name, company and version of
+REM construct.yaml; the release sets the first two, see bump_constructor.py) and its uninstaller removes. This script writes no entry: a second
+REM one pointing to the same uninstaller was left behind by it, as "<app> <version> (Python 3.x 64-bit)" with an uninstaller that was gone.
 
 echo Post-install completed successfully. >> "%LOG_FILE%"
 echo Post-install completed successfully.
@@ -231,10 +225,10 @@ REM Optional (LabConstrictor tools bridge): install labconstrictor-tools when th
 REM Called before the import check of the package, which may import labconstrictor_tools at module level.
 REM This step must never fail the installation: a failure is logged as a WARNING and LC_TOOLS_READY stays 0 (no registration later).
 REM LC_TOOLS_SPEC can point to another source (wheel, git URL, mirror).
-REM Default source: the GitHub archive of the labconstrictor-tools release TAG below (a plain zip: no git needed on the user's computer),
-REM because the package is not on PyPI yet. Once it is, use "labconstrictor-tools" here. To move the pin, change only this tag.
-SET "LC_TOOLS_PIN=v0.3.0-alpha.1"
-IF NOT DEFINED LC_TOOLS_SPEC SET "LC_TOOLS_SPEC=https://github.com/CellMigrationLab/LabConstrictor-Tools/archive/refs/tags/%LC_TOOLS_PIN%.zip"
+REM Default source: labconstrictor-tools from PyPI at the release TAG below (pip reads a tag such as v1.2.0-alpha.3 as the version 1.2.0a3).
+REM To move the pin, change only this tag.
+SET "LC_TOOLS_PIN=v0.3.0-alpha.6"
+IF NOT DEFINED LC_TOOLS_SPEC SET "LC_TOOLS_SPEC=labconstrictor-tools==%LC_TOOLS_PIN%"
 SET "LC_TOOLS_READY=0"
 "%PYTHON_EXE%" -c "import importlib.util, sys; sys.exit(0 if importlib.util.find_spec('cellpatcher_lc_tools') else 1)" >> "%LOG_FILE%" 2>&1
 IF ERRORLEVEL 1 GOTO :EOF

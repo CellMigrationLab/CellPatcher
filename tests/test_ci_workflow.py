@@ -9,6 +9,8 @@ PyYAML in every test environment.
 import re
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).parents[1]
 WORKFLOWS = ROOT / ".github" / "workflows"
 WORKFLOW = WORKFLOWS / "cellpatcher_tests.yml"
@@ -90,3 +92,23 @@ def test_the_windows_job_runs_the_test_extra_suite_on_windows():
     assert 'pip install -e ".[test]"' in job
     assert "python -m pytest -q -rs" in job
     assert "continue-on-error" not in job  # a failure fails the PR, never hidden
+
+
+@pytest.mark.parametrize(
+    "name", ["update_on_src_change.yaml", "update_on_notebook_change.yml", "update_docs_figures.yml"]
+)
+def test_a_workflow_that_commits_to_main_rebases_and_waits_for_no_other_of_them(name):
+    # One shared concurrency group cancelled the waiting run at a third push, and a commit made while the
+    # branch moved was rejected and lost (issue #147).
+    texts = {path.name: path.read_text(encoding="utf-8") for path in WORKFLOWS.glob("update_*.y*ml")}
+    groups = {file: re.search(r"^  group: (.+)$", text, re.M).group(1) for file, text in texts.items()}
+    assert list(groups.values()).count(groups[name]) == 1
+    assert "git-auto-commit-action" not in texts[name]
+    assert 'git rebase --autostash "origin/$BRANCH"' in texts[name]
+
+
+def test_the_package_is_published_on_pypi_only_when_a_repository_variable_says_so():
+    text = (WORKFLOWS / "publish_pypi.yml").read_text(encoding="utf-8")
+    jobs = text.split("\njobs:\n")[1]
+    assert len(re.findall(r"^  \w+:$", jobs, re.M)) == 2
+    assert jobs.count("if: vars.PYPI_PUBLISH == 'true' || vars.PYPI_PUBLISH == 'testpypi'") == 2

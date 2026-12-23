@@ -1,3 +1,5 @@
+import json
+import os
 import sys
 from pathlib import Path
 import yaml
@@ -115,6 +117,60 @@ def ensure_requirements_in_extra_files(construct_data: dict):
 
     # Update the construct data with the modified extra_files
     construct_data["extra_files"] = extra_files
+
+
+APP_MANIFEST = "labconstrictor-app.yaml"
+
+
+def ensure_app_manifest_in_extra_files(construct_data: dict, manifest_path: Path = Path(APP_MANIFEST)) -> bool:
+    """Bundle labconstrictor-app.yaml in the installer, so post_install can pass its hosts: line to Tools (--app-manifest).
+
+    The mapping is added only when the file exists (it is optional, and a mapping to a missing file would fail the installer build).
+    Returns True when the mapping was added. A mapping whose file is gone is reported, never removed.
+    """
+    extra_files = construct_data.setdefault("extra_files", [])
+    mapped = any(isinstance(item, dict) and APP_MANIFEST in item for item in extra_files)
+    if manifest_path.exists() and not mapped:
+        extra_files.append({APP_MANIFEST: f"{extract_project_folder(extra_files)}/{APP_MANIFEST}"})
+        debug(f"Added mapping for {APP_MANIFEST} (its hosts: line goes to Tools at install time)")
+        return True
+    if mapped and not manifest_path.exists():
+        debug(f"WARNING: extra_files maps {APP_MANIFEST} but the file does not exist: the installer build will fail until it is added or the mapping is removed")
+    elif not mapped:
+        debug(f"{APP_MANIFEST} not found: the app will be registered without hosts (listed in every host)")
+    return False
+
+LOCK_FILES = (
+    "requirements.lock.txt",
+    "requirements_gpu.lock.txt",
+    "requirements-linux.lock.txt",
+    "requirements-windows.lock.txt",
+    "requirements-macos.lock.txt",
+)
+
+
+def ensure_lock_files_in_extra_files(construct_data: dict) -> None:
+    """Bundle the lock files (requirements*.lock.txt, written by lock_requirements.py) next to their requirements files.
+
+    post_install installs a lock file instead of its requirements file when the installer bundles one. A mapping whose lock file is gone
+    (the requirements could not be locked) is removed, because constructor fails on a missing file.
+    """
+    extra_files = construct_data.setdefault("extra_files", [])
+    project_folder = extract_project_folder(extra_files)
+    for lock_file in LOCK_FILES:
+        mapped = [item for item in extra_files if isinstance(item, dict) and lock_file in item]
+        if Path(lock_file).exists():
+            if not mapped:
+                extra_files.append({lock_file: f"{project_folder}/{lock_file}"})
+                debug(f"Added mapping for {lock_file}")
+            else:
+                debug(f"{lock_file} mapping already present")
+        elif mapped:
+            for item in mapped:
+                extra_files.remove(item)
+            debug(f"Removed the mapping of {lock_file}: the file does not exist (the installer installs the requirements file instead)")
+
+
 def ensure_extra_files(construct_data: dict, notebooks_root: Path, src_root: Path) -> int:
     extra_files = construct_data.get("extra_files")
     if extra_files is None:
@@ -231,6 +287,7 @@ def ensure_extra_files(construct_data: dict, notebooks_root: Path, src_root: Pat
         # Also include the setup.py file at the root if not already included
         setup_src = "setup.py"
         setup_dst = f"{project_folder}/setup.py"
+
         normalized_items.append({setup_src: setup_dst})
         src_added += 1
         debug(f"Included setup.py: {setup_src} -> {setup_dst}")
@@ -271,6 +328,36 @@ def ensure_extra_files(construct_data: dict, notebooks_root: Path, src_root: Pat
         debug(f"extra_files entry: {item}")
 
     return ntbk_added, src_added
+
+
+def set_top_level_key(text: str, key: str, value: str) -> str:
+    """`text` with the top-level line `key: value` (JSON quoting is valid YAML): the existing line is replaced, or the line is added before
+    extra_files: (at the end when there is none)."""
+    line = f"{key}: {json.dumps(value, ensure_ascii=False)}"
+    pattern = re.compile(rf"^{re.escape(key)}:.*$", re.MULTILINE)
+    if pattern.search(text):
+        return pattern.sub(lambda _: line, text, count=1)
+    match = re.search(r"^extra_files:", text, re.MULTILINE)
+    if match:
+        return text[: match.start()] + line + "\n" + text[match.start() :]
+    return text.rstrip("\n") + "\n" + line + "\n"
+
+
+def set_windows_apps_entry(text: str, project_folder: str, owner: str | None) -> str:
+    """Name the installer's one entry in Windows "Installed apps" (constructor writes it, and its uninstaller removes it).
+
+    uninstall_name is the app's name (constructor's default adds "(Python 3.x 64-bit)"), and company, shown as the publisher, is the
+    repository owner (GITHUB_REPOSITORY_OWNER of the release workflow). Without a project folder or an owner, that line is left as it is.
+    """
+    if project_folder and project_folder != "PROJECT" + "_NAME":  # split: the initialisation fills in every whole placeholder of this file
+        text = set_top_level_key(text, "uninstall_name", project_folder)
+        debug(f"Windows Installed apps entry: {project_folder}")
+    if owner:
+        text = set_top_level_key(text, "company", owner)
+        debug(f"Windows Installed apps publisher: {owner}")
+    return text
+
+
 def main():
     construct_path = Path("construct.yaml") if len(sys.argv) < 2 else Path(sys.argv[1])
     notebooks_root = Path("notebooks").resolve()
@@ -286,12 +373,18 @@ def main():
     data = load_construct(construct_path)
     # Check if the requirements files are included in extra_files, if not, add them
     ensure_requirements_in_extra_files(data)
+    ensure_lock_files_in_extra_files(data)
+    ensure_app_manifest_in_extra_files(data)
 
     # Update extra_files with notebooks and src files
     ntbk_added, src_added = ensure_extra_files(data, notebooks_root, src_root)
     
     # Write using surgical update to preserve platform-specific scripts
     save_construct_surgical(construct_path, data, original_text)
+    text = construct_path.read_text(encoding="utf-8")
+    named = set_windows_apps_entry(text, extract_project_folder(data.get("extra_files", [])), os.environ.get("GITHUB_REPOSITORY_OWNER"))
+    if named != text:
+        construct_path.write_text(named, encoding="utf-8")
     print(f"Added {ntbk_added} notebook(s) and {src_added} source file(s) to extra_files.")
 
 if __name__ == "__main__":
