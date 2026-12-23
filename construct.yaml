@@ -34,6 +34,7 @@ extra_files:
 - src/cellpatcher/consumer_guard.py: CellPatcher/src/cellpatcher/consumer_guard.py
 - src/cellpatcher/defaults.toml: CellPatcher/src/cellpatcher/defaults.toml
 - src/cellpatcher/delivery.py: CellPatcher/src/cellpatcher/delivery.py
+- src/cellpatcher/discards.py: CellPatcher/src/cellpatcher/discards.py
 - src/cellpatcher/entry.py: CellPatcher/src/cellpatcher/entry.py
 - src/cellpatcher/entry_settings.json: CellPatcher/src/cellpatcher/entry_settings.json
 - src/cellpatcher/errors.py: CellPatcher/src/cellpatcher/errors.py
