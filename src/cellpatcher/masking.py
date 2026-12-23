@@ -65,32 +65,3 @@ def apply_label_mask_to_patch(
     broadcast_mask = mask_2d.reshape(mask_shape)
 
     return np.where(broadcast_mask, img, fill_value).astype(img.dtype, copy=False)
-
-
-def apply_label_masks_to_patches(
-    image_patches,
-    label_patches,
-    regions,
-    *,
-    image_axes="YX",
-    label_axes="YX",
-    fill_value=0,
-):
-    if not (len(image_patches) == len(label_patches) == len(regions)):
-        raise ValueError("image_patches, label_patches, and regions must have the same length.")
-
-    masked = []
-    for image_patch, label_patch, region in zip(image_patches, label_patches, regions):
-        if region.label_id is None:
-            raise ValueError("Mask application requires regions with label_id; found region with label_id=None.")
-        masked.append(
-            apply_label_mask_to_patch(
-                image_patch,
-                label_patch,
-                label_id=region.label_id,
-                image_axes=image_axes,
-                label_axes=label_axes,
-                fill_value=fill_value,
-            )
-        )
-    return masked
