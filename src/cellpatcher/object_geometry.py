@@ -71,6 +71,40 @@ class ObjectBoxes:
         return (self.y_min == 0) | (self.x_min == 0) | (self.y_max == height - 1) | (self.x_max == width - 1)
 
 
+def _suits_label_index(mask: np.ndarray) -> bool:
+    """Whether :func:`_indexed_boxes` is the faster way for the checked *mask*.
+
+    It scans the whole mask and holds an entry per label number up to the largest, so it pays only
+    with much foreground (at least 1/8 of the mask) and at least 64 foreground pixels per label
+    number. The sort is better for an empty or nearly empty mask, many tiny objects, and very large
+    or sparse label numbers. A boolean mask is sorted too: ``find_objects`` does not take one.
+    """
+    if mask.dtype.kind == "b":
+        return False
+    foreground = int(np.count_nonzero(mask))
+    return foreground > 0 and foreground >= mask.size // 8 and int(mask.max()) <= foreground // 64
+
+
+def _indexed_boxes(mask: np.ndarray) -> ObjectBoxes:
+    """:func:`object_boxes` of a checked *mask* with foreground, indexed by label number: no sort."""
+    from scipy.ndimage import find_objects
+
+    counts = np.bincount(mask.ravel().astype(np.int64, copy=False))
+    present = np.flatnonzero(counts[1:]) + 1
+    slices = [found for found in find_objects(mask) if found is not None]
+    bounds = np.array([(y.start, y.stop - 1, x.start, x.stop - 1) for y, x in slices], dtype=np.int64)
+    y_min, y_max, x_min, x_max = bounds.T.copy()
+    return ObjectBoxes(
+        labels=present.astype(np.int64),
+        area=counts[present].astype(np.int64),
+        y_min=y_min,
+        y_max=y_max,
+        x_min=x_min,
+        x_max=x_max,
+        shape=(int(mask.shape[0]), int(mask.shape[1])),
+    )
+
+
 def object_boxes(labels, name: str = "the mask") -> ObjectBoxes:
     """Bounding boxes and areas of every object of a 2D instance mask.
 
@@ -90,6 +124,8 @@ def object_boxes(labels, name: str = "the mask") -> ObjectBoxes:
     from morphobricks_preprocessing import checked_labels
 
     mask = checked_labels(labels, name)
+    if _suits_label_index(mask):
+        return _indexed_boxes(mask)
     rows, cols = np.nonzero(mask)
     values = mask[rows, cols].astype(np.int64)
     order = np.argsort(values, kind="stable")

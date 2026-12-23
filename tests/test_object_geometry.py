@@ -229,3 +229,51 @@ def test_border_labels_is_removed_outright_with_no_re_export():
 
     assert not hasattr(cellpatcher, "border_labels") and "border_labels" not in cellpatcher.__all__
     assert not hasattr(cellpatcher.object_geometry, "border_labels")
+
+
+def _dense_mask():
+    """A 128 x 128 instance mask of 25 objects (gapped labels, two on the border, one in two pieces)."""
+    mask = np.zeros((128, 128), dtype=np.int32)
+    for index in range(25):
+        y0, x0 = 25 * (index // 5), 25 * (index % 5)
+        mask[y0 + 3:y0 + 22, x0 + 2:x0 + 24] = 2 * index + 1
+    mask[0:3, 5:9] = 1
+    mask[60, 127] = 25
+    mask[124:127, 60:70] = 7  # a second piece of an object of the first row
+    return mask
+
+
+def _with_label(mask, old, new):
+    return np.where(mask == old, new, mask)
+
+
+@pytest.mark.parametrize("mask, indexed", [
+    (_dense_mask(), True),
+    (np.asfortranarray(_dense_mask()), True),
+    (_dense_mask()[::-1, ::2], True),
+    (np.full((16, 16), 4, dtype=np.int32), True),  # exactly 64 pixels per label number
+    (np.full((16, 16), 5, dtype=np.int32), False),  # just under
+    (np.repeat([1, 0], [16, 112]).reshape(8, 16), False),  # 16 foreground pixels
+    (np.repeat([1, 0], [128, 896]).reshape(32, 32), True),  # exactly 1/8 foreground
+    (np.repeat([1, 0], [127, 897]).reshape(32, 32), False),  # just under
+    (np.zeros((32, 32), dtype=np.int32), False),
+    (np.arange(1024, dtype=np.int32).reshape(32, 32), False),  # one-pixel objects
+    (_with_label(_dense_mask(), 49, 2_147_483_647), False),
+    (_dense_mask() > 0, False),
+])
+def test_the_label_index_and_the_sort_give_the_same_boxes(monkeypatch, mask, indexed):
+    """The two ways of object_boxes agree in every value and dtype, and the guard picks each as stated."""
+    import cellpatcher.object_geometry as geometry
+
+    dtypes = [mask.dtype] if mask.dtype == bool or mask.max() > 127 else [np.uint8, np.int16, np.uint64, ">u2"]
+    for dtype in dtypes:
+        cast = mask.astype(dtype)
+        assert geometry._suits_label_index(cast) is indexed
+        boxes = object_boxes(cast)
+        with monkeypatch.context() as patched:
+            patched.setattr(geometry, "_suits_label_index", lambda mask: False)
+            expected = object_boxes(cast)
+        assert boxes.shape == expected.shape == mask.shape
+        for field in ("labels", "area", "y_min", "y_max", "x_min", "x_max", "touches_border"):
+            value, reference = getattr(boxes, field), getattr(expected, field)
+            assert value.dtype == reference.dtype and value.tolist() == reference.tolist(), field
