@@ -10,6 +10,7 @@ import numpy as np
 from cellpatcher.axes import normalize_axes, refuse_unsupported_inputs, require_spatial_axes
 from cellpatcher.config import CellPatcherConfig
 from cellpatcher.delivery import finish_patch, raw_export_array
+from cellpatcher.discards import DiscardedPatch, discard_records
 from cellpatcher.export import IMAGE_TABLE_FILENAME, export_patches
 from cellpatcher.extract import padded_rectangle
 from cellpatcher.filters import filter_regions
@@ -343,6 +344,8 @@ class PatchingResult:
     image_records: list[ImageRecord] = field(default_factory=list)
     image_table_file: str | None = None
     position_table_file: str | None = None  # positions.csv: one row per position, grouping its images
+    # The patches normalization discarded (decision D8), each with its object and reason; in memory only.
+    discarded: list[DiscardedPatch] = field(default_factory=list)
 
 
 def _normalize_images(images):
@@ -489,16 +492,17 @@ def _check_eager_memory(config: CellPatcherConfig, image_list, patches) -> None:
 
 
 def _normalize(config: CellPatcherConfig, image_list, masks, image_metadata, patches):
-    """Compute and record every patch's normalization; None when normalization is off."""
+    """Compute and record every patch's normalization (None when it is off); also return the discarded patches."""
     normalizer = Normalizer.for_config(config)
     if normalizer is None:
-        return None
+        return None, []
     metadata = [dict(meta or {}) for meta in image_metadata] if image_metadata is not None else [{} for _ in image_list]
     labels = [_image_labels(config, meta) for meta in metadata]
     mask_list = masks if masks is not None else [None] * len(image_list)
-    return normalizer.normalize(
+    normalizations = normalizer.normalize(
         image_list, config.common.image_axes, mask_list, config.common.mask_axes, metadata, labels, patches
     )
+    return normalizations, discard_records(patches, normalizer.discarded)
 
 
 def _build_result(
@@ -521,21 +525,18 @@ def _build_result(
     _stamp_run_context(config, patches)
     _stamp_image_metadata(image_list, image_metadata, patches)
     _stamp_image_size(config, image_list, patches)
-    normalizations = _normalize(config, image_list, masks, image_metadata, patches)
+    normalizations, discarded = _normalize(config, image_list, masks, image_metadata, patches)
     if normalizations is not None:
         # Patches that cannot be normalized from their own pixels are discarded (decision D8).
         patches = [patch for patch in patches if id(patch) in normalizations]
     n_normalized = _count_by_image(patches)
     _check_eager_memory(config, image_list, patches)
-    patch_arrays_internal = _maybe_extract_arrays(
-        config, image_list, patches, masks=masks, normalizations=normalizations
-    )
+    arrays = _maybe_extract_arrays(config, image_list, patches, masks=masks, normalizations=normalizations)
     if config.extraction.split_channels:
         # Split after extraction/masking/resizing so each region is cropped once; filters saw the whole region.
-        split = _split_channel_patches(config, image_list, patches, patch_arrays_internal, metadata)
-        patches, patch_arrays_internal = split
+        patches, arrays = _split_channel_patches(config, image_list, patches, arrays, metadata)
     stamp_channel_ids(image_metadata, patches, image_list, config.common.image_axes)
-    _stamp_output_dimensions(config, patches, patch_arrays_internal)
+    _stamp_output_dimensions(config, patches, arrays)
     n_patches = _count_by_image(patches)
     for record in records:
         record.n_regions = n_regions[record.image_id]
@@ -543,8 +544,8 @@ def _build_result(
         record.n_normalized = n_normalized[record.image_id]
         record.n_patches = n_patches[record.image_id]
         record.n_empty_region_planes = int(record.image_id in empty_regions)  # Spec ADR 0005 BM8
-    export_arrays = _raw_export_arrays(config, image_list, config.common.image_axes, patches, patch_arrays_internal)
-    return _finish_result(config, patches, patch_arrays_internal, records, export_arrays)
+    export_arrays = _raw_export_arrays(config, image_list, config.common.image_axes, patches, arrays)
+    return _finish_result(config, patches, arrays, records, export_arrays, discarded)
 
 
 def _finish_result(
@@ -553,6 +554,7 @@ def _finish_result(
     patch_arrays_internal,
     image_records: list[ImageRecord],
     export_arrays=None,
+    discarded: list[DiscardedPatch] | None = None,
 ) -> PatchingResult:
     """Export the patches (when enabled) and build the result.
 
@@ -598,15 +600,15 @@ def _finish_result(
             metadata_file = str(out_dir / "patches.csv")
             image_table_file = str(out_dir / IMAGE_TABLE_FILENAME)
 
-    patch_arrays_result = patch_arrays_internal if config.common.extract_arrays else None
     return PatchingResult(
         patches=patches,
-        patch_arrays=patch_arrays_result,
+        patch_arrays=patch_arrays_internal if config.common.extract_arrays else None,
         exported_files=exported_files,
         metadata_file=metadata_file,
         image_records=image_records,
         image_table_file=image_table_file,
         position_table_file=position_table_beside(image_table_file),
+        discarded=discarded or [],
     )
 
 
@@ -648,6 +650,7 @@ def _patch_planes(config: CellPatcherConfig, sources) -> PatchingResult:
     raw_export = config.normalization.enabled and config.normalization.export_values == "raw" and config.export.enabled
     patches: list[PatchRegion] = []
     records: list[ImageRecord] = []
+    discarded: list[DiscardedPatch] = []
     patch_arrays = [] if need_arrays else None
     export_arrays = [] if raw_export else None
     held = 0
@@ -721,18 +724,15 @@ def _patch_planes(config: CellPatcherConfig, sources) -> PatchingResult:
                 for patch, array in zip(result.patches, result.patch_arrays)
             )
 
-        # The image's record sums those of its planes.
-        record = replace(result.image_records[0], image_id=image_id)
-        for counter in ("n_regions", "n_kept", "n_normalized", "n_patches", "n_empty_region_planes"):
-            setattr(record, counter, sum(getattr(plane_record, counter) for plane_record in result.image_records))
-        records.append(record)
+        records.append(ImageRecord.of_planes(image_id, result.image_records))
+        discarded.extend(result.discarded)
         for patch in result.patches:
             # patch_id already names the plane (its t/z), not its index.
             patch.image_id = image_id
         patches.extend(result.patches)
         if patch_arrays is not None:
             patch_arrays.extend(result.patch_arrays)
-    return _finish_result(config, patches, patch_arrays, records, export_arrays)
+    return _finish_result(config, patches, patch_arrays, records, export_arrays, discarded)
 
 
 def _given_config(config: object, settings: object, mode: str | None) -> CellPatcherConfig:

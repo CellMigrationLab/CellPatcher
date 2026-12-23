@@ -1,4 +1,4 @@
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, field, fields, replace
 
 
 @dataclass
@@ -405,6 +405,13 @@ class ImageRecord:
     condition_id: str | None = None
     technical_repeat_id: str | None = None
     n_empty_region_planes: int = 0
+
+    @classmethod
+    def of_planes(cls, image_id: str, planes: "list[ImageRecord]") -> "ImageRecord":
+        """Return the record of the image *image_id*: its first plane's, with the counts of all its *planes* summed."""
+        counters = ("n_regions", "n_kept", "n_normalized", "n_patches", "n_empty_region_planes")
+        counts = {counter: sum(getattr(plane, counter) for plane in planes) for counter in counters}
+        return replace(planes[0], image_id=image_id, **counts)
 
     @property
     def status(self) -> str:

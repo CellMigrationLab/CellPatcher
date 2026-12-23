@@ -54,6 +54,7 @@ import numpy as np
 from morphobricks_normalization.records import SINGLE
 
 from cellpatcher.axes import normalize_axes
+from cellpatcher.discards import NO_FINITE_PIXELS, ZERO_INTENSITY_SPREAD, discard_message
 from cellpatcher.masking import _label_to_2d
 from cellpatcher.object_geometry import box_slices
 from cellpatcher.patch_normalization import (
@@ -277,6 +278,7 @@ class Normalizer:
         self._fit_settings = fit_settings(self.settings)
         self._index: dict[tuple, list] | None = None
         self._groups: dict[tuple, object] = {}
+        self.discarded: dict[int, str] = {}  # id(patch) -> reason code of the patches normalize() discarded
 
     @classmethod
     def for_config(cls, config: CellPatcherConfig) -> Normalizer | None:
@@ -318,7 +320,7 @@ class Normalizer:
 
         A patch missing from the result was discarded: at the patch scope, its
         own pixels have no finite values or zero spread (decision D8), which a
-        :class:`NormalizationWarning` reports.
+        :class:`NormalizationWarning` and ``self.discarded`` report.
 
         Parameters
         ----------
@@ -528,9 +530,11 @@ class Normalizer:
                     parameters = self._mbn.fit(values, self._fit_settings, channel_axis=0, channels=order)
                 except self._mbn.NoValidPixelsError:
                     discarded.append(f"{_describe(patch)}: no finite pixels in the region")
+                    self.discarded[id(patch)] = NO_FINITE_PIXELS
                     continue
                 except ValueError:
                     discarded.append(f"{_describe(patch)}: zero intensity spread for {self.settings.method}")
+                    self.discarded[id(patch)] = ZERO_INTENSITY_SPREAD
                     continue
                 normalizations[id(patch)] = PatchNormalization(parameters, order)
         if failures:
@@ -541,14 +545,8 @@ class Normalizer:
         if discarded:
             # Decision D8 (October 2026): a patch that cannot be normalized from
             # its own pixels is discarded, never kept unnormalized, and reported.
-            warnings.warn(
-                f"{len(discarded)} patch(es) were discarded because they cannot be normalized from their own "
-                f"pixels (patch_region={self.region!r}, method={self.settings.method!r}):\n"
-                + "\n".join(f"  - {d}" for d in discarded[:20]) + ("\n  ..." if len(discarded) > 20 else "")
-                + "\nUse another method, patch_region or scope (for example scope='fov') to keep them.",
-                NormalizationWarning,
-                stacklevel=3,
-            )
+            message = discard_message(discarded, self.region, self.settings.method)
+            warnings.warn(message, NormalizationWarning, stacklevel=3)
         return normalizations
 
 
