@@ -179,6 +179,8 @@ def test_p28_a_mask_the_mask_step_has_not_checked_is_refused_by_the_resolver(tmp
     with pytest.raises(PreprocessingCheckError) as raised:
         _tree(run, _cell_config(run.output, mask_id="Nuclei"))
     assert _codes(raised) == ["A_MASK_UNCHECKED"]
+    # A masks folder moved alone: the masks step cannot find it, so the hint names the run to repeat (#183).
+    assert "first run preprocessing again with --masks naming the new folder" in raised.value.issues[0].action
     assert "4 of 4 files" in str(raised.value)
 
 
