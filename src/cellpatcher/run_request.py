@@ -312,7 +312,10 @@ _MASK_HINTS = {
         "A binary mask is converted plane by plane in 2-D only. Project the stack in morphobricks-preprocessing, "
         "or convert it to an instances mask there."
     ),
-    "A_MASK_UNCHECKED": "Run preprocessing's mask step on the run's output folder, then patch again.",
+    "A_MASK_UNCHECKED": (
+        "Run preprocessing's masks step on the run's output folder, then patch again. If the masks folder was moved "
+        "without the experiment, first run preprocessing again with --masks naming the new folder."
+    ),
     "A_SCOPE_INCOMPLETE": "Name a mask ID of the run's description that every image has, or complete the masks.",
 }
 
