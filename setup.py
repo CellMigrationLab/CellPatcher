@@ -19,7 +19,7 @@ setup(
     },
     python_requires=">=3.11",
     install_requires=[
-        "numpy",
+        "numpy>=2.0",
         "scipy",
         "tifffile",
         "imageio",
