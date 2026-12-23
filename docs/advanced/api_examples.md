@@ -408,7 +408,8 @@ never convert a value.
   | `object_touches_image_border`, `mask_fractions` | when given and not `None`: a boolean, and mask names to numbers from 0 to 1 |
   | The set's `name` empty, or `descriptors` a mapping or text | a name, and a sequence of patches |
   | A row of another set | `patch_set` is `name` |
-  | `patch_id` empty, not text, or repeated | every patch of a set has its own |
+  | `patch_id` empty, not text, or repeated | every patch of a set has its own; names that differ only in upper or lower case are the same |
+  | An object twice, or a `label_id` in another mode | a `cell` set has each object once; the other modes have no objects |
   | `mode` unknown, or not the set's | `grid`, `random`, `cell`, `whole_fov` or `whole_fov_square`, one per set |
   | An identity field empty | `cell`: `object_set` and `label_id` (from 1); `whole_fov_square`: `parent_id` |
   | `bounds` | as `check_patch_bounds` |

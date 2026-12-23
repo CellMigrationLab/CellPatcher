@@ -74,6 +74,8 @@ def _check_row(name: str, row: object, shape: Sequence[int]) -> None:
         if not (_is_integer(value) and value > 0 if field == "label_id" else _is_text(value)):
             kind = "a positive integer" if field == "label_id" else "text"
             raise PatchSetError(f"mode {mode!r} needs its {field} ({kind}), got {value!r}")
+    if "label_id" not in _IDENTITY[mode] and row.get("label_id") is not None:
+        raise PatchSetError(f"mode {mode!r} has no objects, but the patch has the label_id {row['label_id']!r}")
     touches = row["patch_touches_image_border"]
     if not _is_boolean(touches):
         raise PatchSetError(f"patch_touches_image_border must be true or false, got {touches!r}")
@@ -91,6 +93,20 @@ def _check_row(name: str, row: object, shape: Sequence[int]) -> None:
     _check_optional(row)
 
 
+def _check_unique(row: Mapping[str, object], names: Mapping[str, int], objects: Mapping[tuple, int]) -> None:
+    """Raise when an earlier row has the patch name (whatever its case) or, in cell mode, the object of ``row``."""
+    earlier = names.get(row["patch_id"].casefold())
+    if earlier is not None:
+        raise PatchSetError(f"patch_id repeats patch {earlier} (case ignored); every patch of a set has its own")
+    if row["mode"] != "cell":
+        return
+    earlier = objects.get((row["object_set"], int(row["label_id"])))
+    if earlier is not None:
+        raise PatchSetError(
+            f"object {row['label_id']} of {row['object_set']!r} is already patch {earlier}; a set has each object once"
+        )
+
+
 def check_patch_descriptors(
     name: str,
     descriptors: Sequence[PatchDescriptor | Mapping[str, object]],
@@ -101,8 +117,9 @@ def check_patch_descriptors(
     """Refuse a patch set whose descriptors are not what CellPatcher cuts on a plane of ``shape``.
 
     Every row has the fields of :class:`~cellpatcher.PatchDescriptor` that have no default, is of the
-    set ``name``, and has a ``patch_id`` no other row has, the one mode of the set, the identity that
-    mode carries (``cell``: ``object_set`` and ``label_id``; ``whole_fov_square``: ``parent_id``),
+    set ``name``, and has a ``patch_id`` no other row has (also not in upper or lower case: their files would
+    be one file on Windows and macOS), the one mode of the set, the identity that mode carries (``cell``:
+    ``object_set`` and ``label_id``, each object once and in no other mode; ``whole_fov_square``: ``parent_id``),
     ``bounds`` that :func:`~cellpatcher.check_patch_bounds` accepts, and ``requested_bounds`` that give
     them when clipped to the plane. ``patch_touches_image_border`` is the boolean its ``bounds`` give.
     ``object_touches_image_border`` (a boolean) and ``mask_fractions`` (mask names to numbers from 0
@@ -136,14 +153,14 @@ def check_patch_descriptors(
     except ValueError as problem:
         raise error(f"patch set {name!r}: {problem}") from problem
     first: dict[str, int] = {}
+    objects: dict[tuple[str, int], int] = {}
     mode = None
     for index, descriptor in enumerate(descriptors):
         row = vars(descriptor) if isinstance(descriptor, PatchDescriptor) else descriptor
         patch_id = row.get("patch_id") if isinstance(row, Mapping) else None
         try:
             _check_row(name, row, shape)
-            if patch_id in first:
-                raise PatchSetError(f"patch_id repeats patch {first[patch_id]}; every patch of a set has its own")
+            _check_unique(row, first, objects)
             mode = mode or row["mode"]
             if row["mode"] != mode:
                 raise PatchSetError(f"mode {row['mode']!r} is not the {mode!r} of patch 0; a set has one mode")
@@ -152,4 +169,6 @@ def check_patch_descriptors(
                 f"patch set {name!r}, patch {index} ({patch_id!r}): {problem}. Pass the set as CellPatcher "
                 "cut it on this plane (cut_patch_set, each PatchDescriptor or its PatchDescriptor.plain())"
             ) from problem
-        first[patch_id] = index
+        first[patch_id.casefold()] = index
+        if row["mode"] == "cell":
+            objects[row["object_set"], int(row["label_id"])] = index

@@ -280,3 +280,34 @@ def test_numpy_booleans_and_numbers_and_the_ends_of_the_range_are_accepted():
     table[0]["object_touches_image_border"] = np.False_
     table[0]["mask_fractions"] = {"tissue": np.float32(0.5), "none": 0, "all": 1.0}
     check_patch_descriptors("grid_fractions", table, SHAPE)
+
+
+def test_an_object_is_in_a_set_once():
+    table = _table("cell_numeric")
+    table[1].update(object_set=table[0]["object_set"], label_id=table[0]["label_id"])
+    with pytest.raises(PatchSetError, match="patch 1 .*is already patch 0; a set has each object once"):
+        check_patch_descriptors("cell_numeric", table, SHAPE)
+
+
+@pytest.mark.parametrize(("name", "key"), [
+    ("grid_partial", "grid_partial"), ("random_position", "random_position"), ("whole", "whole"),
+    ("whole", "whole_squares"),
+])
+@pytest.mark.parametrize("label", [1, 0, "1"])
+def test_a_label_in_a_mode_without_objects_is_refused(name, key, label):
+    table = _table(name, key)
+    table[0]["label_id"] = label
+    with pytest.raises(PatchSetError, match="patch 0 .*has no objects, but the patch has the label_id"):
+        check_patch_descriptors(key, table, SHAPE)
+
+
+def test_patch_names_that_differ_only_in_case_are_refused():
+    table = _table()
+    table[4]["patch_id"] = table[1]["patch_id"].swapcase()
+    assert table[4]["patch_id"] != table[1]["patch_id"]
+    with pytest.raises(PatchSetError, match=r"patch 4 .*patch_id repeats patch 1 \(case ignored\)"):
+        check_patch_descriptors("grid_partial", table, SHAPE)
+
+
+def test_fields_it_does_not_know_are_accepted():
+    check_patch_descriptors("grid_partial", [{**row, "added_later": 1} for row in _table()], SHAPE)
