@@ -55,6 +55,7 @@ from morphobricks_normalization.records import SINGLE
 
 from cellpatcher.axes import normalize_axes
 from cellpatcher.masking import _label_to_2d
+from cellpatcher.object_geometry import box_slices
 from cellpatcher.patch_normalization import (
     PatchNormalization,
     image_channel_ids,
@@ -514,12 +515,11 @@ class Normalizer:
         for index, image_patches in by_image.items():
             channels = channel_planes[index]
             order = channel_ids[index]  # the ID of each channel plane, in the image's C order
-            labels_2d = None
-            if self.region in ("mask", "bbox"):
-                labels_2d = _label_plane(masks[index], mask_axes)
+            labels_2d = _label_plane(masks[index], mask_axes) if self.region in ("mask", "bbox") else None
+            boxes = box_slices(labels_2d) if self.region == "bbox" else None
             for patch in image_patches:
                 try:
-                    region = _region_selection(patch, self.region, labels_2d, channels[0].shape)
+                    region = _region_selection(patch, self.region, labels_2d, channels[0].shape, boxes)
                 except ValueError as exc:
                     failures.append(f"{_describe(patch)}: {exc}")
                     continue
@@ -608,8 +608,8 @@ def _label_plane(mask, mask_axes: str) -> np.ndarray:
     return _label_to_2d(array, axes)
 
 
-def _region_selection(patch, region: str, labels_2d, shape) -> tuple:
-    """Index into a (Y, X) plane selecting the pixels of *patch*'s region; never padding."""
+def _region_selection(patch, region: str, labels_2d, shape, boxes: Mapping[int, tuple] | None = None) -> tuple:
+    """Index into a (Y, X) plane of *patch*'s region, never padding (*boxes*: the plane's ``box_slices``)."""
     height, width = shape
     rows = slice(max(patch.y0, 0), min(patch.y1, height))
     cols = slice(max(patch.x0, 0), min(patch.x1, width))
@@ -618,13 +618,11 @@ def _region_selection(patch, region: str, labels_2d, shape) -> tuple:
     if patch.label_id is None:
         raise ValueError("the patch has no label_id")
     if region == "mask":
-        inside = np.zeros(shape, dtype=bool)
-        inside[rows, cols] = labels_2d[rows, cols] == patch.label_id
-        return np.nonzero(inside)
-    found_rows, found_cols = np.nonzero(labels_2d == patch.label_id)
-    if found_rows.size == 0:
+        found_rows, found_cols = np.nonzero(labels_2d[rows, cols] == patch.label_id)
+        return found_rows + rows.start, found_cols + cols.start
+    if patch.label_id not in boxes:
         raise ValueError(f"label {patch.label_id} is not in the mask")
-    return slice(found_rows.min(), found_rows.max() + 1), slice(found_cols.min(), found_cols.max() + 1)
+    return boxes[patch.label_id]
 
 
 def _describe(patch) -> str:

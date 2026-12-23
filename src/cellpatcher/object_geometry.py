@@ -146,6 +146,16 @@ def object_boxes(labels, name: str = "the mask") -> ObjectBoxes:
     )
 
 
+def box_slices(labels: np.ndarray) -> dict[int, tuple[slice, slice]]:
+    """Return the ``(rows, columns)`` slices of every object's bounding box, by label.
+
+    One pass over the mask for all its objects, for a caller that indexes a plane by each object's box.
+    """
+    boxes = object_boxes(labels)
+    ends = zip(boxes.labels, boxes.y_min, boxes.y_max, boxes.x_min, boxes.x_max, strict=True)
+    return {int(label): (slice(y0, y1 + 1), slice(x0, x1 + 1)) for label, y0, y1, x0, x1 in ends}
+
+
 def kept_objects(
     boxes: ObjectBoxes,
     border: frozenset[int] | set[int],
