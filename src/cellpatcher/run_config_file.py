@@ -21,6 +21,12 @@ dropped or converted (``[{"mask_id": ..., "conversion": "connected_components", 
 with null ``connectivity`` and ``labeller``); ``[]`` when nothing was converted. It replaces
 ``cell.binary_mask_connectivity`` and ``preprocessing.mask_conversions``.
 
+Every run writes ``code`` at the top level (issue #148): CellPatcher's own identity, by name, in the
+form of preprocessing's records (``{"cellpatcher": code_identity(...)}``: ``distribution``,
+``version``, ``verified``, ``record_sha256``, ``vcs_commit`` and ``reason``). ``vcs_commit`` is null
+for an install that records no commit, and an unverified identity gives its ``reason``. No reader
+needs it, so files without it are read as before, and the version stays 2.
+
 A file run does not record ``common.image_axes``, ``mask_axes`` or the labels: they
 are the run's, not settings (each patch's labels are in ``patches.csv``), so the file loads back
 as a config a file run accepts. Config JSON files written before v0.10.0 carry the same version
@@ -33,6 +39,7 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping
 from dataclasses import asdict
+from importlib import metadata
 from pathlib import Path
 from typing import Any
 
@@ -55,6 +62,7 @@ from cellpatcher.normalization import CSV_SCOPES, normalization_inputs, run_sett
 from cellpatcher.run_open import refuse_changed_manifest
 from cellpatcher.run_session import recalled, recalled_conversions, recalled_layouts
 
+_DISTRIBUTION = "cellpatcher"
 # The common settings a file run takes from the preprocessing run, not recorded.
 _RUN_SETTINGS = ("image_axes", "mask_axes", "condition", "biological_repeat", "technical_repeat")
 
@@ -62,9 +70,10 @@ _RUN_SETTINGS = ("image_axes", "mask_axes", "condition", "biological_repeat", "t
 def run_config_data(config: CellPatcherConfig) -> dict:
     """Return the ``run_config.json`` content of a run with *config* (version 2).
 
-    The config, ``run_config_version``, the ``preprocessing`` section when a run was read and a
-    file run's ``mask_conversions`` (see the module), and the normalization brick's records:
-    ``normalization_inputs`` when a CSV is used, ``normalization_settings`` when normalization is on.
+    The config, ``run_config_version``, CellPatcher's own ``code`` identity, the ``preprocessing``
+    section when a run was read and a file run's ``mask_conversions`` (see the module), and the
+    normalization brick's records: ``normalization_inputs`` when a CSV is used,
+    ``normalization_settings`` when normalization is on.
 
     Raises
     ------
@@ -97,7 +106,24 @@ def run_config_data(config: CellPatcherConfig) -> dict:
     settings = run_settings(config)
     if settings is not None:
         data["normalization_settings"] = settings
+    data["code"] = {_DISTRIBUTION: _own_identity()}
     return data
+
+
+def _own_identity() -> dict[str, object]:
+    """Return CellPatcher's code identity (preprocessing's ``code_identity``), its version and commit in it.
+
+    Code run from a source tree that was never installed has no version to read: every value is None
+    and ``reason`` says so, as nothing is guessed and the run itself does not need it.
+    """
+    from morphobricks_preprocessing.code_identity import code_identity
+    from morphobricks_preprocessing.lineage_schema import IDENTITY_KEYS
+
+    try:
+        return code_identity(_DISTRIBUTION)
+    except metadata.PackageNotFoundError:
+        known = {"distribution": _DISTRIBUTION, "verified": False, "reason": "not installed"}
+        return {key: known.get(key) for key in IDENTITY_KEYS}
 
 
 def write_run_config(path: Path, data: Mapping[str, Any]) -> None:
