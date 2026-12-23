@@ -134,3 +134,5 @@ app can turn it off without editing the file.
 - **Machine paths in generated files.** `merge_requirements.py` writes the absolute paths of its
   source files into the header of `requirements.txt`/`requirements_gpu.txt` (a runner path in
   CI, a home folder locally). Repository-relative paths would make the files reproducible.
+- **`uv` 0.13.3 (`.tools/requirements.txt`).** It trusts a certificate authority whose keys were stolen
+  (GHSA-hq85-5cpj-mr62). Pin 0.13.4 or later, as CellPatcher does.

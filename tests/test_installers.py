@@ -159,3 +159,11 @@ def test_the_launcher_names_no_icon_file_the_repository_does_not_have():
     launcher = json.loads((ROOT / "app" / "menuinst" / "notebook_launcher.json").read_text(encoding="utf-8"))
     for platform in launcher["menu_items"][0]["platforms"].values():
         assert platform["icon"] == "" or (ROOT / platform["icon"]).is_file()
+
+
+def test_the_lock_files_are_not_written_by_a_uv_that_trusts_a_compromised_certificate_authority():
+    # GHSA-hq85-5cpj-mr62, fixed in uv 0.13.4; the template pins 0.13.3.
+    pins = (ROOT / ".tools" / "requirements.txt").read_text(encoding="utf-8")
+    version = re.search(r"^uv==(\d+)\.(\d+)\.(\d+)$", pins, re.M)
+    assert version is not None
+    assert tuple(map(int, version.groups())) >= (0, 13, 4)
