@@ -191,9 +191,9 @@ def run_settings(config) -> dict | None:
     """The ``normalization_settings`` of ``run_config.json``: the brick's settings, every key; None when off.
 
     ``NormalizationSettings.to_settings()["common"]`` (normalization v0.10.0 removed ``to_dict``), the
-    settings a run-level fit records too (preprocessing's ``ScalingFit.record``). Records written by
-    ``to_dict`` before (only the keys that apply, and ``library_version``) stay readable
-    (:func:`~cellpatcher.patch_normalization.parameters_from_row`, normalization's ``load_settings``).
+    settings a run-level fit records too (preprocessing's ``ScalingFit.record``). A record only: tables are
+    read with the ``normalization`` section (:func:`~cellpatcher.patch_normalization.parameters_from_row`), and
+    the flat records ``to_dict`` wrote before are no longer read.
     """
     settings = config.normalization
     if not settings.enabled:
