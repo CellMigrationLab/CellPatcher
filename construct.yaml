@@ -48,7 +48,6 @@ extra_files:
 - src/cellpatcher/mask_windows.py: CellPatcher/src/cellpatcher/mask_windows.py
 - src/cellpatcher/masking.py: CellPatcher/src/cellpatcher/masking.py
 - src/cellpatcher/morphobricks_consumer.toml: CellPatcher/src/cellpatcher/morphobricks_consumer.toml
-- src/cellpatcher/moved_settings.py: CellPatcher/src/cellpatcher/moved_settings.py
 - src/cellpatcher/normalization.py: CellPatcher/src/cellpatcher/normalization.py
 - src/cellpatcher/normalization_review.py: CellPatcher/src/cellpatcher/normalization_review.py
 - src/cellpatcher/notebook_entry.py: CellPatcher/src/cellpatcher/notebook_entry.py

@@ -107,19 +107,8 @@ Settings files of v0.10.0 (TOML without `common.mode`, holding run facts) and v0
 folders given as `--settings` are refused: write a new file with `cellpatcher settings -o FILE` and
 copy the values over.
 
-**Settings files of v0.11.0 and earlier** hold `keep_border_objects`, `mask_id`, `object_set` and
-`binary_mask_policy` in `[cell]`. Such a file, mapping or `--set` is refused
-(`ENTRY_SETTING_INVALID`), one line per key, naming the line to write:
-
-| Was | Is now |
-|---|---|
-| `cell.keep_border_objects` | `common.keep_border_objects` |
-| `cell.mask_id` | `entry.mask_id` |
-| `cell.object_set` | `entry.object_set` |
-| `cell.binary_mask_policy` | `entry.binary_mask_policy` |
-
-The values and their meaning are unchanged. An earlier output folder given as `--settings` is still
-read: its recorded settings are read under the new names.
+**A name that is no setting is refused** (`ENTRY_SETTING_INVALID`) with the known names, in a file, a
+mapping or a `--set`, and in the record of an earlier output folder given as `--settings`.
 
 ---
 

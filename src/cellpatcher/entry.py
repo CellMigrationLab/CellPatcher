@@ -15,9 +15,8 @@ the reuse-or-refuse rule.
   **declaration** is ``defaults.toml`` plus ``entry_settings.json`` (type, allowed values, when
   required), for ``common``, that mode's section and, in cell mode, ``entry`` (the choice of objects,
   Spec ADR 0013): those settings are resolved, recorded and in the output's identity.
-  ``common.keep_border_objects`` (``false``; ADR 0012 FP9) is the border setting. A file that still
-  holds a moved key in ``[cell]`` is refused with one line per key (:mod:`cellpatcher.moved_settings`);
-  an earlier output's record is read under the new names.
+  ``common.keep_border_objects`` (``false``; ADR 0012 FP9) is the border setting. An earlier
+  output that records a name that is no setting is refused, as a settings file is, with the known names.
 - **``cell.patch_size = "auto"``** (owner decision B1 Q8 of 2 December 2026) is the run's crop
   extent, Spec ADR 0012 FP3: :func:`~cellpatcher.object_extent.fit_max_object_extent` of the cell
   mode's object set over every FOV of the run folder, over the objects the run keeps (its border
@@ -125,14 +124,10 @@ def given_settings(settings: str | os.PathLike | Mapping | None) -> dict:
     """
     from morphobricks_preprocessing.entry_errors import InvalidSetting, entry_setting_invalid
 
-    from cellpatcher.moved_settings import OLD_SETTINGS
-    from cellpatcher.settings import MovedSettingsError, load_settings
+    from cellpatcher.settings import load_settings
 
     try:
         return load_settings(settings)
-    except MovedSettingsError as exc:
-        OLD_SETTINGS.refuse(settings)  # as the file says it; an earlier output's file names its folder
-        raise entry_setting_invalid(exc.problems) from exc
     except (ValueError, TypeError, OSError) as exc:
         raise entry_setting_invalid([InvalidSetting("settings", str(exc), "Correct the settings.")]) from exc
 
@@ -140,19 +135,6 @@ def given_settings(settings: str | os.PathLike | Mapping | None) -> dict:
 def run_section_names(mode: str) -> tuple[str, ...]:
     """Return the sections a run of ``mode`` uses: ``common``, ``entry`` in cell mode, and the mode's section."""
     return ("common", *((ENTRY,) if mode == "cell" else ()), mode)
-
-
-def refuse_moved_changes(changes: Mapping) -> None:
-    """Refuse ``--set`` changes that name a moved key of ``[cell]``: one problem per key, each the ``--set`` to write.
-
-    Raises
-    ------
-    EntryError
-        ``ENTRY_SETTING_INVALID`` (:mod:`cellpatcher.moved_settings`).
-    """
-    from cellpatcher.moved_settings import OLD_SETTINGS
-
-    OLD_SETTINGS.refuse(changes, command_line=True)
 
 
 def _run_sections(settings: Mapping) -> dict:
@@ -348,13 +330,11 @@ def _prepare(
     from morphobricks_preprocessing.entry_record import recorded_settings, run_folder_part
     from morphobricks_preprocessing.run_inputs import RunInputs
 
-    from cellpatcher.moved_settings import OLD_SETTINGS
-
     inputs = RunInputs.open(run_folder, experiment_root, masks_root)  # step 2, refusals unchanged
     inputs.check_consumer_file("cellpatcher")  # its consumer manifest: before settings, reuse and any read (ADR 0009)
     data, recorded = None, None
     if settings is not None and not isinstance(settings, Mapping) and Path(settings).is_dir():
-        recorded = OLD_SETTINGS.renamed(recorded_settings(check_entry_record(Path(settings) / ENTRY_FILENAME)))
+        recorded = recorded_settings(check_entry_record(Path(settings) / ENTRY_FILENAME))
         mode = _recorded_mode(recorded)
     else:
         loaded = given_settings(settings)
@@ -411,16 +391,17 @@ def _recorded_mode(recorded: Mapping[str, object]) -> str:
     Raises
     ------
     EntryError
-        ``ENTRY_SETTING_INVALID`` for an output that records none (written before ``common.mode``).
+        ``ENTRY_SETTING_INVALID`` for an output that records no mode, or a name that is no setting.
     """
     from morphobricks_preprocessing.entry_errors import InvalidSetting, entry_setting_invalid
 
+    known = [*declaration().settings, FITTED_KEY]
+    problems = {name: f"it is not a setting; known: {', '.join(known)}" for name in recorded if name not in known}
     if "common.mode" not in recorded:
-        raise entry_setting_invalid([InvalidSetting(
-            "common.mode",
-            "the earlier output records no common.mode: it was written by an older CellPatcher",
-            "Write a settings file with cellpatcher settings -o FILE and give it instead.",
-        )])
+        problems["common.mode"] = "the earlier output does not record it"
+    if problems:
+        fix = "Write a settings file with cellpatcher settings -o FILE and give it instead."
+        raise entry_setting_invalid([InvalidSetting(name, reason, fix) for name, reason in problems.items()])
     return str(recorded["common.mode"])
 
 

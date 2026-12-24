@@ -68,9 +68,8 @@ with its default and help (the defaults are in `src/cellpatcher/defaults.toml`).
 
 `[common]` plus the mode's section is one run's settings; the other sections are kept but not used.
 The cell-only settings are in `[cell]` (`apply_mask`, `mask_fill_value`, ...), the choice of objects
-in `[entry]`, and the border choice is `common.keep_border_objects` (Spec ADR 0013). A file of
-v0.11.0 or earlier that still has these keys in `[cell]` is refused, one line per key naming where
-to move it; `cellpatcher settings -o FILE` writes a new file.
+in `[entry]`, and the border choice is `common.keep_border_objects` (Spec ADR 0013). A name that
+is no setting is refused with the known names; `cellpatcher settings -o FILE` writes a new file.
 
 ```python
 from cellpatcher import load_settings, run_folder, save_settings, update_settings
