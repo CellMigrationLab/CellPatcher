@@ -139,7 +139,7 @@ def test_load_reads_rows_and_finds_the_manifest_next_to_the_table(stack_experime
     assert statistics.manifest is not None
     assert statistics.content_sha256 == mbn.content_sha256(output / mbn.OUTPUT_FILENAME)  # ADR 0008 PQ6
     assert statistics.content_sha256 == statistics.manifest.histogram_table_content_sha256
-    assert len(statistics.records_for_image("control/img1.tif")) == T_PLANES
+    assert [r.source_relative_path for r in statistics.records].count("control/img1.tif") == T_PLANES
 
 
 @needs_preprocessing

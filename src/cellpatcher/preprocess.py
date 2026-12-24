@@ -1,3 +1,4 @@
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 import numpy as np
@@ -200,34 +201,19 @@ def prepare_image_for_patching(
     The former per-image normalization (``normalize``/``percentile``) was
     removed in v0.1.1: normalize patches with ``config.normalization``.
     """
-    return _prepare_image(
-        image, axes, z_policy=z_policy, z_index=z_index, t_policy=t_policy, t_index=t_index,
-        channel_policy=channel_policy,
-    )
-
-
-def _prepare_image(
-    image,
-    axes,
-    *,
-    z_policy,
-    z_index,
-    t_policy,
-    t_index,
-    channel_policy,
-):
     arr = np.asarray(image)
     ax = normalize_axes(axes, arr.ndim)
 
     if t_policy == "all" or z_policy == "all":
-        raise ValueError("'all' policies are not supported in this function; use iter_image_planes_for_patching for plane expansion.")
+        raise ValueError(
+            "'all' policies are not supported in this function; use iter_image_planes_for_patching for plane expansion."
+        )
 
     # Collapse T then Z down to single planes (each call is a no-op if the
     # array has no such axis); patching itself only ever operates on 2D
     # Y/X (+ optional channel).
     arr, ax = _apply_axis_policy(arr, ax, axis="T", policy=t_policy, index=t_index)
-    arr, ax = _apply_axis_policy(
-        arr, ax, axis="Z", policy=z_policy, index=z_index)
+    arr, ax = _apply_axis_policy(arr, ax, axis="Z", policy=z_policy, index=z_index)
 
     # Channel handling is its own policy set (not a generic axis policy)
     # because 'repeat_to_rgb' has behavior _apply_axis_policy doesn't cover.
@@ -319,6 +305,27 @@ def _plane_id_for_metadata(metadata: dict) -> str:
     return "_".join(parts) if parts else "plane000"
 
 
+def _plane_selections(
+    t_policy: str, t_index: int | None, t_size: int | None, z_policy: str, z_index: int | None, z_size: int | None
+) -> Iterator[tuple[dict, dict]]:
+    """Yield the T/Z arguments of ``prepare_image_for_patching`` and the metadata of each plane, T then Z.
+
+    ``"all"`` gives one explicit ``"select"`` per index along its axis, recorded in the metadata so
+    that each plane is traced back to its T/Z index; any other policy gives one pass.
+    """
+    for t in range(t_size) if t_policy == "all" and t_size is not None else [None]:
+        for z in range(z_size) if z_policy == "all" and z_size is not None else [None]:
+            selection = {"t_policy": t_policy, "t_index": t_index, "z_policy": z_policy, "z_index": z_index}
+            metadata = {}
+            if t_policy == "all":
+                selection.update(t_policy="select", t_index=t)
+                metadata["t"] = int(t)
+            if z_policy == "all":
+                selection.update(z_policy="select", z_index=z)
+                metadata["z"] = int(z)
+            yield selection, metadata
+
+
 def iter_image_planes_for_patching(
     image,
     axes,
@@ -342,43 +349,9 @@ def iter_image_planes_for_patching(
     z_size = _axis_size(arr, ax, "Z")
     t_size = _axis_size(arr, ax, "T")
 
-    # 'all' expands into one iteration per index along that axis; any other
-    # policy is handled once per (T, Z) combination, i.e. a single pass with
-    # a sentinel None value.
-    t_values = range(t_size) if t_policy == "all" and t_size is not None else [None]
-    z_values = range(z_size) if z_policy == "all" and z_size is not None else [None]
-
-    for t_val in t_values:
-        for z_val in z_values:
-            metadata = {}
-            # When a policy is 'all', re-express this iteration's index as
-            # an explicit 'select' for prepare_image_for_patching (which
-            # doesn't understand 'all' itself), and record it in metadata so
-            # the caller can trace each yielded plane back to its T/Z index.
-            eff_t_policy = t_policy
-            eff_t_index = t_index
-            if t_policy == "all":
-                eff_t_policy = "select"
-                eff_t_index = t_val
-                metadata["t"] = int(t_val)
-
-            eff_z_policy = z_policy
-            eff_z_index = z_index
-            if z_policy == "all":
-                eff_z_policy = "select"
-                eff_z_index = z_val
-                metadata["z"] = int(z_val)
-
-            out_arr, out_axes = _prepare_image(
-                arr,
-                ax,
-                z_policy=eff_z_policy,
-                z_index=eff_z_index,
-                t_policy=eff_t_policy,
-                t_index=eff_t_index,
-                channel_policy=channel_policy,
-            )
-            yield PreparedPlane(array=out_arr, axes=out_axes, metadata=metadata, plane_id=_plane_id_for_metadata(metadata))
+    for selection, metadata in _plane_selections(t_policy, t_index, t_size, z_policy, z_index, z_size):
+        out_arr, out_axes = prepare_image_for_patching(arr, ax, channel_policy=channel_policy, **selection)
+        yield PreparedPlane(array=out_arr, axes=out_axes, metadata=metadata, plane_id=_plane_id_for_metadata(metadata))
 
 
 def iter_cell_planes_for_patching(
@@ -421,66 +394,29 @@ def iter_cell_planes_for_patching(
         if img_t != lab_t:
             raise ValueError(f"Image/label T sizes must match for t_policy='all' (got {img_t} vs {lab_t}).")
 
-    t_values = range(img_t) if t_policy == "all" else [None]
-    z_values = range(img_z) if z_policy == "all" else [None]
+    for selection, metadata in _plane_selections(t_policy, t_index, img_t, z_policy, z_index, img_z):
+        prepared_image, prepared_image_axes = prepare_image_for_patching(
+            img, i_ax, channel_policy=image_channel_policy, **selection
+        )
+        prepared_labels, prepared_label_axes = prepare_labels_for_cell_patching(lab, l_ax, **selection)
 
-    for t_val in t_values:
-        for z_val in z_values:
-            # Same 'all' -> explicit 'select' re-expression as
-            # iter_image_planes_for_patching, applied to both the image and
-            # its labels so they select the same T/Z plane.
-            metadata = {}
-            eff_t_policy = t_policy
-            eff_t_index = t_index
-            if t_policy == "all":
-                eff_t_policy = "select"
-                eff_t_index = t_val
-                metadata["t"] = int(t_val)
-
-            eff_z_policy_img = z_policy
-            eff_z_policy_lab = z_policy
-            eff_z_index = z_index
-            if z_policy == "all":
-                eff_z_policy_img = "select"
-                eff_z_policy_lab = "select"
-                eff_z_index = z_val
-                metadata["z"] = int(z_val)
-
-            prepared_image, prepared_image_axes = _prepare_image(
-                img,
-                i_ax,
-                z_policy=eff_z_policy_img,
-                z_index=eff_z_index,
-                t_policy=eff_t_policy,
-                t_index=eff_t_index,
-                channel_policy=image_channel_policy,
-            )
-            prepared_labels, prepared_label_axes = prepare_labels_for_cell_patching(
-                lab,
-                l_ax,
-                z_policy=eff_z_policy_lab,
-                z_index=eff_z_index,
-                t_policy=eff_t_policy,
-                t_index=eff_t_index,
+        # Image and label preparation ran independently above; verify
+        # they actually agree on the resulting spatial shape before
+        # yielding the pair as a matched plane.
+        p_i_ax = normalize_axes(prepared_image_axes, np.asarray(prepared_image).ndim)
+        y_idx, x_idx = require_spatial_axes(p_i_ax)
+        if np.asarray(prepared_image).shape[y_idx] != prepared_labels.shape[0] or np.asarray(prepared_image).shape[x_idx] != prepared_labels.shape[1]:
+            raise ValueError(
+                "Spatial shape mismatch after plane preparation: "
+                f"image YX=({np.asarray(prepared_image).shape[y_idx]}, {np.asarray(prepared_image).shape[x_idx]}) "
+                f"vs labels YX={prepared_labels.shape}."
             )
 
-            # Image and label preparation ran independently above; verify
-            # they actually agree on the resulting spatial shape before
-            # yielding the pair as a matched plane.
-            p_i_ax = normalize_axes(prepared_image_axes, np.asarray(prepared_image).ndim)
-            y_idx, x_idx = require_spatial_axes(p_i_ax)
-            if np.asarray(prepared_image).shape[y_idx] != prepared_labels.shape[0] or np.asarray(prepared_image).shape[x_idx] != prepared_labels.shape[1]:
-                raise ValueError(
-                    "Spatial shape mismatch after plane preparation: "
-                    f"image YX=({np.asarray(prepared_image).shape[y_idx]}, {np.asarray(prepared_image).shape[x_idx]}) "
-                    f"vs labels YX={prepared_labels.shape}."
-                )
-
-            yield PreparedPlanePair(
-                image=prepared_image,
-                image_axes=prepared_image_axes,
-                labels=prepared_labels,
-                label_axes=prepared_label_axes,
-                metadata=metadata,
-                plane_id=_plane_id_for_metadata(metadata),
-            )
+        yield PreparedPlanePair(
+            image=prepared_image,
+            image_axes=prepared_image_axes,
+            labels=prepared_labels,
+            label_axes=prepared_label_axes,
+            metadata=metadata,
+            plane_id=_plane_id_for_metadata(metadata),
+        )

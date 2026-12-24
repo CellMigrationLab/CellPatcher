@@ -502,7 +502,7 @@ from GitHub at a pinned version) **[D1]**.
   scopes, explains that `biological_repeat` keeps the differences between conditions and
   removes those between repeats, and shows the pooling choice (`"pixels"` or `"conditions"`)
   only for that scope. The image type comes from the preprocessing manifest when it records
-  one (read with `cellpatcher.statistics.recorded_image_type`, and locked); otherwise the user
+  one (read with `cellpatcher.run_open.run_image_type`, and locked); otherwise the user
   chooses it. RGB offers only the percentile method and refuses split channels.
 - **Follow-up C5 — Channel selection:** *Done (October 2026).* `extraction.split_channels`
   also accepts a list of channel indices: one single-channel patch (and `patches.csv` row, `c`

@@ -26,9 +26,10 @@ from collections import defaultdict
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from types import ModuleType
 from typing import TYPE_CHECKING
 
+import morphobricks_normalization
+import morphobricks_preprocessing
 import numpy as np
 
 from cellpatcher.axes import normalize_axes
@@ -52,30 +53,6 @@ _RERUN_ACTION = "Run the preprocessing brick again so its statistics describe th
 
 class PreprocessingUnavailableError(ImportError):
     """The ``zarr`` extra is missing for an OME-Zarr image."""
-
-
-def _preprocessing() -> ModuleType:
-    """Return the ``morphobricks_preprocessing`` package.
-
-    The file versions it reads are its own: ``RunInputs`` refuses a run it
-    cannot use (design v0.4 §6), so CellPatcher pins no table or manifest
-    version of its own.
-    """
-    import morphobricks_preprocessing
-
-    return morphobricks_preprocessing
-
-
-def require_normalization() -> ModuleType:
-    """Return the ``morphobricks_normalization`` package.
-
-    Plane histograms, the ``plane_histograms.parquet`` reader, plane identifiers,
-    pooling and normalization parameters moved there from the preprocessing
-    brick. CellPatcher declares it at the tag the preprocessing brick pins.
-    """
-    import morphobricks_normalization
-
-    return morphobricks_normalization
 
 
 @dataclass(frozen=True)
@@ -171,7 +148,7 @@ class SourcePlane:
 
         The row is the XYC plane: every channel of the image at this Z and T.
         """
-        return require_normalization().make_plane_id(self.source_relative_path, z=self.z, t=self.t)
+        return morphobricks_normalization.make_plane_id(self.source_relative_path, z=self.z, t=self.t)
 
     @property
     def name(self) -> str:
@@ -283,10 +260,6 @@ class PlaneStatistics:
         """The images that have rows in the table."""
         return frozenset(record.source_relative_path for record in self.records)
 
-    def records_for_image(self, source_relative_path: str) -> tuple[PlaneRecord, ...]:
-        """All rows of one image, in table order."""
-        return tuple(r for r in self.records if r.source_relative_path == source_relative_path)
-
     def find_record(self, plane: SourcePlane) -> ChannelRecord | None:
         """``plane``'s channel of the row with its ``plane_id``, or None if the table has neither."""
         record = self._by_plane_id.get(plane.plane_id)
@@ -335,7 +308,6 @@ def check_images(
     PreprocessingCheckError
         If any check fails; the message lists every failure.
     """
-    mbp = _preprocessing()
     from morphobricks_preprocessing.validation import error, plural
 
     csv_name = statistics.plane_histograms.name
@@ -359,13 +331,13 @@ def check_images(
             raise ValueError("experiment_root is required to check images against run_manifest.json.")
         root = Path(experiment_root).expanduser()
         with_rows = [path for path in image_axes if path in known]
-        axes = {path: _checked_axes(mbp, root, path, image_axes[path]) for path in with_rows}
-        issues += mbp.check_sources(manifest, root, with_rows, image_axes=axes)
+        axes = {path: _checked_axes(root, path, image_axes[path]) for path in with_rows}
+        issues += morphobricks_preprocessing.check_sources(manifest, root, with_rows, image_axes=axes)
     if issues:
         raise PreprocessingCheckError(issues)
 
 
-def _checked_axes(mbp: ModuleType, root: Path, path: str, axes: str) -> str:
+def _checked_axes(root: Path, path: str, axes: str) -> str:
     """The axes CellPatcher reads *path* with, one letter per stored dimension.
 
     A TIFF image is read in ``common.image_axes``. An OME-Zarr image is read
@@ -375,7 +347,7 @@ def _checked_axes(mbp: ModuleType, root: Path, path: str, axes: str) -> str:
     """
     if not path.lower().endswith(".zarr"):
         return normalize_axes(axes)
-    header = mbp.inspect_image(root / path, path)
+    header = morphobricks_preprocessing.inspect_image(root / path, path)
     return header.axes or ""
 
 
@@ -414,7 +386,6 @@ def check_planes(
     ValueError
         If ``pixels`` is not a 2D array.
     """
-    mbn = require_normalization()
     failures: dict[str, list[str]] = defaultdict(list)
     matched: list[ChannelRecord] = []
     for plane, pixels in planes:
@@ -454,7 +425,7 @@ def check_planes(
         else:
             # The histogram the table was written with gives its definitions
             # of the finite extrema and finite pixel count.
-            current = mbn.compute_plane_histogram(pixels, bin_count=histogram.bin_count)
+            current = morphobricks_normalization.compute_plane_histogram(pixels, bin_count=histogram.bin_count)
             if (current.pixel_min, current.pixel_max, current.valid_pixel_count) != (
                 histogram.pixel_min, histogram.pixel_max, histogram.valid_pixel_count
             ):

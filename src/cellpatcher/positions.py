@@ -178,6 +178,16 @@ def position_records(image_records: Iterable[ImageRecord]) -> list[PositionRecor
     return list(positions.values())
 
 
+def write_table(csv_path: str | Path, columns: Iterable[str], rows: Iterable[dict]) -> None:
+    """Write *rows* as the CSV table at *csv_path*, *columns* its header; the folder is made if needed."""
+    path = Path(csv_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=list(columns))
+        writer.writeheader()
+        writer.writerows(rows)
+
+
 def save_position_table_csv(image_records: Iterable[ImageRecord], csv_path: str | Path) -> None:
     """Write the per-position table: one ``positions.csv`` row per FOV of *image_records*.
 
@@ -187,13 +197,7 @@ def save_position_table_csv(image_records: Iterable[ImageRecord], csv_path: str 
     :data:`POSITION_TABLE_COLUMNS`). Positions CellPatcher never saw (failed or never
     discovered acquisitions) are not rows: it cannot observe them.
     """
-    path = Path(csv_path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=list(POSITION_TABLE_COLUMNS))
-        writer.writeheader()
-        for record in position_records(image_records):
-            writer.writerow(record.to_dict())
+    write_table(csv_path, POSITION_TABLE_COLUMNS, (record.to_dict() for record in position_records(image_records)))
 
 
 def position_table_beside(image_table_file: str | Path | None) -> str | None:

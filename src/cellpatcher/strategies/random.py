@@ -163,13 +163,9 @@ class RandomPatchStrategy(BasePatchStrategy):
         """
         check_random_settings(self.config)  # the config is mutable: re-checked where it is used
         shape = _spatial_shape_from_axes(image_shape, axes=axes)
-        # Checked integers (check_random_settings); index gives a NumPy integer as an int, so
+        # A checked integer (check_random_settings); index gives a NumPy integer as an int, so
         # the patch coordinates are Python ints, never np.int64.
-        size, n_patches = index(self.config.patch_size), index(self.config.n_patches)
-        if size <= 0:
-            raise ValueError("patch_size must be > 0.")
-        if n_patches <= 0:
-            raise ValueError("n_patches must be > 0.")
+        size = index(self.config.patch_size)
         if size > shape[0] or size > shape[1]:
             raise ValueError(
                 f"patch_size ({size}) must be <= image spatial dimensions Y={shape[0]}, X={shape[1]}."

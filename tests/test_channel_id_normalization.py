@@ -89,7 +89,7 @@ def test_rows_of_earlier_tables_are_refused_never_converted():
     """
     import morphobricks_normalization as mbn
 
-    from cellpatcher.normalization import parameters_from_row
+    from cellpatcher.patch_normalization import parameters_from_row
 
     settings = {"method": "minmax", "percentile": [1.0, 99.8]}
     old_row = {

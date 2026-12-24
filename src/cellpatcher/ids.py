@@ -46,6 +46,7 @@ import json
 import re
 from collections import Counter
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 
 import numpy as np
 from morphobricks_preprocessing.discovery import (
@@ -59,22 +60,6 @@ from morphobricks_preprocessing.discovery import (
 # mask role, not a guessed object name.
 DEFAULT_OBJECT_SET = "mask"
 _OBJECT_SET_PATTERN = re.compile(r"[A-Za-z0-9._-]+")
-
-
-def identity_text(value, name: str) -> str:
-    """Return a label or ``position_id`` unchanged if every brick can use it as an identity, else raise.
-
-    The preprocessing brick's ``check_identity_text`` (owner decision D-e): text (never
-    converted, a number ``7`` is not the label ``"7"``, D85) without leading or trailing
-    whitespace, and not ``""``, ``NA``, ``nan``, ``none``, ``null``, ``n/a`` or ``<NA>`` in any
-    case, which table readers read as missing.
-
-    Raises
-    ------
-    morphobricks_preprocessing.IdentityError
-        (a ``ValueError``) naming *name* and the value.
-    """
-    return check_identity_text(value, name)
 
 
 def validate_object_set(value, *, name: str = "common.object_set") -> None:
@@ -125,7 +110,7 @@ def resolve_position_id(labels, meta, *, image_index=None) -> str:
     Raises
     ------
     ValueError
-        If a given ``position_id`` is not an identity text (``identity_text``; it is never
+        If a given ``position_id`` is not an identity text (``check_identity_text``; it is never
         coerced), or
         if neither a ``position_id`` nor an ``image_file`` is given: an
         in-memory image has no identity of its own, and its place in the run
@@ -238,14 +223,9 @@ def patch_token(patch) -> str:
     raise ValueError(f"Unknown patch mode {patch.mode!r} of a patch; cannot build its patch_id.")
 
 
-def _fov_key(patch) -> list[str]:
-    """The patch's FOV key (``FOV_KEY``: condition, biological and technical repeat, position_id, D85)."""
-    return [check_identity_text(getattr(patch, name), f"the patch's {name}") for name in FOV_KEY]
-
-
 def build_patch_id(patch) -> str:
     """The ``patch_id`` of *patch* from its identity fields, without the random draw number."""
-    levels = _fov_key(patch)
+    levels = [check_identity_text(getattr(patch, name), f"the patch's {name}") for name in FOV_KEY]
     if patch.mode == "cell":
         levels.append(patch.object_set or DEFAULT_OBJECT_SET)
     if patch.t is not None:
@@ -260,11 +240,7 @@ def build_patch_id(patch) -> str:
 
 def parent_patch_id(patch) -> str:
     """The ``patch_id`` of a whole-FOV square's parent, from the square's own fields."""
-    levels = _fov_key(patch)
-    levels += [f"t{patch.t:04d}"] if patch.t is not None else []
-    levels += [f"z{patch.z0:03d}"] if patch.z0 is not None else []
-    levels += [f"c{patch.c}"] if patch.c is not None else []
-    return "/".join([*levels, "whole_fov"])
+    return build_patch_id(replace(patch, mode="whole_fov"))
 
 
 def assign_patch_ids(patches) -> None:

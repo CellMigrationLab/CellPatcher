@@ -69,7 +69,6 @@ class ConditionRepeatFolder:
     condition: str
     biological_repeat: str
     image_folder: Path
-    mask_folder: Path | None = None
     technical_repeat: str = SINGLE_TECHNICAL_REPEAT_LABEL
 
     @property
@@ -250,9 +249,10 @@ def read_ome_zarr(path) -> tuple[np.ndarray, str]:
         more than one image (several positions, series or wells), which is
         an error as in the preprocessing brick.
     """
-    from cellpatcher.statistics import INSTALL_COMMAND, PreprocessingUnavailableError, _preprocessing
+    import morphobricks_preprocessing as mbp
 
-    mbp = _preprocessing()
+    from cellpatcher.statistics import INSTALL_COMMAND, PreprocessingUnavailableError
+
     path = Path(path).expanduser()
     if not path.is_dir():
         raise ValueError(f"OME-Zarr image does not exist: {path}")

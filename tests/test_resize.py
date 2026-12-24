@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 from scipy.ndimage import zoom
 
-from cellpatcher.resize import normalize_output_size, resize_patch, resize_patches
+from cellpatcher.resize import normalize_output_size, resize_patch
 
 
 def test_normalize_output_size_none():
@@ -54,13 +54,6 @@ def test_resize_patch_resizes_zyx_preserves_z():
     assert out.shape == (4, 9, 7)
 
 
-def test_resize_patches_returns_list():
-    arrs = [np.zeros((4, 4)), np.zeros((4, 4))]
-    out = resize_patches(arrs, axes="YX", output_size=2, order=0)
-    assert isinstance(out, list)
-    assert [a.shape for a in out] == [(2, 2), (2, 2)]
-
-
 def test_resize_patch_invalid_axes_raises():
     arr = np.zeros((5, 5))
     with pytest.raises(ValueError):
@@ -95,10 +88,6 @@ def test_resize_patch_invalid_order_raises():
     arr = np.zeros((4, 4))
     with pytest.raises(ValueError, match="order"):
         resize_patch(arr, axes="YX", output_size=8, order=-1)
-
-
-def test_resize_patches_empty_list_returns_empty():
-    assert resize_patches([], axes="YX", output_size=4, order=0) == []
 
 
 def test_resize_patch_output_size_tuple():

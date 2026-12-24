@@ -50,6 +50,8 @@ from collections.abc import Mapping
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
+import morphobricks_normalization as mbn
+import morphobricks_preprocessing
 import numpy as np
 from morphobricks_normalization.records import SINGLE
 
@@ -57,26 +59,15 @@ from cellpatcher.axes import normalize_axes
 from cellpatcher.discards import NO_FINITE_PIXELS, ZERO_INTENSITY_SPREAD, discard_message
 from cellpatcher.masking import _label_to_2d
 from cellpatcher.object_geometry import box_slices
-from cellpatcher.patch_normalization import (
-    PatchNormalization,
-    image_channel_ids,
-)
-from cellpatcher.patch_normalization import (
-    normalization_fields as normalization_fields,
-)
-from cellpatcher.patch_normalization import (
-    parameters_from_row as parameters_from_row,
-)
+from cellpatcher.patch_normalization import PatchNormalization, image_channel_ids
 from cellpatcher.run_open import check_image_type, settings_statistics
 from cellpatcher.scope_check import group_failures, refuse_unnamed_channels
 from cellpatcher.statistics import (
     PlaneStatistics,
     PreprocessingCheckError,
     SourcePlane,
-    _preprocessing,
     check_images,
     check_planes,
-    require_normalization,
 )
 
 if TYPE_CHECKING:
@@ -101,9 +92,6 @@ def validate_normalization(config) -> None:
 
     Raises
     ------
-    cellpatcher.statistics.PreprocessingUnavailableError
-        If normalization is enabled and the installed bricks read other
-        file versions than this CellPatcher.
     ValueError
         If a CSV scope has no ``plane_histograms``, a ``"mask"``/``"bbox"``
         patch region is used outside ``cell`` mode, or ``"rgb"`` images are
@@ -112,7 +100,6 @@ def validate_normalization(config) -> None:
     settings = config.normalization
     if not settings.enabled:
         return
-    _preprocessing()
     if settings.image_type == "rgb" and config.extraction.split_channels is not False:
         raise ValueError(
             "normalization.image_type='rgb' normalizes the R, G and B channels together and keeps them in one "
@@ -179,7 +166,7 @@ def normalization_inputs(config: CellPatcherConfig) -> dict | None:
         "schema_version": manifest.schema_version,
         "manifest_used": True,
         "manifest_version": manifest.manifest_version,
-        "preprocessing_version": _preprocessing().__version__,
+        "preprocessing_version": morphobricks_preprocessing.__version__,
     }
     if settings.scope == "biological_repeat":
         run_repeat_groups(statistics)
@@ -189,7 +176,6 @@ def normalization_inputs(config: CellPatcherConfig) -> dict | None:
 
 def fit_settings(settings):
     """The normalization brick's ``NormalizationSettings`` for ``config.normalization``."""
-    mbn = require_normalization()
     return mbn.NormalizationSettings(
         image_type=settings.image_type,
         method=settings.method,
@@ -207,7 +193,7 @@ def run_settings(config) -> dict | None:
     ``NormalizationSettings.to_settings()["common"]`` (normalization v0.10.0 removed ``to_dict``), the
     settings a run-level fit records too (preprocessing's ``ScalingFit.record``). Records written by
     ``to_dict`` before (only the keys that apply, and ``library_version``) stay readable
-    (:func:`parameters_from_row`, normalization's ``load_settings``).
+    (:func:`~cellpatcher.patch_normalization.parameters_from_row`, normalization's ``load_settings``).
     """
     settings = config.normalization
     if not settings.enabled:
@@ -237,7 +223,7 @@ def group_parameters(config) -> list[dict]:
     for key in normalizer._index:  # sorted by the brick's scope_groups
         records = normalizer._index[key]
         result = normalizer._group_parameters(key)
-        group = normalizer._mbn.group_name(key)
+        group = mbn.group_name(key)
         t = key[1] if normalizer.settings.per_time_point else None
         for channel in sorted({channel for record in records for channel in record.channels}):
             row = {"group": group, "channel": channel, "t": t, "planes": len(records)}
@@ -274,7 +260,6 @@ class Normalizer:
         self.statistics = statistics
         self.repeat_groups = repeat_groups
         self.region = resolved_patch_region(config)
-        self._mbn = require_normalization()
         self._fit_settings = fit_settings(self.settings)
         self._index: dict[tuple, list] | None = None
         self._groups: dict[tuple, object] = {}
@@ -307,10 +292,11 @@ class Normalizer:
             )
             if settings.scope == "biological_repeat":
                 groups = run_repeat_groups(statistics)
-        mbn = require_normalization()
-        for issue in mbn.check_settings(fit_settings(settings), statistics_file=statistics is not None):
-            warnings.warn(issue.message, NormalizationWarning, stacklevel=2)
         normalizer = cls(config, statistics, groups)
+        for issue in mbn.check_settings(
+            normalizer._fit_settings, statistics_file=statistics is not None
+        ):
+            warnings.warn(issue.message, NormalizationWarning, stacklevel=2)
         if groups is not None:
             normalizer._ensure_index()
         return normalizer
@@ -438,7 +424,7 @@ class Normalizer:
             if isinstance(result, str):
                 failures.append(result)
                 continue
-            group = self._mbn.group_name(key)
+            group = mbn.group_name(key)
             order = tuple(record.channel for record in channel_records)  # the image's C order, by its rows' IDs
             parameters = replace(result.select(order), scope=level, group=group)
             normalization = PatchNormalization(parameters, order)
@@ -473,23 +459,23 @@ class Normalizer:
     def _ensure_index(self) -> None:
         """Group every CSV row (an XYC plane) with the brick's ``scope_groups``, once; warn about its issues."""
         if self._index is None:
-            groups, issues = self._mbn.scope_groups(self.statistics.records, self._fit_settings, self.repeat_groups)
+            groups, issues = mbn.scope_groups(self.statistics.records, self._fit_settings, self.repeat_groups)
             for issue in issues:
                 warnings.warn(issue.message, NormalizationWarning, stacklevel=3)
             self._index = groups
 
     def _group_key(self, record) -> tuple:
-        return self._mbn.group_key(record, self._fit_settings, self.repeat_groups)
+        return mbn.group_key(record, self._fit_settings, self.repeat_groups)
 
     def _group_parameters(self, key):
         """The brick ``Parameters`` of a group (every channel), or a failure description."""
         self._ensure_index()
-        name = self._mbn.group_name(key)
+        name = mbn.group_name(key)
         try:
-            return self._mbn.fit(self._index[key], self._fit_settings)
-        except self._mbn.NoValidPixelsError as exc:
+            return mbn.fit(self._index[key], self._fit_settings)
+        except mbn.NoValidPixelsError as exc:
             return f"{name}: no finite pixels ({exc})"
-        except self._mbn.ChannelScopeIncompleteError as exc:
+        except mbn.ChannelScopeIncompleteError as exc:
             # A channel only some planes of the group have: refused (Spec A_SCOPE_INCOMPLETE), unless the
             # user opts in with normalization.partial_channels="planes_with_channel" (pooled over those planes).
             return f"{name}: {exc}"
@@ -527,8 +513,8 @@ class Normalizer:
                     continue
                 values = np.stack([pixels[region] for pixels in channels])
                 try:
-                    parameters = self._mbn.fit(values, self._fit_settings, channel_axis=0, channels=order)
-                except self._mbn.NoValidPixelsError:
+                    parameters = mbn.fit(values, self._fit_settings, channel_axis=0, channels=order)
+                except mbn.NoValidPixelsError:
                     discarded.append(f"{_describe(patch)}: no finite pixels in the region")
                     self.discarded[id(patch)] = NO_FINITE_PIXELS
                     continue

@@ -315,7 +315,7 @@ def run_folder(
     FitError
         ``FIT_NO_OBJECT``: ``cell.patch_size = "auto"`` and no plane holds an object the run keeps.
     """
-    from morphobricks_preprocessing import reuse_or_refuse
+    from morphobricks_preprocessing import EntryResult, reuse_or_refuse
 
     from cellpatcher.run_request import SUPPORTED_RESOLVER_VERSIONS
 
@@ -323,8 +323,10 @@ def run_folder(
     found = reuse_or_refuse(  # step 6
         prepared.target, prepared.record, supported_resolver_versions=SUPPORTED_RESOLVER_VERSIONS
     )
-    if found is not None or check:
-        return found if found is not None else _checked_result(prepared.target, prepared.record)
+    if found is not None:
+        return found
+    if check:  # it passed: the output it would write
+        return EntryResult(prepared.target, False, prepared.record)
     return _compute(prepared, progress)
 
 
@@ -393,7 +395,10 @@ def _prepare(
         settings=_settings_part(entry, fit),
         outputs={},
         execution={"failed_images": []},  # the route stops at a failing image: a written output has none
-        locations={"experiment_root": str(inputs.experiment_root), "masks_root": _text(inputs.masks_root)},
+        locations={
+            "experiment_root": str(inputs.experiment_root),
+            "masks_root": None if inputs.masks_root is None else str(inputs.masks_root),
+        },
     )
     return _Prepared(inputs, entry, config, target, record, fit)
 
@@ -432,17 +437,6 @@ def _recorded_mode(recorded: Mapping[str, object]) -> str:
             "Write a settings file with cellpatcher settings -o FILE and give it instead.",
         )])
     return str(recorded["common.mode"])
-
-
-def _text(path: Path | None) -> str | None:
-    return None if path is None else str(path)
-
-
-def _checked_result(target: Path, record: Mapping) -> EntryResult:
-    """Return what a check that passed reports: the output it would write, not reused."""
-    from morphobricks_preprocessing import EntryResult
-
-    return EntryResult(target, False, record)
 
 
 def _compute(prepared: _Prepared, progress: Callable | None) -> EntryResult:

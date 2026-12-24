@@ -15,7 +15,7 @@ from cellpatcher.config import CellPatcherConfig, GridConfig, NormalizationConfi
 from cellpatcher.delivery import iter_exported_patches, iter_patch_arrays
 from cellpatcher.orchestration import patch_run
 from cellpatcher.pipeline import RUN_CONFIG_FILENAME, run_patching
-from cellpatcher.run_open import recorded_image_type
+from cellpatcher.run_open import load_plane_statistics, run_image_type
 from cellpatcher.statistics import PreprocessingCheckError
 from tests.helpers import as_file_run, load_run_config, passed_on, run_described
 
@@ -277,6 +277,11 @@ def test_the_declared_image_type_wins_and_a_contradicting_setting_is_refused(tmp
     assert "normalization.image_type is 'rgb'" in text
 
 
+def _declared_type(plane_histograms, manifest=None):
+    """The image type the run of *plane_histograms* declares."""
+    return run_image_type(load_plane_statistics(plane_histograms, manifest).inputs)
+
+
 def test_the_declared_rgb_type_of_v28_is_read_through_run_inputs(tmp_path):
     # CP-4: Spec v28 declares two rgb units; every position gives Fov.image_type "rgb", and an rgb
     # setting normalizes them as RGB (one offset and scale for R, G and B).
@@ -286,7 +291,7 @@ def test_the_declared_rgb_type_of_v28_is_read_through_run_inputs(tmp_path):
 
     run = make_described_run(tmp_path / "v28", _fixture("v28"))
     csv_path = run.output / "plane_histograms.parquet"
-    assert recorded_image_type(csv_path) == "rgb"
+    assert _declared_type(csv_path) == "rgb"
     results = patch_run(run.experiment, config=as_file_run(_config(csv_path, scope="fov")))
     patches = [patch for patch in results.patches]
     assert patches and {patch.normalization_parameters.method for patch in patches} == {"rgb percentile 1-99.8"}
@@ -297,7 +302,7 @@ def test_the_declared_rgb_type_of_v28_is_read_through_run_inputs(tmp_path):
         patch_run(run.experiment, config=fluorescence)
 
 
-def test_recorded_image_type_is_read_through_run_inputs(tmp_path):
+def test_the_image_type_of_a_run_is_read_through_run_inputs(tmp_path):
     # CP-1: the image type is the run's, read through RunInputs. Before, any manifest could be
     # named for any table, and a table without a manifest gave None. CP-4: it is the type the
     # description declares (Fov.image_type), an ordinary channel unit giving "fluorescence".
@@ -308,14 +313,14 @@ def test_recorded_image_type_is_read_through_run_inputs(tmp_path):
     _write_tiff(stack / "img0.tif", _rgb_images(1)[0], rgb=False)
     channels_csv = _preprocess(stack, tmp_path / "channels", image_type=None)
 
-    assert recorded_image_type(rgb_csv) == "rgb"
-    assert recorded_image_type(rgb_csv, rgb_csv.parent / "run_manifest.json") == "rgb"
-    assert recorded_image_type(channels_csv) == "fluorescence"
+    assert _declared_type(rgb_csv) == "rgb"
+    assert _declared_type(rgb_csv, rgb_csv.parent / "run_manifest.json") == "rgb"
+    assert _declared_type(channels_csv) == "fluorescence"
     with pytest.raises(PreprocessingCheckError, match="normalization.manifest names"):
-        recorded_image_type(channels_csv, rgb_csv.parent / "run_manifest.json")
+        _declared_type(channels_csv, rgb_csv.parent / "run_manifest.json")
     lone = tmp_path / "lone" / "plane_histograms.parquet"
     lone.parent.mkdir()
     lone.write_bytes(rgb_csv.read_bytes())
     with pytest.raises(PreprocessingCheckError) as refused:
-        recorded_image_type(lone)
+        _declared_type(lone)
     passed_on(refused, "RUN_FOLDER_NOT_A_RUN", (str(lone.parent),))

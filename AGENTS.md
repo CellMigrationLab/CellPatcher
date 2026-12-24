@@ -534,7 +534,7 @@ bricks (core dependencies, pinned tags in `setup.py`), CellPatcher:
   never by position.
 
 The notebook offers all of these, with the image type taken from the
-run's description by `run_open.recorded_image_type` (follow-up C4; `Fov.image_type` since CP-4). In summary:
+run's description by `run_open.run_image_type` (follow-up C4; `Fov.image_type` since CP-4). In summary:
 
 - **Inputs:** CellPatcher reads
   `plane_histograms.parquet` from

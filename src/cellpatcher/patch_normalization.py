@@ -18,20 +18,17 @@ from morphobricks_normalization.channels import check_channel_ids
 from morphobricks_normalization.rgb import RGB_CHANNELS
 
 from cellpatcher.axes import normalize_axes
+from cellpatcher.types import CHANNEL_SEPARATOR, NORMALIZATION_CHANNELS_COLUMN
 
 if TYPE_CHECKING:
     from cellpatcher.types import PatchRegion
-
-NORMALIZATION_CHANNELS_COLUMN = "normalization_channels"
-"""The ``patches.csv`` column of a patch's channel IDs in its C order, ``;``-separated (the parameters' are sorted)."""
-
 
 def channel_order_from_row(row: Mapping) -> tuple[str, ...] | None:
     """Return a ``patches.csv`` row's channel IDs in its C order (``normalization_channels``); None if blank."""
     text = row.get(NORMALIZATION_CHANNELS_COLUMN)
     if text in (None, ""):
         return None
-    return tuple(str(text).split(";"))
+    return tuple(str(text).split(CHANNEL_SEPARATOR))
 
 
 def refuse_earlier_parameter_row(row: Mapping) -> bool:

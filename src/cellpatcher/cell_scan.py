@@ -98,8 +98,6 @@ def _prepare_labeled_plane(labels, config: CellConfig, mask_axes: str, image_id:
     strategy = CellSegmentationStrategy(config=config, mask_axes=mask_axes)
     selected = strategy._select_label_plane(labels, image_id=image_id)
 
-    if selected.ndim != 2:
-        raise ValueError("Selected labels must be 2D after channel selection.")
     if selected.size == 0:
         raise ValueError("labels must not be empty.")
 

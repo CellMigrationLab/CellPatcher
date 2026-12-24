@@ -63,21 +63,18 @@ def load_plane_statistics(
         If the table or manifest is not the run's own, ``RunInputs`` refuses
         the run, or the table cannot be read, has no rows or duplicate planes.
     """
+    from morphobricks_normalization import OUTPUT_FILENAME
     from morphobricks_preprocessing import MANIFEST_FILENAME
-
-    from cellpatcher.statistics import require_normalization
-
-    mbn = require_normalization()
 
     csv_path = Path(plane_histograms).expanduser()
     if not csv_path.is_file():
         raise FileNotFoundError(
             f"The plane histogram table {csv_path} does not exist. Give the path of the "
-            f"{mbn.OUTPUT_FILENAME} written by the preprocessing brick, or run the preprocessing "
+            f"{OUTPUT_FILENAME} written by the preprocessing brick, or run the preprocessing "
             "brick on this experiment first."
         )
     folder = csv_path.parent
-    _refuse_other_file("normalization.plane_histograms", csv_path, folder / mbn.OUTPUT_FILENAME)
+    _refuse_other_file("normalization.plane_histograms", csv_path, folder / OUTPUT_FILENAME)
     if manifest is not None:
         _refuse_other_file("normalization.manifest", Path(manifest).expanduser(), folder / MANIFEST_FILENAME)
     return statistics_of(open_run(folder, experiment_root=experiment_root, masks_root=masks_root))
@@ -130,13 +127,12 @@ def statistics_of(inputs: RunInputs) -> PlaneStatistics:
     PreprocessingCheckError
         If the table has no rows, or several rows for one plane.
     """
+    from morphobricks_normalization import OUTPUT_FILENAME
     from morphobricks_preprocessing import MANIFEST_FILENAME
 
-    from cellpatcher.statistics import PlaneStatistics, require_normalization
+    from cellpatcher.statistics import PlaneStatistics
 
-    mbn = require_normalization()
-
-    csv_path = inputs.output_folder / mbn.OUTPUT_FILENAME
+    csv_path = inputs.output_folder / OUTPUT_FILENAME
     records = inputs.histograms()
     _refuse_table_rows(csv_path, records)
     return PlaneStatistics(
@@ -226,7 +222,7 @@ def _refusal_issues(exc: Exception, folder: Path) -> list[ValidationIssue]:
     is passed on the same way, naming the run folder (issue #144): ``A_DESCRIPTION_REQUIRED`` (a run
     without a published description, Spec ADR 0002 AR10), ``A_DRAFT_REFUSED`` (an unconfirmed
     repeat), ``masks_folder_not_found``, ``manifest_section_digest_mismatch``, ... A refusal without
-    one, and a missing zarr package (CellPatcher's own extra to install), is :func:`_refusal_issue`'s.
+    one, and a missing zarr package (CellPatcher's own extra to install), gets CellPatcher's advice.
     """
     from morphobricks_preprocessing import (
         MANIFEST_FILENAME,
@@ -245,43 +241,27 @@ def _refusal_issues(exc: Exception, folder: Path) -> list[ValidationIssue]:
     code = getattr(exc, "code", None)  # a ManifestFormatError has none
     if code is not None and not _zarr_is_missing(exc):
         return [error(code, str(exc), [str(folder)])]
-    if not (folder / MANIFEST_FILENAME).exists():  # the manifest went away while this call read the run
-        return [error(
-            "preprocessing_run_refused",
-            f"The preprocessing run in {folder} cannot be used: {exc}",
-            [str(folder)],
-            "Give CellPatcher the output folder of a preprocessing run that was written (it holds "
-            "run_manifest.json), or run preprocessing on the experiment first.",
-        )]
-    return [_refusal_issue(exc, folder)]
-
-
-def _refusal_issue(exc: Exception, folder: Path) -> ValidationIssue:
-    """Return the issue for any other refusal of the run in *folder*, by its reason.
-
-    A run with OME-Zarr images when the zarr package is missing is an install problem, not a folder
-    state (Spec ADR 0007): its message says what to install. Every other refusal (one of
-    preprocessing's without a code passed on unchanged, or CellPatcher's own when the run's manifest
-    changed while this call read it) gets the generic advice.
-    """
-    from morphobricks_preprocessing.validation import error
-
-    if _zarr_is_missing(exc):
-        return error(
-            "zarr_extra_missing",
-            f"The preprocessing run in {folder} cannot be used: {exc}",
-            [str(folder)],
-            'Install CellPatcher with its zarr extra (pip install "cellpatcher[zarr]"; the notebook installs it '
-            "on Colab), then run CellPatcher again.",
-        )
-    return error(
-        "preprocessing_run_refused",
-        f"The preprocessing run in {folder} cannot be used: {exc}",
-        [str(folder)],
+    # A run with OME-Zarr images when the zarr package is missing is an install problem, not a folder
+    # state (Spec ADR 0007). The generic advice is for a refusal of preprocessing's without a code, or
+    # CellPatcher's own when the run's manifest changed while this call read it.
+    kind = "preprocessing_run_refused"
+    action = (
         "Run preprocessing again on the experiment as it is now and give CellPatcher that run. For an "
         "experiment only moved or copied since its run, give CellPatcher the experiment and masks "
-        "folder where they are now (the image folder or root, and mask_folder_path or mask_root_path).",
+        "folder where they are now (the image folder or root, and mask_folder_path or mask_root_path)."
     )
+    if not (folder / MANIFEST_FILENAME).exists():  # the manifest went away while this call read the run
+        action = (
+            "Give CellPatcher the output folder of a preprocessing run that was written (it holds "
+            "run_manifest.json), or run preprocessing on the experiment first."
+        )
+    elif _zarr_is_missing(exc):
+        kind = "zarr_extra_missing"
+        action = (
+            'Install CellPatcher with its zarr extra (pip install "cellpatcher[zarr]"; the notebook installs it '
+            "on Colab), then run CellPatcher again."
+        )
+    return [error(kind, f"The preprocessing run in {folder} cannot be used: {exc}", [str(folder)], action)]
 
 
 def _zarr_is_missing(exc: Exception) -> bool:
@@ -513,41 +493,3 @@ def check_image_type(settings: NormalizationConfig, inputs: RunInputs) -> None:
             "preprocessing again if the description is wrong.",
         )
     ])
-
-
-def recorded_image_type(
-    plane_histograms: str | os.PathLike,
-    manifest: str | os.PathLike | None = None,
-    *,
-    experiment_root: str | os.PathLike | None = None,
-    masks_root: str | os.PathLike | None = None,
-) -> str:
-    """Return the image type the run's description declares, read through ``RunInputs`` (``Fov.image_type``).
-
-    ``normalization.image_type`` must equal it (normalization brick decision
-    N34; the declared type wins, a contradicting setting is refused). The run is
-    opened as :func:`load_plane_statistics` opens it.
-
-    Parameters
-    ----------
-    plane_histograms
-        Path of the run's ``plane_histograms.parquet``.
-    manifest
-        Path of its ``run_manifest.json``, or None; only the run's own.
-    experiment_root, masks_root
-        As in :func:`load_plane_statistics`.
-
-    Returns
-    -------
-    str
-        ``"fluorescence"`` (the description's ordinary channel units) or ``"rgb"``.
-
-    Raises
-    ------
-    FileNotFoundError
-        If the table does not exist.
-    PreprocessingCheckError
-        As :func:`load_plane_statistics` and :func:`run_image_type`.
-    """
-    statistics = load_plane_statistics(plane_histograms, manifest, experiment_root=experiment_root, masks_root=masks_root)
-    return run_image_type(statistics.inputs)

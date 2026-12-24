@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Mapping
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
+import morphobricks_preprocessing
 import numpy as np
+from morphobricks_preprocessing.discovery import check_identity_text
 
 from cellpatcher.axes import normalize_axes, refuse_unsupported_inputs, require_spatial_axes
 from cellpatcher.config import CellPatcherConfig
@@ -19,7 +22,6 @@ from cellpatcher.ids import (
     assign_patch_ids,
     check_run_identity_case,
     check_unique_position,
-    identity_text,
     plane_index,
     random_seed,
     resolve_object_set,
@@ -38,8 +40,7 @@ from cellpatcher.run_config_file import run_config_data, write_run_config
 from cellpatcher.run_open import image_type_of
 from cellpatcher.run_session import one_session
 from cellpatcher.setting_checks import check_run_settings
-from cellpatcher.statistics import _preprocessing
-from cellpatcher.strategies.base import _spatial_shape_from_axes
+from cellpatcher.strategies.base import BasePatchStrategy, _spatial_shape_from_axes
 from cellpatcher.strategies.cell import CellSegmentationStrategy
 from cellpatcher.strategies.grid import GridStrategy
 from cellpatcher.strategies.random import RandomPatchStrategy
@@ -56,7 +57,7 @@ LABEL_KEYS = ("condition", "biological_repeat", "technical_repeat")  # an image_
 def _run_labels(config: CellPatcherConfig) -> tuple[str, str, str]:
     # A missing label is "single", as for a missing folder level (AGENTS.md
     # §5), also when a config or an older run_config.json sets it to None.
-    # A given label is text, used unchanged (identity_text: never converted, D85).
+    # A given label is text, used unchanged (check_identity_text: never converted, D85).
     common = config.common
     labels = []
     for name, single in (
@@ -65,7 +66,7 @@ def _run_labels(config: CellPatcherConfig) -> tuple[str, str, str]:
         ("technical_repeat", SINGLE_TECHNICAL_REPEAT_LABEL),
     ):
         value = getattr(common, name)
-        labels.append(single if value is None else identity_text(value, f"common.{name}"))
+        labels.append(single if value is None else check_identity_text(value, f"common.{name}"))
     return tuple(labels)
 
 
@@ -89,7 +90,7 @@ def _stamp_run_context(config: CellPatcherConfig, patches: list[PatchRegion]) ->
         patch.technical_repeat = technical_repeat
 
 
-def _stamp_image_metadata(image_list, image_metadata, patches: list[PatchRegion]) -> None:
+def _stamp_image_metadata(image_metadata, patches: list[PatchRegion]) -> None:
     """Stamp per-image provenance: plane selection and source filenames.
 
     *image_metadata* is one dict per image. Plane-selection keys (``"t"``,
@@ -105,16 +106,9 @@ def _stamp_image_metadata(image_list, image_metadata, patches: list[PatchRegion]
     root; a file run supplies these from the run folder. ``"object_set"``
     names the mask of a ``cell``-mode patch (ignored in other modes).
     """
-    if image_metadata is None:
-        return
-    if len(image_metadata) != len(image_list):
-        raise ValueError("image_metadata must have exactly one entry per image (or be None).")
-
     per_image = {f"image_{idx:04d}": meta for idx, meta in enumerate(image_metadata)}
     for patch in patches:
-        meta = per_image.get(patch.image_id)
-        if not meta:
-            continue
+        meta = per_image[patch.image_id]
         t, z, c = (plane_index(meta, axis) for axis in "tzc")
         if t is not None:
             patch.t = t
@@ -141,7 +135,7 @@ def _stamp_image_metadata(image_list, image_metadata, patches: list[PatchRegion]
 def _image_labels(config: CellPatcherConfig, meta) -> tuple[str, str, str]:
     """An image's condition, biological and technical repeat: its ``image_metadata``'s, else the config's."""
     return tuple(
-        label if meta.get(name) is None else identity_text(meta[name], f'image_metadata["{name}"]')
+        label if meta.get(name) is None else check_identity_text(meta[name], f'image_metadata["{name}"]')
         for name, label in zip(LABEL_KEYS, _run_labels(config), strict=True)
     )
 
@@ -172,27 +166,33 @@ def _check_channel_identity(config: CellPatcherConfig, meta, index: int) -> None
         )
 
 
-def _identity_metadata(config: CellPatcherConfig, image_list, image_metadata) -> list[dict]:
-    """One metadata dict per image (copies) with its ``position_id`` and, in cell mode, ``object_set``.
+def _image_identity(config: CellPatcherConfig, meta: Mapping | None, index: int, seen: dict) -> dict:
+    """Return a copy of image *index*'s metadata with its ``position_id`` and, in cell mode, ``object_set``.
 
-    Resolved once per source image, before any plane split, so every plane
-    and channel of an image shares them (:func:`cellpatcher.ids.resolve_position_id`,
-    :func:`cellpatcher.ids.resolve_object_set`); never from the image's place
-    in the run. Two images with one FOV key (case-insensitive ``position_id``) and no
-    different plane indices are refused here, before any geometry (D85).
+    Resolved once per source image, before any plane split, so every plane and channel of an
+    image shares them; never from the image's place in the run. *seen* holds the run's FOV keys
+    so far: a second image with one of them and no different plane indices is refused (D85).
     """
-    if image_metadata is not None and len(image_metadata) != len(image_list):
+    meta = dict(meta or {})
+    labels = _image_labels(config, meta)
+    meta["position_id"] = resolve_position_id(labels, meta, image_index=index)
+    check_unique_position(seen, labels, meta, index)
+    _check_channel_identity(config, meta, index)
+    if config.mode == "cell":
+        meta["object_set"] = resolve_object_set(meta, config.common)
+    return meta
+
+
+def _identity_metadata(config: CellPatcherConfig, image_list, image_metadata) -> list[dict]:
+    """One metadata dict per image (:func:`_image_identity`, and its image type), before any geometry."""
+    if image_metadata is None:
+        image_metadata = [None] * len(image_list)
+    if len(image_metadata) != len(image_list):
         raise ValueError("image_metadata must have exactly one entry per image (or be None).")
     filled = []
     seen: dict = {}
-    for index in range(len(image_list)):
-        meta = dict(image_metadata[index] or {}) if image_metadata is not None else {}
-        labels = _image_labels(config, meta)
-        meta["position_id"] = resolve_position_id(labels, meta, image_index=index)
-        check_unique_position(seen, labels, meta, index)
-        _check_channel_identity(config, meta, index)
-        if config.mode == "cell":
-            meta["object_set"] = resolve_object_set(meta, config.common)
+    for index, given in enumerate(image_metadata):
+        meta = _image_identity(config, given, index, seen)
         meta["image_type"] = image_type_of(meta.get("image_type"), config.normalization, index)
         filled.append(meta)
     check_run_identity_case(seen)
@@ -205,7 +205,6 @@ def _image_record(config: CellPatcherConfig, image_id: str, meta, image_shape=No
     Labels, provenance and ``position_id`` follow :func:`_stamp_run_context`
     and :func:`_stamp_image_metadata`, so the record joins its patches' rows.
     """
-    meta = meta or {}
     condition, biological_repeat, technical_repeat = _image_labels(config, meta)
     height = width = None
     if image_shape is not None:
@@ -231,7 +230,7 @@ def _patch_array_axes(config: CellPatcherConfig) -> str:
     return axes.replace("C", "") if config.extraction.split_channels else axes
 
 
-def _check_split_channels(config: CellPatcherConfig, image_list, image_metadata: list | None = None) -> None:
+def _check_split_channels(config: CellPatcherConfig, image_list, image_metadata: list[dict]) -> None:
     """Refuse a channel selection the images cannot give (by their channel IDs), before any patch is made.
 
     Only the image shapes are read, so an in-memory run stops before patching
@@ -245,11 +244,10 @@ def _check_split_channels(config: CellPatcherConfig, image_list, image_metadata:
             f"extraction.split_channels={config.extraction.split_channels!r} needs a 'C' axis in "
             f"common.image_axes (got '{axes}')."
         )
-    metadata = image_metadata if image_metadata is not None else [None] * len(image_list)
-    for index, (image, meta) in enumerate(zip(image_list, metadata, strict=True)):
+    for index, (image, meta) in enumerate(zip(image_list, image_metadata, strict=True)):
         normalize_axes(axes, ndim=len(image.shape))
         try:
-            config.extraction.split_channel_indices((meta or {}).get("channel_ids"), int(image.shape[axes.index("C")]))
+            config.extraction.split_channel_indices(meta.get("channel_ids"), int(image.shape[axes.index("C")]))
         except ValueError as exc:
             raise ValueError(f"Image {index} of the run: {exc}") from None
 
@@ -261,11 +259,10 @@ def _split_channel_patches(config: CellPatcherConfig, image_list, patches: list[
     channel index (a ``c<index>`` level of its ``patch_id``, :mod:`cellpatcher.ids`). ``split_channels=True`` selects
     every channel, a list of channel IDs those channels, by the image's own IDs.
     """
-    _check_split_channels(config, image_list, meta)
     channel_axis = normalize_axes(config.common.image_axes).index("C")
     indices = config.extraction.split_channel_indices
     selected = {  # each image's C indices of the selected channels, by its own channel IDs
-        f"image_{i:04d}": indices((data or {}).get("channel_ids"), image.shape[channel_axis])
+        f"image_{i:04d}": indices(data.get("channel_ids"), image.shape[channel_axis])
         for i, (image, data) in enumerate(zip(image_list, meta, strict=True))
     }
 
@@ -384,8 +381,6 @@ def _apply_filters(config: CellPatcherConfig, image_list, patches: list[PatchReg
     image_lookup = {f"image_{idx:04d}": image for idx, image in enumerate(image_list)}
     grouped: dict[str, list[PatchRegion]] = {}
     for patch in patches:
-        if patch.image_id is None or patch.image_id not in image_lookup:
-            raise ValueError(f"Unknown image_id for filtering: {patch.image_id}")
         grouped.setdefault(patch.image_id, []).append(patch)
 
     kept = []
@@ -419,20 +414,11 @@ def _maybe_extract_arrays(
     if config.extraction.apply_mask:
         if config.mode != "cell":
             raise ValueError("extraction.apply_mask=True is only supported in mode='cell'.")
-        if masks is None:
-            raise ValueError("extraction.apply_mask=True requires masks to be provided.")
-        if any(mask is None for mask in masks):
-            raise ValueError("extraction.apply_mask=True requires one non-None mask per image.")
-        if len(masks) != len(image_list):
-            raise ValueError("Number of images and masks must match when extraction.apply_mask=True.")
         mask_lookup = {f"image_{idx:04d}": mask for idx, mask in enumerate(masks)}
 
     # One patch at a time, through the one implementation every delivery uses (delivery.finish_patch);
     # in image order, as the patches are numbered.
     order = sorted(range(len(patches)), key=lambda index: patches[index].image_id)
-    for patch in patches:
-        if patch.image_id is None or patch.image_id not in image_lookup:
-            raise ValueError(f"Unknown image_id for extraction: {patch.image_id}")
     extracted = []
     for index in order:
         patch = patches[index]
@@ -482,7 +468,7 @@ def _check_eager_memory(config: CellPatcherConfig, image_list, patches) -> None:
         estimate += others * height * width * np.dtype(np.float32).itemsize
     held = _EAGER_BYTES_HELD.get()
     if held + estimate > settings.memory_limit:
-        format_bytes = _preprocessing().planes.format_bytes
+        format_bytes = morphobricks_preprocessing.planes.format_bytes
         raise ValueError(
             f"Keeping the normalized patches in memory needs about {format_bytes(held + estimate)}, more than "
             f"normalization.memory_limit ({format_bytes(settings.memory_limit)}). Use "
@@ -496,26 +482,22 @@ def _normalize(config: CellPatcherConfig, image_list, masks, image_metadata, pat
     normalizer = Normalizer.for_config(config)
     if normalizer is None:
         return None, []
-    metadata = [dict(meta or {}) for meta in image_metadata] if image_metadata is not None else [{} for _ in image_list]
-    labels = [_image_labels(config, meta) for meta in metadata]
+    labels = [_image_labels(config, meta) for meta in image_metadata]
     mask_list = masks if masks is not None else [None] * len(image_list)
     normalizations = normalizer.normalize(
-        image_list, config.common.image_axes, mask_list, config.common.mask_axes, metadata, labels, patches
+        image_list, config.common.image_axes, mask_list, config.common.mask_axes, image_metadata, labels, patches
     )
     return normalizations, discard_records(patches, normalizer.discarded)
 
 
 def _build_result(
-    config: CellPatcherConfig, image_list, patches: list[PatchRegion], masks=None, image_metadata=None,
-    fraction_masks=None, empty_regions: set[str] | frozenset[str] = frozenset(),
+    config: CellPatcherConfig, image_list, patches: list[PatchRegion], masks, image_metadata: list[dict],
+    fraction_masks, empty_regions: set[str],
 ) -> PatchingResult:
     """Filter, stamp, normalize, extract and export the regions of *image_list* (*empty_regions*: ``empty_region``)."""
-    if image_metadata is not None and len(image_metadata) != len(image_list):
-        raise ValueError("image_metadata must have exactly one entry per image (or be None).")
-    metadata = image_metadata if image_metadata is not None else [None] * len(image_list)
     records = [
         _image_record(config, f"image_{idx:04d}", meta, image.shape)
-        for idx, (image, meta) in enumerate(zip(image_list, metadata))
+        for idx, (image, meta) in enumerate(zip(image_list, image_metadata))
     ]
     n_regions = _count_by_image(patches)
     patches = _apply_filters(config, image_list, patches)
@@ -523,7 +505,7 @@ def _build_result(
     if fraction_masks is not None:
         stamp_mask_fractions(patches, fraction_masks)
     _stamp_run_context(config, patches)
-    _stamp_image_metadata(image_list, image_metadata, patches)
+    _stamp_image_metadata(image_metadata, patches)
     _stamp_image_size(config, image_list, patches)
     normalizations, discarded = _normalize(config, image_list, masks, image_metadata, patches)
     if normalizations is not None:
@@ -534,7 +516,7 @@ def _build_result(
     arrays = _maybe_extract_arrays(config, image_list, patches, masks=masks, normalizations=normalizations)
     if config.extraction.split_channels:
         # Split after extraction/masking/resizing so each region is cropped once; filters saw the whole region.
-        patches, arrays = _split_channel_patches(config, image_list, patches, arrays, metadata)
+        patches, arrays = _split_channel_patches(config, image_list, patches, arrays, image_metadata)
     stamp_channel_ids(image_metadata, patches, image_list, config.common.image_axes)
     _stamp_output_dimensions(config, patches, arrays)
     n_patches = _count_by_image(patches)
@@ -612,24 +594,21 @@ def _finish_result(
     )
 
 
-def _run_patching_by_plane(images, masks, config: CellPatcherConfig, image_metadata) -> PatchingResult:
+def _run_patching_by_plane(image_list, masks, config: CellPatcherConfig, image_metadata: list[dict]) -> PatchingResult:
     """:func:`run_patching` when ``z_policy``/``t_policy`` turn a Z or T axis into planes."""
-    image_list = _normalize_images(images)
     mask_list = [None] * len(image_list) if masks is None else _normalize_masks(masks)
     if len(mask_list) != len(image_list):
         raise ValueError(f"Number of images and masks must match for mode '{config.mode}'.")
-    if image_metadata is not None and len(image_metadata) != len(image_list):
-        raise ValueError("image_metadata must have exactly one entry per image (or be None).")
     common = config.common
     sources = (
         (
-            image_metadata[index] if image_metadata is not None else None,
+            meta,
             iter_image_planes(
                 image, common.image_axes, mask, common.mask_axes, common,
                 single_planes=config.normalization.enabled,
             ),
         )
-        for index, (image, mask) in enumerate(zip(image_list, mask_list))
+        for image, mask, meta in zip(image_list, mask_list, image_metadata)
     )
     return _patch_planes(config, sources)
 
@@ -656,28 +635,13 @@ def _patch_planes(config: CellPatcherConfig, sources) -> PatchingResult:
     held = 0
     seen: dict = {}
     for index, (image_meta, planes) in enumerate(sources):
-        meta = dict(image_meta or {})
-        # The image's identity, shared by all of its planes (resolved here for folder runs, whose metadata
-        # names the file; in-memory runs resolved it in run_patching before splitting), unique per source (D85).
-        labels = _image_labels(config, meta)
-        meta["position_id"] = resolve_position_id(labels, meta, image_index=index)
-        check_unique_position(seen, labels, meta, index)
-        _check_channel_identity(config, meta, index)
-        if config.mode == "cell":
-            meta["object_set"] = resolve_object_set(meta, config.common)
+        # Resolved here for file runs, whose metadata names the file; in-memory runs resolved it already.
+        meta = _image_identity(config, image_meta, index, seen)
         planes = list(planes)
-        plane_metadata = []
-        for plane in planes:
-            for axis, value in (("z", plane.z), ("t", plane.t)):
-                if value is not None and meta.get(axis) is not None:
-                    raise ValueError(
-                        f"image_metadata gives {axis}={meta[axis]} for image {index}, but "
-                        f"{axis}_policy={getattr(config.common, f'{axis}_policy')!r} also chooses its planes; "
-                        "use one or the other."
-                    )
-            plane_metadata.append({**meta, **{axis: value for axis, value in (("z", plane.z), ("t", plane.t))
-                                              if value is not None}})
-
+        plane_metadata = [
+            {**meta, **{axis: value for axis, value in (("z", plane.z), ("t", plane.t)) if value is not None}}
+            for plane in planes
+        ]
         image_id = f"image_{index:04d}"
         if not planes:
             # A Z or T axis of length 0 under a plane split (an empty axis has no plane to patch).
@@ -745,6 +709,36 @@ def _given_config(config: object, settings: object, mode: str | None) -> CellPat
     if not isinstance(config, CellPatcherConfig):
         raise TypeError("config must be a CellPatcherConfig instance.")
     return config
+
+
+def _mode_masks(mode: str, masks: object, n_images: int) -> list | None:
+    """Return the masks the mode reads, one per image; None when it reads none."""
+    if mode in {"whole_fov", "grid"} or (mode == "random" and masks is None):
+        return None
+    if masks is None:
+        raise ValueError("masks is required for mode 'cell'.")
+    if mode == "random" and n_images > 1 and not isinstance(masks, (list, tuple)):
+        raise ValueError("A single mask cannot be used with multiple images in mode 'random'.")
+    mask_list = _normalize_masks(masks)
+    if len(mask_list) != n_images:
+        raise ValueError(f"Number of images and masks must match for mode '{mode}'.")
+    return mask_list
+
+
+def _image_strategy(config: CellPatcherConfig, meta: dict) -> BasePatchStrategy:
+    """Return the strategy that patches one image (plane), *meta* holding its identity.
+
+    Random mode samples each image with a seed derived from the run seed and the image's identity, so
+    an image gets the same rectangles wherever it is in the run (:func:`cellpatcher.ids.random_seed`).
+    """
+    if config.mode == "cell":
+        return CellSegmentationStrategy(config.cell, mask_axes=config.common.mask_axes)
+    if config.mode == "grid":
+        return GridStrategy(config.grid)
+    if config.mode == "whole_fov":
+        return WholeFOVStrategy(config.whole_fov)
+    seed = random_seed(config.random.seed, meta, config.random.seed_scope, _image_labels(config, meta))
+    return RandomPatchStrategy(replace(config.random, seed=seed))
 
 
 @one_session  # the preprocessing run is opened once per call (cellpatcher.run_session)
@@ -830,14 +824,15 @@ def run_patching(
     check_run_settings(config)
     if config.normalization.enabled:
         validate_normalization(config)
-        if not splits_planes(config.common) and images is not None:
+    if images is not None:
+        images = _normalize_images(images)
+        if config.normalization.enabled and not splits_planes(config.common):
             # "keep" (the default) along a Z or T axis longer than 1 is refused
             # under normalization; plane_choices says why.
-            for image in _normalize_images(images):
+            for image in images:
                 plane_choices(image.shape, config.common.image_axes, None, None, config.common, single_planes=True)
-    if images is not None:
-        image_metadata = _identity_metadata(config, _normalize_images(images), image_metadata)  # one entry per image
-        _check_split_channels(config, _normalize_images(images), image_metadata)
+        image_metadata = _identity_metadata(config, images, image_metadata)  # one entry per image
+        _check_split_channels(config, images, image_metadata)
     check_in_memory_objects(config, masks)
     refuse_unsupported_inputs(config.common.image_axes, config.common.mask_axes, images, masks)
     if fraction_masks is not None:
@@ -845,91 +840,25 @@ def run_patching(
             raise ValueError("fraction_masks need 2-D planes; they are refused when z_policy/t_policy split planes.")
         if images is None:
             raise ValueError("fraction_masks need images.")
-        fraction_masks = check_fraction_masks(fraction_masks, _normalize_images(images), config.common.image_axes)
+        fraction_masks = check_fraction_masks(fraction_masks, images, config.common.image_axes)
+    if images is None:
+        one_plane_each = config.mode != "cell" and not splits_planes(config.common)
+        raise ValueError(
+            "images is required for mode "
+            + ("'whole_fov', 'grid', and 'random'." if one_plane_each else f"'{config.mode}'.")
+        )
     if splits_planes(config.common):
-        if images is None:
-            raise ValueError(f"images is required for mode '{config.mode}'.")
         return _run_patching_by_plane(images, masks, config, image_metadata)
 
-    if config.mode in {"whole_fov", "grid", "random"} and images is None:
-        raise ValueError("images is required for mode 'whole_fov', 'grid', and 'random'.")
-
-    if config.mode == "whole_fov":
-        strategy = WholeFOVStrategy(config.whole_fov)
-        image_list = _normalize_images(images)
-        patches: list[PatchRegion] = []
-        for idx, image in enumerate(image_list):
-            image_id = f"image_{idx:04d}"
-            patches.extend(
-                strategy.generate_regions(
-                    image_shape=image.shape, labels=None, image_id=image_id, axes=config.common.image_axes
-                )
+    mask_list = _mode_masks(config.mode, masks, len(images))
+    patches: list[PatchRegion] = []
+    for idx, (image, mask) in enumerate(zip(images, mask_list or [None] * len(images))):
+        patches.extend(
+            _image_strategy(config, image_metadata[idx]).generate_regions(
+                image_shape=image.shape, labels=mask, image_id=f"image_{idx:04d}", axes=config.common.image_axes
             )
-        return _build_result(config, image_list, patches, masks=None, image_metadata=image_metadata, fraction_masks=fraction_masks)
-
-    if config.mode == "grid":
-        strategy = GridStrategy(config.grid)
-        image_list = _normalize_images(images)
-        patches: list[PatchRegion] = []
-        for idx, image in enumerate(image_list):
-            image_id = f"image_{idx:04d}"
-            patches.extend(
-                strategy.generate_regions(
-                    image_shape=image.shape, labels=None, image_id=image_id, axes=config.common.image_axes
-                )
-            )
-        return _build_result(config, image_list, patches, masks=None, image_metadata=image_metadata, fraction_masks=fraction_masks)
-
-    if config.mode == "cell":
-        if images is None:
-            raise ValueError("images is required for mode 'cell'.")
-        if masks is None:
-            raise ValueError("masks is required for mode 'cell'.")
-
-        image_list = _normalize_images(images)
-        mask_list = _normalize_masks(masks)
-
-        if len(image_list) != len(mask_list):
-            raise ValueError("Number of images and masks must match for mode 'cell'.")
-
-        strategy = CellSegmentationStrategy(config.cell, mask_axes=config.common.mask_axes)
-        patches: list[PatchRegion] = []
-        for idx, (image, mask) in enumerate(zip(image_list, mask_list)):
-            image_id = f"image_{idx:04d}"
-            patches.extend(
-                strategy.generate_regions(
-                    image_shape=image.shape, labels=mask, image_id=image_id, axes=config.common.image_axes
-                )
-            )
-        return _build_result(config, image_list, patches, masks=mask_list, image_metadata=image_metadata, fraction_masks=fraction_masks)
-
+        )
+    empty_regions: set[str] = set()
     if config.mode == "random":
-        image_list = _normalize_images(images)
-
-        if masks is None:
-            mask_list = [None] * len(image_list)
-        elif isinstance(masks, (list, tuple)):
-            mask_list = list(masks)
-            if len(mask_list) != len(image_list):
-                raise ValueError("Number of images and masks must match for mode 'random'.")
-        else:
-            if len(image_list) > 1:
-                raise ValueError("A single mask cannot be used with multiple images in mode 'random'.")
-            mask_list = [masks]
-
-        patches: list[PatchRegion] = []
-        # Each image (plane) is sampled with a seed derived from the run seed and its identity (position_id,
-        # t, z, c; image_metadata is filled above), so a run is deterministic, different images get different
-        # samples, and an image gets the same rectangles wherever it is in the run (cellpatcher.ids.random_seed).
-        for idx, (image, mask) in enumerate(zip(image_list, mask_list)):
-            image_id = f"image_{idx:04d}"
-            labels = _image_labels(config, image_metadata[idx])
-            seed = random_seed(config.random.seed, image_metadata[idx], config.random.seed_scope, labels)
-            strategy = RandomPatchStrategy(replace(config.random, seed=seed))
-            patches.extend(
-                strategy.generate_regions(
-                    image_shape=image.shape, labels=mask, image_id=image_id, axes=config.common.image_axes
-                )
-            )
-        empty_regions = {f"image_{i:04d}" for i in range(len(image_list))} - {p.image_id for p in patches}  # BM8
-        return _build_result(config, image_list, patches, masks=mask_list, image_metadata=image_metadata, fraction_masks=fraction_masks, empty_regions=empty_regions)
+        empty_regions = {f"image_{i:04d}" for i in range(len(images))} - {p.image_id for p in patches}  # BM8
+    return _build_result(config, images, patches, mask_list, image_metadata, fraction_masks, empty_regions)

@@ -27,7 +27,7 @@ from numpy.typing import ArrayLike
 from cellpatcher.object_geometry import object_sides
 
 if TYPE_CHECKING:
-    from morphobricks_preprocessing.run_inputs import RunInputs
+    from morphobricks_preprocessing.run_inputs import Fov, FovSelection, RunInputs
 
 FovKey = tuple[str, str, str, str]
 
@@ -269,11 +269,16 @@ def _chosen(selections: Sequence, fovs: Sequence[FovKey] | None) -> list:
     return [selection for selection in selections if selection.key in wanted]
 
 
-def _run_planes(inputs: RunInputs, selections: Sequence, object_set: str) -> Iterable[tuple[str, ArrayLike]]:
-    """Yield ``(plane text, object labels)`` of every plane of every selection, read one at a time."""
+def _selected_planes(inputs: RunInputs, selections: Sequence) -> Iterable[tuple[FovSelection, Fov, int, int]]:
+    """Yield ``(selection, its Fov, t, z)`` of every plane of every selection, in order."""
     fov_of = {fov.relative_path: fov for fov in inputs.fovs()}
     for selection in selections:
-        fov = fov_of[selection.relative_path]
-        for t, z in ((plane.t, z) for plane in selection.planes for z in plane.z):
-            text = plane_text(selection.key, *run_plane(fov, t, z))
-            yield text, inputs.read_objects(selection, object_set, t=t, z=z)
+        for plane in selection.planes:
+            for z in plane.z:
+                yield selection, fov_of[selection.relative_path], plane.t, z
+
+
+def _run_planes(inputs: RunInputs, selections: Sequence, object_set: str) -> Iterable[tuple[str, ArrayLike]]:
+    """Yield ``(plane text, object labels)`` of every plane of every selection, read one at a time."""
+    for selection, fov, t, z in _selected_planes(inputs, selections):
+        yield plane_text(selection.key, *run_plane(fov, t, z)), inputs.read_objects(selection, object_set, t=t, z=z)

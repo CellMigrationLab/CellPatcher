@@ -51,10 +51,3 @@ def resize_patch(patch, *, axes: str = "YX", output_size=None, order: int = 1):
         stacked = np.reshape(resized, (*planes.shape[:-2], *resized[0].shape))
         return np.ascontiguousarray(np.moveaxis(stacked, (-2, -1), (y_idx, x_idx)))
     return scipy_zoom(array, zoom=zoom_factors, order=order)
-
-
-def resize_patches(patches, *, axes: str = "YX", output_size=None, order: int = 1) -> list[np.ndarray]:
-    return [
-        resize_patch(p, axes=axes, output_size=output_size, order=order)
-        for p in patches
-    ]
