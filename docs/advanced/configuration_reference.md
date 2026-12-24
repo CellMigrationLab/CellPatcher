@@ -250,7 +250,7 @@ from the `axes` it is given (required for a TIFF).
 | Setting | Default | Allowed values | Description |
 |---|---|---|---|
 | `pad_mode` | `"clip"` | `clip`, `constant` | Cell patch past the image edge: keep the part inside the image (a smaller patch), or pad with `constant_values` to the full `patch_size` |
-| `constant_values` | `0.0` | a number the image type holds exactly | Fill value of `pad_mode = "constant"`. Refused, naming setting, value and type, before any patch is made, when the image type cannot hold it (on `uint16`: `-1`, `70000`, `0.5` and NaN; a float image holds NaN) |
+| `constant_values` | `0.0` | a number the image type can hold | Fill value of `pad_mode = "constant"`. Refused, naming setting, value and type, before any patch is made, when the image type cannot hold it (on `uint16`: `-1`, `70000`, `0.5` and NaN). A float image takes NaN, and rounds the value to its precision like its own pixels (on `float32`, `0.1` is written as 0.10000000149) |
 | `output_size` | off | a side in px, or `[height, width]` | Resize every patch to this size |
 | `resize_order` | `1` | integer ≥ 0 | Spline order of resizing (0 nearest, 1 bilinear, 3 bicubic) |
 | `split_channels` | `false` | `true`, `false`, a list of channel IDs | One patch per channel |
@@ -578,6 +578,9 @@ output folder; each row's `patch_file` is the path relative to `patches.csv`.
 
 One row per patch (a `PatchRegion`). The columns come in this order; a reader should select them by
 name. Columns that do not apply are empty, never left out.
+
+Names such as `01` are text in every CSV file here. Excel and a plain `pandas.read_csv` turn them into 1: read these
+columns as text, e.g. `dtype={"condition": str, "biological_repeat": str, "technical_repeat": str, "position_id": str}`.
 
 | Column | Description |
 |---|---|
