@@ -455,8 +455,8 @@ def test_a_z_stack_conversion_refusal_is_raised_with_its_message_unchanged(v08, 
 def test_the_read_guard_of_read_objects_is_raised_unchanged(tmp_path, monkeypatch):
     # R_MASK_CONTRADICTS_REPRESENTATION from label_binary (a plane holding {0, 3, 7}, stubbed: the
     # mask step refuses such a file before any run) reaches the caller as preprocessing raised it.
-    from morphobricks_preprocessing.masks.read import OpenMask
     from morphobricks_preprocessing.mask_rules import refuse_binary_values
+    from morphobricks_preprocessing.masks.read import OpenMask
 
     images, masks, output = _two_blob_run(tmp_path, "binary")
     plane = np.zeros((16, 16), np.uint8)
