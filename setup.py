@@ -39,9 +39,9 @@ setup(
         # v0.10.0 (the wave of Spec ADRs 0007, 0008, 0011 and 0012): run manifest version 6 with the
         # plane-histogram table in Parquet, the shared repeat groups, fit_scaling and border_labels.
         # Pin set P (the release candidates installed together): main after the alpha
-        # v0.12.0a1, commit 30a58a1 (it pins normalization v0.12.1), replaced by the release tag v0.12.0.
+        # v0.12.0a1, commit 81e692a (it pins normalization 6180456), replaced by the release tag v0.12.0.
         "morphobricks-preprocessing @ git+https://github.com/CellMigrationLab/"
-        "morphobricks-preprocessing@30a58a105540a3d6ffb97d768e1302532cb99c95",
+        "morphobricks-preprocessing@81e692a98acad2f5ed05c1ab07df5aed74a3efd1",
         # CellPatcher imports the normalization brick directly (plane histograms,
         # the plane table, pooling, normalization parameters, SINGLE, the scope words), so it
         # declares it (owner decision D-h; tests/test_dependency_pins.py). v0.7.0 added
@@ -52,10 +52,10 @@ setup(
         # fov. It is ahead of the tag preprocessing v0.9.1 pins (v0.8.0) until preprocessing
         # re-pins in the same ADR 0011 wave. v0.10.0 (Spec ADR 0008): plane histograms schema 6,
         # plane_histograms.parquet and its content_sha256; the tag preprocessing
-        # v0.10.0 pins. Pin set P: the tagged v0.12.1 release commit 5587318 (full commit),
-        # the one preprocessing 30a58a1 pins; it may be replaced by the tag v0.12.1.
+        # v0.10.0 pins. Pin set P: main after v0.12.1, commit 6180456 (full commit),
+        # the one preprocessing 81e692a pins; replaced by the next release tag.
         "morphobricks-normalization @ git+https://github.com/CellMigrationLab/"
-        "morphobricks-normalization.git@558731826aa9f887921547f30e0ec6295fafc9e3",
+        "morphobricks-normalization.git@618045636d2c6cbd60fda0f7fad8c79ef2f3a900",
         # plane_histograms.parquet (Spec ADR 0008 PQ8): the floor normalization requires, stated
         # explicitly as every brick that reads the plane histograms does; no upper bound.
         "pyarrow>=18",
@@ -101,7 +101,7 @@ setup(
         # is a core dependency.
         "zarr": [
             "morphobricks-preprocessing[zarr] @ git+https://github.com/CellMigrationLab/"
-            "morphobricks-preprocessing@30a58a105540a3d6ffb97d768e1302532cb99c95",
+            "morphobricks-preprocessing@81e692a98acad2f5ed05c1ab07df5aed74a3efd1",
         ],
     },
 )
