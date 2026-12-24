@@ -175,8 +175,8 @@ def test_a_key_that_moved_out_of_cell_is_refused_naming_the_line_to_move(tmp_pat
     for given in ({"cell": {key: value}}, _written(tmp_path, f"[cell]\n{key} = {json.dumps(value)}\n")):
         with pytest.raises(cp_settings.MovedSettingsError) as caught:
             cp_settings.load_settings(given)
-        assert f"cell.{key}: {key} is now in [{section}] ({section}.{key})" in str(caught.value)
-        assert f"Move the line `{key} = {json.dumps(value)}` from [cell] to [{section}]" in str(caught.value)
+        assert f"cell.{key}: {key} is now {section}.{key}" in str(caught.value)
+        assert f"Write `{key} = {json.dumps(value)}` in [{section}]" in str(caught.value)
         assert "`cellpatcher settings -o FILE` writes a new file to fill" in str(caught.value)
     with pytest.raises(cp_settings.MovedSettingsError):
         cp_settings.update_settings(cp_settings.default_settings(), {"cell": {key: value}})

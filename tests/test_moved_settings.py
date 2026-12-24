@@ -6,6 +6,7 @@ with one line per key; an earlier output's record is read under the new names.
 """
 
 import json
+import os
 
 import pytest
 from morphobricks_preprocessing import EntryError
@@ -25,8 +26,8 @@ def test_a_settings_file_of_cellpatcher_0_11_is_refused_one_line_per_moved_key(t
         run_folder(run.output, settings=old, check=True)
     lines = [line for line in str(error.value).splitlines() if "ENTRY_SETTING_INVALID: cell." in line]
     assert error.value.code == "ENTRY_SETTING_INVALID" and len(lines) == 2, str(error.value)
-    assert "Move the line `keep_border_objects = true` from [cell] to [common]" in lines[0]
-    assert 'Move the line `mask_id = "Cells"` from [cell] to [entry]' in lines[1]
+    assert "Write `keep_border_objects = true` in [common]" in lines[0]
+    assert 'Write `mask_id = "Cells"` in [entry]' in lines[1]
     assert "cellpatcher settings -o FILE" in lines[1]
 
 
@@ -36,8 +37,9 @@ def test_set_of_a_moved_key_is_refused_naming_the_set_to_write(tmp_path, capsys)
     assert main(arguments) != 0
     refusal = json.loads(capsys.readouterr().err.strip().splitlines()[-1])
     assert refusal["subjects"] == ["cell.keep_border_objects", "cell.mask_id"]
-    assert "Write --set 'common.keep_border_objects=true'" in refusal["fix"]
-    assert "Write --set 'entry.mask_id=\"Cells\"'" in refusal["fix"]
+    assert "Write --set common.keep_border_objects=true" in refusal["fix"]
+    quoted = "\"entry.mask_id='Cells'\"" if os.name == "nt" else "'entry.mask_id=\"Cells\"'"  # for this system's shell
+    assert f"Write --set {quoted} instead." in refusal["fix"]
 
 
 def test_an_earlier_outputs_settings_file_of_0_11_says_to_give_the_folder(tmp_path):

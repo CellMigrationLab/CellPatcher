@@ -1,7 +1,7 @@
 # CellPatcher's consumer manifest (MorphoBricks-Spec ADR 0009; Z-stack plan step Z6). Preprocessing reads it as
 # data (entry point group morphobricks.consumers) when a user names cellpatcher as the consumer of a run, and
-# refuses early what CellPatcher cannot take. CellPatcher's own guard (consumer_guard.py) reads the same file and
-# refuses the same runs on every route, whatever the run's consumer check says.
+# refuses early what CellPatcher cannot take. On every route that opens a run (run_open.open_run, entry._prepare)
+# CellPatcher checks this same file again (RunInputs.check_consumer_file), whatever the run's consumer check says.
 schema = "morphobricks-consumer"
 schema_version = 1
 consumer = "cellpatcher"

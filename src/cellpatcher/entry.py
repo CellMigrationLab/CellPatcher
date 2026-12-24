@@ -125,12 +125,14 @@ def given_settings(settings: str | os.PathLike | Mapping | None) -> dict:
     """
     from morphobricks_preprocessing.entry_errors import InvalidSetting, entry_setting_invalid
 
+    from cellpatcher.moved_settings import OLD_SETTINGS
     from cellpatcher.settings import MovedSettingsError, load_settings
 
     try:
         return load_settings(settings)
     except MovedSettingsError as exc:
-        raise entry_setting_invalid(_with_replay(exc.problems, settings)) from exc
+        OLD_SETTINGS.refuse(settings)  # as the file says it; an earlier output's file names its folder
+        raise entry_setting_invalid(exc.problems) from exc
     except (ValueError, TypeError, OSError) as exc:
         raise entry_setting_invalid([InvalidSetting("settings", str(exc), "Correct the settings.")]) from exc
 
@@ -148,25 +150,9 @@ def refuse_moved_changes(changes: Mapping) -> None:
     EntryError
         ``ENTRY_SETTING_INVALID`` (:mod:`cellpatcher.moved_settings`).
     """
-    from morphobricks_preprocessing.entry_errors import entry_setting_invalid
+    from cellpatcher.moved_settings import OLD_SETTINGS
 
-    from cellpatcher.moved_settings import moved_problems
-
-    problems = moved_problems(changes, command_line=True)
-    if problems:
-        raise entry_setting_invalid(problems)
-
-
-def _with_replay(problems: list, settings: object) -> list:
-    """Return the moved keys' problems, saying so when the file is an earlier output's ``settings_used.toml``."""
-    from morphobricks_preprocessing import ENTRY_FILENAME
-    from morphobricks_preprocessing.entry_errors import InvalidSetting
-
-    if isinstance(settings, Mapping) or not (Path(settings).parent / ENTRY_FILENAME).is_file():
-        return problems
-    last = problems[-1]
-    again = f" To repeat the run of {Path(settings).parent}, give that folder as the settings instead of this file."
-    return [*problems[:-1], InvalidSetting(last.key, last.reason, last.fix + again)]
+    OLD_SETTINGS.refuse(changes, command_line=True)
 
 
 def _run_sections(settings: Mapping) -> dict:
@@ -304,7 +290,7 @@ def run_folder(
         ``RunInputs.open``'s refusals, unchanged, before anything else is read.
     ConsumerDimensionsNotAllowedError
         ``R_CONSUMER_DIMENSIONS_NOT_ALLOWED``: a run with a Z-stack (CellPatcher's consumer manifest,
-        :func:`cellpatcher.consumer_guard.check_run`), before settings, reuse and any read.
+        ``RunInputs.check_consumer_file``), before settings, reuse and any read.
     EntryError
         ``ENTRY_SETTING_MISSING``, ``ENTRY_SETTING_INVALID``, ``ENTRY_OUTPUT_PLACE``,
         ``ENTRY_OUTPUT_EXISTS``, ``ENTRY_OUTPUT_INCOMPLETE`` or ``ENTRY_IDENTITY_UNCERTAIN``.
@@ -362,14 +348,13 @@ def _prepare(
     from morphobricks_preprocessing.entry_record import recorded_settings, run_folder_part
     from morphobricks_preprocessing.run_inputs import RunInputs
 
-    from cellpatcher.consumer_guard import check_run
-    from cellpatcher.moved_settings import renamed
+    from cellpatcher.moved_settings import OLD_SETTINGS
 
     inputs = RunInputs.open(run_folder, experiment_root, masks_root)  # step 2, refusals unchanged
-    check_run(inputs)  # CellPatcher's consumer manifest guard: before settings, reuse and any read (ADR 0009)
+    inputs.check_consumer_file("cellpatcher")  # its consumer manifest: before settings, reuse and any read (ADR 0009)
     data, recorded = None, None
     if settings is not None and not isinstance(settings, Mapping) and Path(settings).is_dir():
-        recorded = renamed(recorded_settings(check_entry_record(Path(settings) / ENTRY_FILENAME)))
+        recorded = OLD_SETTINGS.renamed(recorded_settings(check_entry_record(Path(settings) / ENTRY_FILENAME)))
         mode = _recorded_mode(recorded)
     else:
         loaded = given_settings(settings)

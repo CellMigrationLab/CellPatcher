@@ -22,7 +22,7 @@ import pytest
 from morphobricks_preprocessing import ConsumerDimensionsNotAllowedError, RunInputs
 from morphobricks_preprocessing.consumer_manifest import read_manifest_bytes
 
-from cellpatcher import CellPatcherConfig, cli, consumer_guard
+from cellpatcher import CellPatcherConfig, cli
 from cellpatcher.entry import config_for, run_folder
 from cellpatcher.file_runs import validate_image_and_mask_folders
 from cellpatcher.notebook_session import summarize_run
@@ -41,13 +41,13 @@ SETTINGS = {"settings_version": 1, "common": {"mode": "grid"}}
 
 
 def _manifest_bytes() -> bytes:
-    return (ROOT / "src" / "cellpatcher" / consumer_guard.MANIFEST_FILE).read_bytes()
+    return (ROOT / "src" / "cellpatcher" / "morphobricks_consumer.toml").read_bytes()
 
 
 def test_the_manifest_passes_preprocessings_validator_and_declares_the_owners_rules():
     reading = read_manifest_bytes(_manifest_bytes())
     assert reading.ok, [issue.text() for issue in reading.errors]
-    assert reading.manifest.consumer == consumer_guard.CONSUMER_ID == "cellpatcher"
+    assert reading.manifest.consumer == "cellpatcher"
     assert dict(reading.manifest.dimensions) == {
         "multichannel_support": True,
         "rgb_support": True,
@@ -56,7 +56,6 @@ def test_the_manifest_passes_preprocessings_validator_and_declares_the_owners_ru
         "mixed_volume_support": False,
         "requires_calibration": [],
     }
-    assert consumer_guard.dimensions() == dict(reading.manifest.dimensions)  # the guard reads the same file
 
 
 def test_the_manifest_is_package_data_behind_the_consumer_entry_point():
@@ -66,7 +65,7 @@ def test_the_manifest_is_package_data_behind_the_consumer_entry_point():
     given = {keyword.arg: ast.literal_eval(keyword.value) for keyword in call.keywords
              if keyword.arg in {"package_data", "entry_points"}}
     assert given["entry_points"]["morphobricks.consumers"] == ["cellpatcher = cellpatcher"]
-    assert consumer_guard.MANIFEST_FILE in given["package_data"]["cellpatcher"]
+    assert "morphobricks_consumer.toml" in given["package_data"]["cellpatcher"]
 
 
 @pytest.fixture(scope="module")
@@ -124,20 +123,18 @@ def _refused(call: object) -> ConsumerDimensionsNotAllowedError:
 
 
 def test_a_plane_run_passes(run):
-    inputs = RunInputs.open(run)
-    assert consumer_guard.check_run(inputs) is inputs
-    assert open_run(run).output_folder == inputs.output_folder
+    assert open_run(run).output_folder == RunInputs.open(run).output_folder
 
 
 def test_a_run_of_z_stacks_is_refused_naming_every_image(run, names, stacked):
     stacked(dict.fromkeys(names, 5))
-    text = str(_refused(lambda: consumer_guard.check_run(RunInputs.open(run))))
+    text = str(_refused(lambda: open_run(run)))
     assert "cellpatcher cannot use this run" in text and all(name in text for name in names)
 
 
 def test_a_mixed_run_is_refused_naming_the_stack(run, names, stacked):
     stacked({names[0]: 4})
-    text = str(_refused(lambda: consumer_guard.check_run(RunInputs.open(run))))
+    text = str(_refused(lambda: open_run(run)))
     assert names[0] in text
 
 
@@ -208,7 +205,7 @@ def test_the_guard_decides_as_preprocessing_applies_the_manifest_it_reads(run, n
             "cellpatcher", volume_support=rules["volume_support"],
             mixed_volume_support=rules["mixed_volume_support"], requires_calibration=rules["requires_calibration"],
         ) or "passes")
-        guard[case] = equivalence.refusal_of(lambda inputs=inputs: consumer_guard.check_run(inputs) and "passes")
+        guard[case] = equivalence.refusal_of(lambda: open_run(run) and "passes")
     assert list(guard.values()).count("passes") == 1  # the cases are not all alike
     equivalence.assert_routes_identical({"preprocessing": early, "cellpatcher guard": guard})
 
