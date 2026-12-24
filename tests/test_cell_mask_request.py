@@ -476,7 +476,7 @@ def test_the_read_guard_of_read_objects_is_raised_unchanged(tmp_path, monkeypatc
 
 
 def test_f3_a_file_run_whose_conversion_record_is_missing_is_refused_not_written_as_empty(v08, tmp_path, monkeypatch):
-    """v0.7.0 wrote ``recalled_conversions(...) or ()``: a file run with no record of the resolver's
+    """v0.7.0 wrote ``recalled("mask_conversions", ...) or ()``: a file run with no record of the resolver's
     ``mask_conversions`` in its session got ``"mask_conversions": []``, as if the resolver had recorded none."""
     import cellpatcher.file_runs as file_runs
 

@@ -132,8 +132,6 @@ class CellSegmentationStrategy(BasePatchStrategy):
             raise ValueError("labels is required for cell mode.")
 
         selected = self._select_label_plane(labels, image_id=image_id)
-        if selected.ndim != 2:
-            raise ValueError("Selected labels must be 2D after channel selection.")
         if selected.shape != (image_h, image_w):
             raise ValueError(f"labels shape {selected.shape} must match image YX shape {(image_h, image_w)}.")
         if selected.size == 0:
@@ -170,11 +168,9 @@ class CellSegmentationStrategy(BasePatchStrategy):
 
             if self.config.center_on == "centroid":
                 center_y, center_x = float(centroids[0][number]), float(centroids[1][number])
-            elif self.config.center_on == "bbox_center":
+            else:  # "bbox_center"
                 center_y = (y_min + y_max + 1) / 2.0
                 center_x = (x_min + x_max + 1) / 2.0
-            else:
-                raise ValueError(f"Unsupported center_on: {self.config.center_on}")
 
             # Build a patch_size x patch_size square centered on the object,
             # then clip it to the image bounds -- this is why a fixed

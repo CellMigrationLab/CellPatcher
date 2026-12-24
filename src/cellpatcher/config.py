@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 
 from morphobricks_normalization.records import SINGLE
 from morphobricks_normalization.settings import DEFAULT_PERCENTILE
@@ -500,18 +500,7 @@ def config_from_dict(data: Mapping, where: str = "The config") -> CellPatcherCon
         For a version this CellPatcher cannot read (:func:`run_config_version`).
     """
     run_config_version(data, where)
-    sections = {
-        "common": CommonConfig,
-        "cell": CellConfig,
-        "random": RandomConfig,
-        "grid": GridConfig,
-        "whole_fov": WholeFOVConfig,
-        "filters": FilterConfig,
-        "export": ExportConfig,
-        "extraction": ExtractionConfig,
-        "matching": MatchConfig,
-        "normalization": NormalizationConfig,
-    }
+    sections = {field.name: field.default_factory for field in fields(CellPatcherConfig) if field.name != "mode"}
     built = {name: kind(**data[name]) if name in data else kind() for name, kind in sections.items()}
     return CellPatcherConfig(mode=data.get("mode", "cell"), **built)
 

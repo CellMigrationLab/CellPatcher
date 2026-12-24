@@ -105,6 +105,14 @@ def _indexed_boxes(mask: np.ndarray) -> ObjectBoxes:
     )
 
 
+def _pixels_by_label(mask: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Return the label, row and column of every non-zero pixel of *mask*, sorted by label."""
+    rows, cols = np.nonzero(mask)
+    values = mask[rows, cols].astype(np.int64)
+    order = np.argsort(values, kind="stable")
+    return values[order], rows[order], cols[order]
+
+
 def object_boxes(labels, name: str = "the mask") -> ObjectBoxes:
     """Bounding boxes and areas of every object of a 2D instance mask.
 
@@ -126,10 +134,7 @@ def object_boxes(labels, name: str = "the mask") -> ObjectBoxes:
     mask = checked_labels(labels, name)
     if _suits_label_index(mask):
         return _indexed_boxes(mask)
-    rows, cols = np.nonzero(mask)
-    values = mask[rows, cols].astype(np.int64)
-    order = np.argsort(values, kind="stable")
-    values, rows, cols = values[order], rows[order], cols[order]
+    values, rows, cols = _pixels_by_label(mask)
     unique, starts = np.unique(values, return_index=True)
     if unique.size == 0:
         empty = np.zeros(0, dtype=np.int64)
@@ -188,10 +193,7 @@ def object_centroids(labels: np.ndarray, boxes: ObjectBoxes) -> tuple[np.ndarray
     equals ``np.mean`` of the object's pixel coordinates.
     """
     mask = np.asarray(labels)
-    rows, cols = np.nonzero(mask)
-    values = mask[rows, cols].astype(np.int64)
-    order = np.argsort(values, kind="stable")
-    values, rows, cols = values[order], rows[order], cols[order]
+    values, rows, cols = _pixels_by_label(mask)
     starts = np.searchsorted(values, boxes.labels)
     area = boxes.area.astype(np.float64)
     if starts.size == 0:

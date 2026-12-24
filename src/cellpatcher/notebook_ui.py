@@ -310,9 +310,7 @@ class CellPatcherNotebook:
 
     def config(self) -> CellPatcherConfig:
         """Return the settings as a ``CellPatcherConfig`` (step 1 must have opened a run)."""
-        if self.summary is None:
-            raise ValueError("Check the preprocessing run in step 1 first.")
-        return self.form.config(self.summary, self._dataset_size)
+        return self.form.config(self._summary(), self._dataset_size)
 
     def scan_objects(self) -> CellPatchSizeSummary | None:
         """Measure the objects of every mask of the run, for a dataset patch size."""

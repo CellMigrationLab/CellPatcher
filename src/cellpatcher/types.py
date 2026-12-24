@@ -283,7 +283,7 @@ def normalization_channel_columns(parameters, channels: tuple[str, ...] | None =
         for name, value in parameters.to_columns().items()
         if name.startswith(PARAMETER_PREFIXES) or name == PARAMETERS_VERSION_COLUMN
     }
-    columns[NORMALIZATION_CHANNELS_COLUMN] = ";".join(channels) if channels else ""
+    columns[NORMALIZATION_CHANNELS_COLUMN] = CHANNEL_SEPARATOR.join(channels) if channels else ""
     return columns
 
 

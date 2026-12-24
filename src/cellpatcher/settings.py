@@ -377,10 +377,10 @@ def settings_from_config(config: CellPatcherConfig) -> dict[str, Any]:
         common[name] = {k: v for k, v in data[name].items() if f"{COMMON}.{name}.{k}" not in NOT_SETTINGS}
     common = {MODE: config.mode, **common, BORDER: not config.cell.exclude_border}
     settings: dict[str, Any] = {"settings_version": _brick_settings.SETTINGS_VERSION, COMMON: common}
-    settings[ENTRY] = _entry_of(data)
+    settings[ENTRY] = _config_values(data, ENTRY_KEYS)
     for name in MODE_SECTIONS:
         settings[name] = {k: v for k, v in data[name].items() if _is_mode_setting(name, k)}
-    settings["cell"].update(_cell_only(data))
+    settings["cell"].update(_config_values(data, CELL_ONLY))
     return _without_off_values(settings)
 
 
@@ -526,13 +526,13 @@ def _from_config_file(data: Mapping, where: str | None) -> dict[str, Any]:
     if "exclude_border" in (data.get("cell") or {}):
         common[BORDER] = not data["cell"]["exclude_border"]
     settings: dict[str, Any] = {"settings_version": _brick_settings.SETTINGS_VERSION, COMMON: common}
-    entry = _entry_of(data)
+    entry = _config_values(data, ENTRY_KEYS)
     if entry:
         settings[ENTRY] = entry
     for name in MODE_SECTIONS:
         if name in data:
             settings[name] = {k: v for k, v in data[name].items() if _is_mode_setting(name, k)}
-    cell_only = _cell_only(data)
+    cell_only = _config_values(data, CELL_ONLY)
     if cell_only:
         settings.setdefault("cell", {}).update(cell_only)
     return _without_off_values(settings)
@@ -542,16 +542,6 @@ def _is_mode_setting(section: str, key: str) -> bool:
     """Return whether a config field of a mode section is a setting of that section."""
     name = f"{section}.{key}"
     return name not in NOT_SETTINGS and name not in moved_settings.MOVED
-
-
-def _cell_only(config: Mapping) -> dict[str, Any]:
-    """Return the :data:`CELL_ONLY` values a config (as a mapping) holds in its shared tables, by setting name."""
-    return _config_values(config, CELL_ONLY)
-
-
-def _entry_of(config: Mapping) -> dict[str, Any]:
-    """Return the :data:`ENTRY_KEYS` values a config (as a mapping) holds, by setting name."""
-    return _config_values(config, ENTRY_KEYS)
 
 
 def _config_values(config: Mapping, places: Mapping[str, tuple[str, str]]) -> dict[str, Any]:

@@ -25,15 +25,12 @@ from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from pathlib import Path
-from typing import TYPE_CHECKING, ParamSpec, TypeVar
+from typing import TYPE_CHECKING, Any, ParamSpec, TypeVar
 
 if TYPE_CHECKING:
     from cellpatcher.statistics import PlaneStatistics
 
-_Layouts = dict[str, dict[str, str]]
-_SESSION: ContextVar[dict[str, PlaneStatistics | str | _Layouts | tuple] | None] = ContextVar(
-    "cellpatcher_run_session", default=None
-)
+_SESSION: ContextVar[dict[str, Any] | None] = ContextVar("cellpatcher_run_session", default=None)
 _P = ParamSpec("_P")
 _R = TypeVar("_R")
 
@@ -90,8 +87,7 @@ def keep_in_session(statistics: PlaneStatistics) -> None:
     session[str(statistics.plane_histograms.expanduser().resolve())] = statistics
 
 
-
-def remember(kind: str, output_folder: str | Path, value: str) -> None:
+def remember(kind: str, output_folder: str | Path, value: object) -> None:
     """Record *value* of *kind* (``"manifest_sha256"``, ``"file_run"``) for the run in *output_folder*, for this call.
 
     Outside :func:`statistics_session` nothing is kept.
@@ -101,51 +97,23 @@ def remember(kind: str, output_folder: str | Path, value: str) -> None:
         session[f"{kind}:{Path(output_folder).expanduser().resolve()}"] = value
 
 
-def recalled(kind: str, output_folder: str | Path) -> str | None:
+def recalled(kind: str, output_folder: str | Path) -> str | dict | tuple | None:
     """Return the value of *kind* recorded in this call for the run in *output_folder*, or None."""
     session = _SESSION.get()
-    if session is None:
-        return None
-    value = session.get(f"{kind}:{Path(output_folder).expanduser().resolve()}")
-    return value if isinstance(value, str) else None
+    return None if session is None else session.get(f"{kind}:{Path(output_folder).expanduser().resolve()}")
 
 
 def remember_layouts(output_folder: str | Path, images: Mapping[str, str], masks: Mapping[str, str]) -> None:
-    """Record each image's layout and mask layout (keyed by image path) of the file run in *output_folder*.
-
-    Outside :func:`statistics_session` nothing is kept.
-    """
-    session = _SESSION.get()
-    if session is not None:
-        session[f"layouts:{Path(output_folder).expanduser().resolve()}"] = {
-            path: {"image": layout, "mask": masks.get(path, "YX")} for path, layout in sorted(images.items())
-        }
-
-
-def recalled_layouts(output_folder: str | Path) -> dict[str, dict[str, str]] | None:
-    """Return the layouts :func:`remember_layouts` recorded in this call for the run in *output_folder*, or None."""
-    session = _SESSION.get()
-    if session is None:
-        return None
-    value = session.get(f"layouts:{Path(output_folder).expanduser().resolve()}")
-    return value if isinstance(value, dict) else None
+    """Record each image's layout and mask layout (keyed by image path) of the file run in *output_folder*."""
+    remember("layouts", output_folder, {
+        path: {"image": layout, "mask": masks.get(path, "YX")} for path, layout in sorted(images.items())
+    })
 
 
 def remember_conversions(output_folder: str | Path, records: tuple[dict, ...]) -> None:
     """Record the resolver's ``mask_conversions`` records of the file run in *output_folder*, for this call.
 
     The records are kept as the resolver gave them (Spec ADR 0005 BM2): ``run_config.json``
-    copies them. Outside :func:`statistics_session` nothing is kept.
+    copies them.
     """
-    session = _SESSION.get()
-    if session is not None:
-        session[f"mask_conversions:{Path(output_folder).expanduser().resolve()}"] = tuple(dict(r) for r in records)
-
-
-def recalled_conversions(output_folder: str | Path) -> tuple[dict, ...] | None:
-    """Return the records :func:`remember_conversions` kept in this call for the run in *output_folder*, or None."""
-    session = _SESSION.get()
-    if session is None:
-        return None
-    value = session.get(f"mask_conversions:{Path(output_folder).expanduser().resolve()}")
-    return value if isinstance(value, tuple) else None
+    remember("mask_conversions", output_folder, tuple(dict(record) for record in records))

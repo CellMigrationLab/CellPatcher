@@ -40,46 +40,6 @@
    "size": 610,
    "what": "clone ~ notebooks/CellPatcher_Strategy_Examples/CellPatcher_Strategy_Examples.ipynb#Run to start the CellPatcher strategy examples"
   },
-  "G5 src/cellpatcher/export.py::save_image_table_csv body ~ src/cellpatcher/positions.py::save_position_table_csv": {
-   "file": "src/cellpatcher/export.py",
-   "function": "save_image_table_csv",
-   "gate": "G5",
-   "reason": "ADR 0014 S9 migration of 6 December 2026: CellPatcher's first gate baseline; existing code, to shrink",
-   "size": 7,
-   "what": "body ~ src/cellpatcher/positions.py::save_position_table_csv"
-  },
-  "G5 src/cellpatcher/export.py::save_image_table_csv clone ~ src/cellpatcher/positions.py::save_position_table_csv": {
-   "file": "src/cellpatcher/export.py",
-   "function": "save_image_table_csv",
-   "gate": "G5",
-   "reason": "ADR 0014 S9 migration of 6 December 2026: CellPatcher's first gate baseline; existing code, to shrink",
-   "size": 51,
-   "what": "clone ~ src/cellpatcher/positions.py::save_position_table_csv"
-  },
-  "G5 src/cellpatcher/object_extent.py::_run_planes clone ~ src/cellpatcher/patch_sets.py::_run_planes": {
-   "file": "src/cellpatcher/object_extent.py",
-   "function": "_run_planes",
-   "gate": "G5",
-   "reason": "ADR 0014 S9 migration of 6 December 2026: CellPatcher's first gate baseline; existing code, to shrink",
-   "size": 59,
-   "what": "clone ~ src/cellpatcher/patch_sets.py::_run_planes"
-  },
-  "G5 src/cellpatcher/object_geometry.py::object_boxes clone ~ src/cellpatcher/object_geometry.py::object_centroids": {
-   "file": "src/cellpatcher/object_geometry.py",
-   "function": "object_boxes",
-   "gate": "G5",
-   "reason": "ADR 0014 S9 migration of 6 December 2026: CellPatcher's first gate baseline; existing code, to shrink",
-   "size": 58,
-   "what": "clone ~ src/cellpatcher/object_geometry.py::object_centroids"
-  },
-  "G5 src/cellpatcher/pipeline.py::_identity_metadata clone ~ src/cellpatcher/pipeline.py::_patch_planes": {
-   "file": "src/cellpatcher/pipeline.py",
-   "function": "_identity_metadata",
-   "gate": "G5",
-   "reason": "ADR 0014 S9 migration of 6 December 2026: CellPatcher's first gate baseline; existing code, to shrink",
-   "size": 61,
-   "what": "clone ~ src/cellpatcher/pipeline.py::_patch_planes"
-  },
   "G5 src/cellpatcher/preprocess.py::project_axis clone ~ src/cellpatcher/preprocess.py::select_axis_index": {
    "file": "src/cellpatcher/preprocess.py",
    "function": "project_axis",
@@ -95,22 +55,6 @@
    "reason": "ADR 0014 S9 migration of 6 December 2026: CellPatcher's first gate baseline; existing code, to shrink",
    "size": 51,
    "what": "clone ~ src/cellpatcher/run_open.py::load_plane_statistics"
-  },
-  "G5 src/cellpatcher/run_reading.py::read_fov_mask body ~ src/cellpatcher/run_reading.py::read_fov_objects": {
-   "file": "src/cellpatcher/run_reading.py",
-   "function": "read_fov_mask",
-   "gate": "G5",
-   "reason": "ADR 0014 S9 migration of 6 December 2026: CellPatcher's first gate baseline; existing code, to shrink",
-   "size": 6,
-   "what": "body ~ src/cellpatcher/run_reading.py::read_fov_objects"
-  },
-  "G5 src/cellpatcher/run_reading.py::read_fov_mask clone ~ src/cellpatcher/run_reading.py::read_fov_objects": {
-   "file": "src/cellpatcher/run_reading.py",
-   "function": "read_fov_mask",
-   "gate": "G5",
-   "reason": "ADR 0014 S9 migration of 6 December 2026: CellPatcher's first gate baseline; existing code, to shrink",
-   "size": 59,
-   "what": "clone ~ src/cellpatcher/run_reading.py::read_fov_objects"
   },
   "G8 src/cellpatcher/cli.py::<imports> imports cellpatcher.settings": {
    "file": "src/cellpatcher/cli.py",

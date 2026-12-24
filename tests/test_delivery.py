@@ -255,7 +255,7 @@ def test_a_row_is_read_at_the_scope_its_run_recorded():
     # Normalization v0.3.3 (#37) refuses a row whose scope differs from the settings', and every row of
     # a removed scope (N29); since the compatibility sweep (CP-10) CellPatcher no longer reads those as
     # image-scope rows.
-    from cellpatcher.normalization import parameters_from_row
+    from cellpatcher.patch_normalization import parameters_from_row
 
     row = {"patch_id": "p", "normalization_method": "min-max", "normalization_scope": "condition",
            "normalization_group": "control", "normalization_exact": "true",

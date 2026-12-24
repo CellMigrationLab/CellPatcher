@@ -26,12 +26,10 @@ from typing import Any
 
 import numpy as np
 
+from cellpatcher.patch_checks import _is_integer
+
 _FOREGROUND_BYTES = 1
 """Bytes per pixel of the boolean foreground made from each window (``window != 0``)."""
-
-
-def _is_integer(value: object) -> bool:
-    return isinstance(value, (int, np.integer)) and not isinstance(value, (bool, np.bool_))
 
 
 @dataclass(frozen=True)

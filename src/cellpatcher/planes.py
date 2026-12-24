@@ -74,9 +74,6 @@ class ImagePlane:
         The matching mask plane, or None when there is no mask.
     z, t
         The plane's Z and T index, or None when the axis is absent or kept.
-    suffix
-        Appended to the patch ids of this plane when an axis is split
-        (``"all"``), e.g. ``"_t001_z002"``; empty otherwise.
     """
 
     image: np.ndarray
@@ -85,7 +82,6 @@ class ImagePlane:
     mask_axes: str | None
     z: int | None
     t: int | None
-    suffix: str
 
 
 @dataclass(frozen=True)
@@ -97,15 +93,10 @@ class PlaneChoice:
 
     t: int | None
     z: int | None
-    suffix: str
 
     def value(self, axis: str) -> int | None:
         """The plane index along ``"T"`` or ``"Z"``; None when kept or absent, and for any other axis."""
         return {"T": self.t, "Z": self.z}.get(axis)
-
-    def index(self, axis: str) -> int | None:
-        """The plane index along ``"T"`` or ``"Z"`` (:meth:`value`)."""
-        return self.value(axis)
 
 
 def plane_choices(image_shape, image_axes, mask_shape, mask_axes, common, *, single_planes=False) -> list[PlaneChoice]:
@@ -136,10 +127,7 @@ def plane_choices(image_shape, image_axes, mask_shape, mask_axes, common, *, sin
         choices.append(
             _axis_choices(image_shape, image_axes, mask_shape, mask_axes, axis, policy, index, single_planes)
         )
-    return [
-        PlaneChoice(t=t, z=z, suffix=t_label + z_label)
-        for (t, t_label), (z, z_label) in itertools.product(*choices)
-    ]
+    return [PlaneChoice(t=t, z=z) for t, z in itertools.product(*choices)]
 
 
 def iter_image_planes(image, image_axes, mask, mask_axes, common, *, single_planes=False) -> Iterator[ImagePlane]:
@@ -157,9 +145,7 @@ def iter_image_planes(image, image_axes, mask, mask_axes, common, *, single_plan
     for choice in plane_choices(image.shape, image_axes, mask_shape, mask_axes, common, single_planes=single_planes):
         plane, plane_axes = apply_plane_choice(image, image_axes, choice)
         plane_mask, plane_mask_axes = select_mask_plane(mask, mask_axes, choice)
-        yield ImagePlane(
-            plane, plane_axes, plane_mask, plane_mask_axes, choice.index("Z"), choice.index("T"), choice.suffix
-        )
+        yield ImagePlane(plane, plane_axes, plane_mask, plane_mask_axes, choice.z, choice.t)
 
 
 def apply_plane_choice(image, image_axes, choice: PlaneChoice):
@@ -185,7 +171,7 @@ def patch_plane_choice(patch, image_axes, common) -> PlaneChoice:
             values[axis] = None
         else:
             values[axis] = index
-    return PlaneChoice(t=values["T"], z=values["Z"], suffix="")
+    return PlaneChoice(t=values["T"], z=values["Z"])
 
 
 def select_mask_plane(mask, mask_axes, choice: PlaneChoice):
@@ -202,11 +188,11 @@ def select_mask_plane(mask, mask_axes, choice: PlaneChoice):
     return mask, mask_axes
 
 
-def _axis_choices(image_shape, image_axes, mask_shape, mask_axes, axis, policy, index, single_planes) -> list[tuple]:
-    """``(value, id label)`` per plane along ``axis``: an index, or None (unchanged)."""
+def _axis_choices(image_shape, image_axes, mask_shape, mask_axes, axis, policy, index, single_planes) -> list:
+    """Return the planes chosen along ``axis``: their indices, or one None (the axis is absent or kept)."""
     position = axis_index(image_axes, axis)
     if position is None:
-        return [(None, "")]
+        return [None]
     length = int(image_shape[position])
     if single_planes and length > 1 and policy == "keep":
         raise ValueError(
@@ -215,7 +201,7 @@ def _axis_choices(image_shape, image_axes, mask_shape, mask_axes, axis, policy, 
             f"common.{axis.lower()}_policy to 'all', 'first' or 'select'."
         )
     if policy == "keep":
-        return [(None, "")]
+        return [None]
     if mask_shape is not None and axis_index(mask_axes, axis) is not None:
         mask_length = int(mask_shape[axis_index(mask_axes, axis)])
         if mask_length not in (length, 1):
@@ -225,10 +211,10 @@ def _axis_choices(image_shape, image_axes, mask_shape, mask_axes, axis, policy, 
                 "(shared by all planes)."
             )
     if policy == "all":
-        return [(i, f"_{axis.lower()}{i:03d}") for i in range(length)]
+        return list(range(length))
     selected = 0 if policy == "first" else index
     if not 0 <= selected < length:
         raise ValueError(
             f"{axis.lower()}_index={selected} is outside the images, which have {length} planes along {axis}."
         )
-    return [(selected, "")]
+    return [selected]

@@ -60,7 +60,7 @@ from cellpatcher.config import (
 )
 from cellpatcher.normalization import CSV_SCOPES, normalization_inputs, run_settings
 from cellpatcher.run_open import refuse_changed_manifest
-from cellpatcher.run_session import recalled, recalled_conversions, recalled_layouts
+from cellpatcher.run_session import recalled
 
 _DISTRIBUTION = "cellpatcher"
 # The common settings a file run takes from the preprocessing run, not recorded.
@@ -93,7 +93,7 @@ def run_config_data(config: CellPatcherConfig) -> dict:
             data["common"].pop(name)
         # Spec ADR 0005 BM2: the resolver's records, copied as is (a file run always resolves, CP1). Missing
         # provenance is refused, never written as [] (v0.7.1, F3): only the resolver's empty record is [].
-        records = recalled_conversions(config.common.preprocessing_run)
+        records = recalled("mask_conversions", config.common.preprocessing_run)
         if records is None:
             raise RuntimeError(
                 f"The resolver's mask_conversions record of the preprocessing run {config.common.preprocessing_run} "
@@ -149,7 +149,7 @@ def _preprocessing_section(config: CellPatcherConfig) -> dict | None:
     section: dict[str, Any] = {"run": str(run), "manifest_sha256": sha256}
     if file_run:
         section["layout"] = {"image": common.image_axes, "mask": common.mask_axes}
-        images = recalled_layouts(run) or {}
+        images = recalled("layouts", run) or {}
         if any(layout != section["layout"] for layout in images.values()):
             section["layout"]["images"] = images
     return section

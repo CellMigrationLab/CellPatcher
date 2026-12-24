@@ -301,16 +301,14 @@ def _csv_statistics(
     validate_normalization(replace(config, normalization=settings))
     statistics = statistics_of(inputs)
     keep_in_session(statistics)
-    if settings.scope == "biological_repeat":
-        run_repeat_groups(statistics)
+    groups = run_repeat_groups(statistics) if settings.scope == "biological_repeat" else None
     rows_only = PlaneStatistics(statistics.plane_histograms, statistics.records, statistics.content_sha256)
     check_images(rows_only, dict(layouts))
     planes = [  # issue #107: before any read, from the table and the planes z_policy/t_policy choose
-        (fov.relative_path, choice.index("Z"), choice.index("T"))
+        (fov.relative_path, choice.z, choice.t)
         for fov in inputs.fovs()
         for choice in chosen_planes(fov, layouts[fov.relative_path], config.common, single_planes=True)
     ]
-    groups = run_repeat_groups(statistics) if settings.scope == "biological_repeat" else None
     refuse_incomplete_scopes(statistics.records, fit_settings(settings), groups, planes)
     return statistics
 

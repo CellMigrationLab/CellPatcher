@@ -7,7 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
-from cellpatcher.positions import POSITION_TABLE_FILENAME, save_position_table_csv
+from cellpatcher.positions import POSITION_TABLE_FILENAME, save_position_table_csv, write_table
 from cellpatcher.types import (
     _NOT_COLUMNS,
     CHANNEL_SEPARATOR,
@@ -35,23 +35,16 @@ def patch_metadata_to_rows(patches) -> list[dict]:
 
 
 def save_metadata_csv(patches, csv_path):
-    path = Path(csv_path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-
     header = written_columns()
     exact_index = header.index("normalization_exact")
     header = header[: exact_index + 1] + normalization_columns(patches) + header[exact_index + 1 :]
     header += mask_fraction_columns(patches)
     rows = patch_metadata_to_rows(patches)
-
-    with path.open("w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=header)
-        writer.writeheader()
-        for row in rows:
-            # normalization_exact is written true/false (contract §10).
-            if isinstance(row.get("normalization_exact"), bool):
-                row["normalization_exact"] = "true" if row["normalization_exact"] else "false"
-            writer.writerow({k: row.get(k) for k in header})
+    for row in rows:
+        # normalization_exact is written true/false (contract §10).
+        if isinstance(row.get("normalization_exact"), bool):
+            row["normalization_exact"] = "true" if row["normalization_exact"] else "false"
+    write_table(csv_path, header, ({k: row.get(k) for k in header} for row in rows))
 
 
 def written_columns() -> list[str]:
@@ -101,13 +94,7 @@ def save_image_table_csv(image_records, csv_path):
     ``status``/``reason``, its ``position_id`` and the region counts behind
     ``n_patches`` (:data:`~cellpatcher.types.IMAGE_TABLE_COLUMNS`).
     """
-    path = Path(csv_path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=list(IMAGE_TABLE_COLUMNS))
-        writer.writeheader()
-        for record in image_records:
-            writer.writerow(record.to_dict())
+    write_table(csv_path, IMAGE_TABLE_COLUMNS, (record.to_dict() for record in image_records))
 
 
 def image_records_from_patches(patches) -> list[ImageRecord]:
@@ -176,10 +163,8 @@ def save_patch_array(
         np.save(out, np.asarray(array))
         return
 
-    try:
-        import tifffile
-    except ImportError as exc:
-        raise ImportError("tifffile is required for TIFF export.") from exc
+    import tifffile
+
     metadata = {} if channel_ids is None else {"channel_ids": list(channel_ids)}
     tifffile.imwrite(str(out), np.asarray(array), photometric=photometric, planarconfig=planarconfig, metadata=metadata)
 

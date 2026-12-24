@@ -16,7 +16,7 @@ the run (owner decision of 2026-11-03, audit A-M1; the rule MorphoFeature's run 
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
@@ -81,10 +81,8 @@ def run_layout(fovs: Sequence[Fov]) -> str:
     It summarizes the run (which plane policies matter); each image is read in its own
     :func:`fov_layout`.
     """
-    counts = {"T": lambda fov: fov.t_count, "C": lambda fov: 2}
-    return "".join(
-        role for role in "TC" if any(role in fov.roles and counts[role](fov) > 1 for fov in fovs)
-    ) + "YX"
+    has_t = any("T" in fov.roles and fov.t_count > 1 for fov in fovs)
+    return ("T" if has_t else "") + ("C" if any("C" in fov.roles for fov in fovs) else "") + "YX"
 
 
 def union_layout(layouts: Iterable[str]) -> str:
@@ -135,7 +133,7 @@ def read_fov(inputs: RunInputs, fov: Fov, layout: str, choice: PlaneChoice | Non
     morphobricks_preprocessing.run_inputs.RunInputsError
         If the image changed since the run.
     """
-    choice = choice or PlaneChoice(t=None, z=None, suffix="")
+    choice = choice or PlaneChoice(t=None, z=None)
     counts = {"T": fov.t_count, "Z": fov.z_count}
     indices = {}
     for axis in ("T", "Z"):
@@ -188,12 +186,7 @@ def read_fov_mask(inputs: RunInputs, fov: Fov, record: Mapping, layout: str) -> 
     ValueError
         For a label outside 0 to the int32 limit (the brick's ``check_labels``).
     """
-    own = mask_layout(record)
-    roles, shape = str(record["roles"]), list(record["shape"])
-    ts = range(shape[roles.index("T")]) if "T" in own else [None]
-    zs = range(shape[roles.index("Z")]) if "Z" in own else [None]
-    stack = np.stack([np.stack([inputs.read_mask(fov, record["type"], z=z, t=t) for z in zs]) for t in ts])
-    return stack.reshape([size for axis, size in zip("TZYX", stack.shape) if axis in layout])
+    return _read_mask_stack(record, layout, None, lambda t, z: inputs.read_mask(fov, record["type"], z=z, t=t))
 
 
 def read_fov_objects(
@@ -216,11 +209,17 @@ def read_fov_objects(
         ``R_MASK_CONTRADICTS_REPRESENTATION`` (``label_binary``'s read guard) for a ``binary``
         plane that is not {0, v}; both unchanged.
     """
+    return _read_mask_stack(record, layout, 0, lambda t, z: inputs.read_objects(selection, mask_id, t=t, z=z))
+
+
+def _read_mask_stack(
+    record: Mapping, layout: str, absent: int | None, read: Callable[[int | None, int | None], np.ndarray]
+) -> np.ndarray:
+    """Return a mask's planes, each given by ``read(t, z)``, in *layout*; *absent* is the index of an axis it lacks."""
     own = mask_layout(record)
     roles, shape = str(record["roles"]), list(record["shape"])
-    ts = range(shape[roles.index("T")]) if "T" in own else [0]
-    zs = range(shape[roles.index("Z")]) if "Z" in own else [0]
-    stack = np.stack([np.stack([inputs.read_objects(selection, mask_id, t=t, z=z) for z in zs]) for t in ts])
+    ts, zs = (range(shape[roles.index(axis)]) if axis in own else [absent] for axis in "TZ")
+    stack = np.stack([np.stack([read(t, z) for z in zs]) for t in ts])
     return stack.reshape([size for axis, size in zip("TZYX", stack.shape, strict=True) if axis in layout])
 
 
@@ -254,4 +253,4 @@ def iter_fov_planes(
     for choice in plane_choices(shape, layout, mask_shape, mask_axes, common, single_planes=single_planes):
         pixels, axes = read_fov(inputs, fov, layout, choice)
         plane_mask, plane_mask_axes = select_mask_plane(mask, mask_axes, choice)
-        yield ImagePlane(pixels, axes, plane_mask, plane_mask_axes, choice.index("Z"), choice.index("T"), choice.suffix)
+        yield ImagePlane(pixels, axes, plane_mask, plane_mask_axes, choice.z, choice.t)

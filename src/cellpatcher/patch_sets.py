@@ -548,10 +548,9 @@ def cut_run_patch_sets(
 
 def _resolved(inputs: RunInputs, sets: Sequence[PatchSet], policy: str | None) -> tuple:
     """Return the resolver's FOV selections for the sets' object sets and sampling masks."""
-    from morphobricks_preprocessing import Capabilities, MaskRequest, Request
+    from morphobricks_preprocessing import MaskRequest, Request
 
-    from cellpatcher.run_request import _refusal_issue, check_resolver_version
-    from cellpatcher.statistics import PreprocessingCheckError
+    from cellpatcher.run_request import ask, capabilities, raise_refusals
 
     objects = dict.fromkeys(s.object_set for s in sets if s.mode == "cell")
     regions = dict.fromkeys(s.sampling_mask for s in sets if s.sampling_mask is not None)
@@ -559,32 +558,28 @@ def _resolved(inputs: RunInputs, sets: Sequence[PatchSet], policy: str | None) -
         *(MaskRequest(name, "objects", policy) for name in objects),
         *(MaskRequest(name, "region") for name in regions),
     )
-    capabilities = Capabilities(rgb_support=True, parent_labels_support=False)  # as every file run asks
-    resolved = inputs.resolve_request(Request(masks=masks, capabilities=capabilities))
-    check_resolver_version(resolved.provenance.resolver_version)
-    if resolved.refused:
-        raise PreprocessingCheckError([_refusal_issue(refusal, ()) for refusal in resolved.refusals])
+    resolved = ask(inputs, Request(masks=masks, capabilities=capabilities()))  # as every file run asks
+    raise_refusals(resolved)
     return resolved.selections
 
 
 def _run_planes(inputs: RunInputs, selections: Sequence, sets: Sequence[PatchSet]) -> Iterator[PatchPlane]:
     """Yield the :class:`PatchPlane` of every plane of every selection, its masks read one plane at a time."""
-    fov_of = {fov.relative_path: fov for fov in inputs.fovs()}
-    for selection in selections:
-        fov = fov_of[selection.relative_path]
-        for t, z in ((plane.t, z) for plane in selection.planes for z in plane.z):
-            masks = {}
-            for mask in selection.masks:
-                if mask.role == "objects":
-                    masks[mask.mask_id] = inputs.read_objects(selection, mask.mask_id, t=t, z=z)
-                else:
-                    masks[mask.mask_id] = inputs.read_mask(fov, mask.source_type, z=z, t=t)
-            plane_t, plane_z = run_plane(fov, t, z)  # MorphoFeature's PlaneKey (owner decision B1 Q10)
-            yield PatchPlane(
-                *selection.key,
-                t=plane_t,
-                z=plane_z,
-                shape=inputs.plane_shape(fov),  # from the image's header: no pixel read
-                masks=masks,
-                text=plane_text(selection.key, plane_t, plane_z),
-            )
+    from cellpatcher.object_extent import _selected_planes
+
+    for selection, fov, t, z in _selected_planes(inputs, selections):
+        masks = {}
+        for mask in selection.masks:
+            if mask.role == "objects":
+                masks[mask.mask_id] = inputs.read_objects(selection, mask.mask_id, t=t, z=z)
+            else:
+                masks[mask.mask_id] = inputs.read_mask(fov, mask.source_type, z=z, t=t)
+        plane_t, plane_z = run_plane(fov, t, z)  # MorphoFeature's PlaneKey (owner decision B1 Q10)
+        yield PatchPlane(
+            *selection.key,
+            t=plane_t,
+            z=plane_z,
+            shape=inputs.plane_shape(fov),  # from the image's header: no pixel read
+            masks=masks,
+            text=plane_text(selection.key, plane_t, plane_z),
+        )

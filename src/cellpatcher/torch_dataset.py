@@ -112,8 +112,8 @@ def patch_array_to_tensor(array, *, axes, config=None):
     ax = normalize_axes(axes, arr.ndim)
     arr, ax = _squeeze_zt_axes(arr, ax, cfg)
 
-    y_idx, x_idx = require_spatial_axes(ax)
-    c_idx = axis_index(ax, "C") if "C" in ax else None
+    require_spatial_axes(ax)
+    c_idx = axis_index(ax, "C")
 
     # Torch's convention is channel-first (C, H, W); get there from
     # whatever axis order the array is actually in.
@@ -121,12 +121,7 @@ def patch_array_to_tensor(array, *, axes, config=None):
         # No channel axis at all: add one of size 1.
         chw = arr[np.newaxis, ...]
     else:
-        if c_idx == 0 and y_idx == 1 and x_idx == 2 and ax == "CYX":
-            chw = arr
-        elif ax == "YXC":
-            chw = np.transpose(arr, (2, 0, 1))
-        else:
-            chw = np.moveaxis(arr, c_idx, 0)
+        chw = np.moveaxis(arr, c_idx, 0)
 
     if chw.ndim != 3:
         raise ValueError("patch_array_to_tensor expects a 2D spatial patch with optional channel axis.")
@@ -335,10 +330,6 @@ class ExportedPatchTorchDataset(torch.utils.data.Dataset):
     def __len__(self):
         return len(self._rows)
 
-    def _run_config(self, row):
-        """The run_config.json the table's rows name (checked at construction); None without one."""
-        return self._run_config_data
-
     def _resolve_row_path(self, row: dict) -> Path:
         patch_id = row.get("patch_id")
         if not patch_id:
@@ -405,7 +396,7 @@ class ExportedPatchTorchDataset(torch.utils.data.Dataset):
         # Files exported with normalization.export_values="raw" are
         # normalized on load with the row's parameters (contract §12).
         # A row that cannot be normalized is refused before its file is read.
-        normalize = on_load_normalizer(row, self._run_config(row))
+        normalize = on_load_normalizer(row, self._run_config_data)
         array = normalize(_load_exported_patch(path))
 
         tensor = patch_array_to_tensor(array, axes=self._axes, config=self._tensor_config)
