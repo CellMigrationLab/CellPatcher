@@ -1,5 +1,6 @@
 import numpy as np
 import pytest
+from scipy.ndimage import zoom
 
 from cellpatcher.resize import normalize_output_size, resize_patch, resize_patches
 
@@ -104,3 +105,17 @@ def test_resize_patch_output_size_tuple():
     arr = np.arange(16).reshape(4, 4)
     out = resize_patch(arr, axes="YX", output_size=(6, 8), order=0)
     assert out.shape == (6, 8)
+
+
+@pytest.mark.parametrize("order", [0, 1, 3])
+@pytest.mark.parametrize("axes", ["YX", "CYX", "YXC", "ZCYX"])
+def test_the_bytes_are_those_of_one_zoom_of_the_whole_patch(axes, order):
+    shape = [{"Y": 41, "X": 67}.get(axis, 3) for axis in axes]
+    image = np.random.default_rng(0).normal(size=shape).astype(np.float32)
+    hole = image.copy()
+    hole.flat[5] = np.nan  # one channel's: zoom spreads it to the channel before
+    factors = [{"Y": 24 / 41, "X": 30 / 67}.get(axis, 1.0) for axis in axes]
+    for patch in (image, hole, (image * 1000).astype(np.uint16)):
+        out = resize_patch(patch, axes=axes, output_size=(24, 30), order=order)
+        whole = zoom(patch, zoom=factors, order=order)
+        assert (out.dtype, out.shape, out.tobytes()) == (whole.dtype, whole.shape, whole.tobytes())
