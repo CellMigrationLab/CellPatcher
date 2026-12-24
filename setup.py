@@ -38,10 +38,10 @@ setup(
         # it pins normalization v0.8.0, as v0.9.0 does.
         # v0.10.0 (the wave of Spec ADRs 0007, 0008, 0011 and 0012): run manifest version 6 with the
         # plane-histogram table in Parquet, the shared repeat groups, fit_scaling and border_labels.
-        # Pin set P (the release candidates installed together): the v0.11.3 release
-        # commit 79c1ea6 (it pins normalization v0.12.1), replaced by the tag v0.11.3.
+        # Pin set P (the release candidates installed together): the alpha v0.12.0a1,
+        # commit 2cb6a28 (it pins normalization v0.12.1), replaced by the release tag v0.12.0.
         "morphobricks-preprocessing @ git+https://github.com/CellMigrationLab/"
-        "morphobricks-preprocessing@79c1ea6c15663d07726541279b5478e03bc91f16",
+        "morphobricks-preprocessing@2cb6a2882233c9c7fd9bb98526a13b767a19130e",
         # CellPatcher imports the normalization brick directly (plane histograms,
         # the plane table, pooling, normalization parameters, SINGLE, the scope words), so it
         # declares it (owner decision D-h; tests/test_dependency_pins.py). v0.7.0 added
@@ -53,7 +53,7 @@ setup(
         # re-pins in the same ADR 0011 wave. v0.10.0 (Spec ADR 0008): plane histograms schema 6,
         # plane_histograms.parquet and its content_sha256; the tag preprocessing
         # v0.10.0 pins. Pin set P: the tagged v0.12.1 release commit 5587318 (full commit),
-        # the one preprocessing v0.11.3 pins; it may be replaced by the tag v0.12.1.
+        # the one preprocessing v0.12.0a1 pins; it may be replaced by the tag v0.12.1.
         "morphobricks-normalization @ git+https://github.com/CellMigrationLab/"
         "morphobricks-normalization.git@558731826aa9f887921547f30e0ec6295fafc9e3",
         # plane_histograms.parquet (Spec ADR 0008 PQ8): the floor normalization requires, stated
@@ -101,7 +101,7 @@ setup(
         # is a core dependency.
         "zarr": [
             "morphobricks-preprocessing[zarr] @ git+https://github.com/CellMigrationLab/"
-            "morphobricks-preprocessing@79c1ea6c15663d07726541279b5478e03bc91f16",
+            "morphobricks-preprocessing@2cb6a2882233c9c7fd9bb98526a13b767a19130e",
         ],
     },
 )
