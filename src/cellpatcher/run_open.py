@@ -16,7 +16,6 @@ from collections import defaultdict
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from cellpatcher.consumer_guard import check_run
 from cellpatcher.run_session import recalled, remember, session_statistics
 
 if TYPE_CHECKING:
@@ -172,7 +171,7 @@ def open_run(
         code, or the run's manifest changed while this call read it), or
         ``unreadable_plane_histograms`` when its table cannot be read.
     ConsumerDimensionsNotAllowedError
-        ``R_CONSUMER_DIMENSIONS_NOT_ALLOWED``, unchanged: a run with a Z-stack (:mod:`cellpatcher.consumer_guard`).
+        ``R_CONSUMER_DIMENSIONS_NOT_ALLOWED``, unchanged: a run with a Z-stack (``morphobricks_consumer.toml``).
     """
     from morphobricks_normalization import PlaneHistogramsError
     from morphobricks_preprocessing.manifest import ManifestFormatError
@@ -203,7 +202,7 @@ def open_run(
                 "Give the plane_histograms.parquet the preprocessing brick wrote, or run it again.",
             )
         ]) from exc
-    check_run(inputs)  # CellPatcher's consumer manifest guard, unchanged: before any read or reuse (ADR 0009)
+    inputs.check_consumer_file("cellpatcher")  # morphobricks_consumer.toml's rules, before any read or reuse (ADR 0009)
     remember("manifest_sha256", folder, before)
     return inputs
 

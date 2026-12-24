@@ -214,7 +214,7 @@ CellPatcher-specific conventions:
   `normalization.experiment_root`/`masks_root` are refused with a migration
   message. CellPatcher is a consumer of preprocessing runs with `volume_support = "none"`
   (`morphobricks_consumer.toml`, entry point group `morphobricks.consumers`, Spec ADR 0009; Z-stack plan Z6):
-  `consumer_guard.check_run` runs on every route that opens a run (`run_open.open_run`, `entry._prepare`)
+  `RunInputs.check_consumer_file` checks each run against that file on every route that opens one (`run_open.open_run`, `entry._prepare`)
   and refuses a Z-stack with `R_CONSUMER_DIMENSIONS_NOT_ALLOWED` before any read. The run is opened once per call and kept for that call only
   (`cellpatcher.run_session`). Since CP-2b no file is read or paired by
   CellPatcher itself: `validate_image_and_mask_folders(..., preprocessing_run=)`

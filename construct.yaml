@@ -31,7 +31,6 @@ extra_files:
 - src/cellpatcher/cell_scan.py: CellPatcher/src/cellpatcher/cell_scan.py
 - src/cellpatcher/cli.py: CellPatcher/src/cellpatcher/cli.py
 - src/cellpatcher/config.py: CellPatcher/src/cellpatcher/config.py
-- src/cellpatcher/consumer_guard.py: CellPatcher/src/cellpatcher/consumer_guard.py
 - src/cellpatcher/defaults.toml: CellPatcher/src/cellpatcher/defaults.toml
 - src/cellpatcher/delivery.py: CellPatcher/src/cellpatcher/delivery.py
 - src/cellpatcher/discards.py: CellPatcher/src/cellpatcher/discards.py
