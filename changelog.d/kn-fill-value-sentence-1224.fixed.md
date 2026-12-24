@@ -1,0 +1,1 @@
+- Configuration reference: `constant_values` is rounded to the precision of a float image (`0.1` on `float32`), not held exactly.
