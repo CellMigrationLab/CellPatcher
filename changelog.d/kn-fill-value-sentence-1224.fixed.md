@@ -1,1 +1,2 @@
 - Configuration reference: `constant_values` is rounded to the precision of a float image (`0.1` on `float32`), not held exactly.
+- Configuration reference: Excel and a plain `pandas.read_csv` turn a name such as `01` into 1; how to read the CSV files as text.

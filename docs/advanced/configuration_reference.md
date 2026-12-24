@@ -579,6 +579,9 @@ output folder; each row's `patch_file` is the path relative to `patches.csv`.
 One row per patch (a `PatchRegion`). The columns come in this order; a reader should select them by
 name. Columns that do not apply are empty, never left out.
 
+Names such as `01` are text in every CSV file here. Excel and a plain `pandas.read_csv` turn them into 1: read these
+columns as text, e.g. `dtype={"condition": str, "biological_repeat": str, "technical_repeat": str, "position_id": str}`.
+
 | Column | Description |
 |---|---|
 | `patch_id` | The patch's identifier, from its FOV and coordinates ([Patch identity](#patch-identity)) |
