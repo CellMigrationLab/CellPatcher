@@ -13,8 +13,8 @@ Normalization is **optional and off by default**. With it off, patches keep thei
 
 ## The workflow
 
-1. **Install** CellPatcher: the preprocessing (alpha v0.12.0a1, commit 2cb6a28) and
-   normalization (v0.12.1, commit 5587318, the tag preprocessing v0.12.0a1 pins; each commit replaced by its tag at
+1. **Install** CellPatcher: the preprocessing (after the alpha v0.12.0a1, commit 30a58a1) and
+   normalization (v0.12.1, commit 5587318, the one that preprocessing commit pins; each commit replaced by its tag at
    release) bricks are core dependencies. OME-Zarr images need the optional extra `pip install "cellpatcher[zarr]"` (the
    notebook's first cell installs it on Google Colab).
 2. **Describe the experiment and run the preprocessing notebook** on your experiment folder: publish
