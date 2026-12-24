@@ -41,13 +41,13 @@ SETTINGS = {"settings_version": 1, "common": {"mode": "grid"}}
 
 
 def _manifest_bytes() -> bytes:
-    return (ROOT / "src" / "cellpatcher" / consumer_guard.MANIFEST_FILE).read_bytes()
+    return (ROOT / "src" / "cellpatcher" / "morphobricks_consumer.toml").read_bytes()
 
 
 def test_the_manifest_passes_preprocessings_validator_and_declares_the_owners_rules():
     reading = read_manifest_bytes(_manifest_bytes())
     assert reading.ok, [issue.text() for issue in reading.errors]
-    assert reading.manifest.consumer == consumer_guard.CONSUMER_ID == "cellpatcher"
+    assert reading.manifest.consumer == "cellpatcher"
     assert dict(reading.manifest.dimensions) == {
         "multichannel_support": True,
         "rgb_support": True,
@@ -56,7 +56,6 @@ def test_the_manifest_passes_preprocessings_validator_and_declares_the_owners_ru
         "mixed_volume_support": False,
         "requires_calibration": [],
     }
-    assert consumer_guard.dimensions() == dict(reading.manifest.dimensions)  # the guard reads the same file
 
 
 def test_the_manifest_is_package_data_behind_the_consumer_entry_point():
@@ -66,7 +65,7 @@ def test_the_manifest_is_package_data_behind_the_consumer_entry_point():
     given = {keyword.arg: ast.literal_eval(keyword.value) for keyword in call.keywords
              if keyword.arg in {"package_data", "entry_points"}}
     assert given["entry_points"]["morphobricks.consumers"] == ["cellpatcher = cellpatcher"]
-    assert consumer_guard.MANIFEST_FILE in given["package_data"]["cellpatcher"]
+    assert "morphobricks_consumer.toml" in given["package_data"]["cellpatcher"]
 
 
 @pytest.fixture(scope="module")

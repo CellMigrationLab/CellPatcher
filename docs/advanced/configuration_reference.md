@@ -109,7 +109,7 @@ copy the values over.
 
 **Settings files of v0.11.0 and earlier** hold `keep_border_objects`, `mask_id`, `object_set` and
 `binary_mask_policy` in `[cell]`. Such a file, mapping or `--set` is refused
-(`ENTRY_SETTING_INVALID`), one line per key, naming the line to move:
+(`ENTRY_SETTING_INVALID`), one line per key, naming the line to write:
 
 | Was | Is now |
 |---|---|

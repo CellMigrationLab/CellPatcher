@@ -31,7 +31,7 @@ settings; ``[entry]`` reaches the config in cell mode. The cell-only settings of
 the config keeps in a shared sub-table (:data:`CELL_ONLY`: ``apply_mask``, ``mask_fill_value``)
 reach it in cell mode only. Until CellPatcher 0.11 ``keep_border_objects`` and the three keys of
 ``[entry]`` were in ``[cell]``: a file or change that still has them there is refused, naming the
-line to move (:mod:`cellpatcher.moved_settings`).
+line to write (:mod:`cellpatcher.moved_settings`).
 
 Only choices are settings. What a run folder records (each image's condition and repeats, the
 axes, the statistics and the folders: ``CommonConfig.condition``, ``image_axes``,
@@ -150,7 +150,7 @@ class MovedSettingsError(SettingsError):
     """
 
     def __init__(self, problems: list) -> None:
-        super().__init__(moved_settings.message(problems))
+        super().__init__(moved_settings.OLD_SETTINGS.message(problems))
         self.problems = list(problems)
 
 
@@ -245,7 +245,7 @@ def update_settings(settings: Mapping, changes: Mapping) -> dict[str, Any]:
     refusals as :func:`load_settings`; ``settings`` itself is left unchanged.
     """
     changes = copy.deepcopy(dict(changes))
-    moved = moved_settings.moved_problems(changes)
+    moved = moved_settings.OLD_SETTINGS.problems(changes)
     if moved:
         raise MovedSettingsError(moved)
     if MODE in changes:
