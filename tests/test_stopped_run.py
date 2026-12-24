@@ -169,7 +169,7 @@ def test_a_stale_run_still_advises_running_preprocessing_again(tmp_path):
     with pytest.raises(PreprocessingCheckError) as raised:
         open_run(run.output)
     passed_on(raised, "RUN_FOLDER_STALE", (image.relative_to(run.experiment).as_posix(),))
-    assert "Run preprocessing again" in raised.value.issues[0].message
+    assert "run preprocessing again" in raised.value.issues[0].message
 
 
 def test_cellpatcher_constructs_no_run_folder_code_and_reads_no_run_report():

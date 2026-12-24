@@ -218,7 +218,7 @@ def test_fov_scope_pools_every_z_plane_of_the_image_per_channel(experiment, tmp_
     saved = json.loads((tmp_path / "out" / RUN_CONFIG_FILENAME).read_text(encoding="utf-8"))
     assert saved["normalization"]["scope"] == "fov"
     inputs = saved["normalization_inputs"]
-    assert (inputs["schema_version"], inputs["manifest_used"], inputs["manifest_version"]) == ("6", True, "7")
+    assert (inputs["schema_version"], inputs["manifest_used"], inputs["manifest_version"]) == ("6", True, "8")
     from morphobricks_normalization import NormalizationSettings, content_sha256
     from morphobricks_normalization.settings import load_settings, request_parameters
 
