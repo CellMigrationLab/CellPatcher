@@ -6,6 +6,7 @@ with one line per key; an earlier output's record is read under the new names.
 """
 
 import json
+import os
 
 import pytest
 from morphobricks_preprocessing import EntryError
@@ -37,7 +38,8 @@ def test_set_of_a_moved_key_is_refused_naming_the_set_to_write(tmp_path, capsys)
     refusal = json.loads(capsys.readouterr().err.strip().splitlines()[-1])
     assert refusal["subjects"] == ["cell.keep_border_objects", "cell.mask_id"]
     assert "Write --set common.keep_border_objects=true" in refusal["fix"]
-    assert "Write --set 'entry.mask_id=\"Cells\"'" in refusal["fix"]
+    quoted = "\"entry.mask_id='Cells'\"" if os.name == "nt" else "'entry.mask_id=\"Cells\"'"  # for this system's shell
+    assert f"Write --set {quoted} instead." in refusal["fix"]
 
 
 def test_an_earlier_outputs_settings_file_of_0_11_says_to_give_the_folder(tmp_path):
