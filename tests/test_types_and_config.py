@@ -15,16 +15,6 @@ def test_patch_region_height_width():
     assert region.width == 8
 
 
-def test_patch_region_has_z_false_for_2d():
-    region = PatchRegion(patch_id="p1", y0=0, y1=2, x0=0, x1=3)
-    assert region.has_z is False
-
-
-def test_patch_region_has_z_true_for_3d():
-    region = PatchRegion(patch_id="p1", y0=0, y1=2, x0=0, x1=3, z0=1, z1=5)
-    assert region.has_z is True
-
-
 def test_patch_region_rejects_invalid_y_coordinates():
     with pytest.raises(ValueError):
         PatchRegion(patch_id="p1", y0=5, y1=5, x0=0, x1=1)
@@ -43,7 +33,7 @@ def test_patch_region_validates_z_pairing():
 def test_patch_region_to_dict_contains_expected_keys():
     region = PatchRegion(patch_id="p1", y0=0, y1=2, x0=0, x1=2)
     payload = region.to_dict()
-    assert {"patch_id", "y0", "y1", "x0", "x1", "has_z"}.issuperset({"patch_id", "y0", "x1"})
+    assert {"patch_id", "y0", "y1", "x0", "x1"}.issuperset({"patch_id", "y0", "x1"})
     assert "patch_id" in payload
     assert "y0" in payload
     assert "x1" in payload

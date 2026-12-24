@@ -69,7 +69,6 @@ class ConditionRepeatFolder:
     condition: str
     biological_repeat: str
     image_folder: Path
-    mask_folder: Path | None = None
     technical_repeat: str = SINGLE_TECHNICAL_REPEAT_LABEL
 
     @property

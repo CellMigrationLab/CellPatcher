@@ -260,10 +260,6 @@ class PlaneStatistics:
         """The images that have rows in the table."""
         return frozenset(record.source_relative_path for record in self.records)
 
-    def records_for_image(self, source_relative_path: str) -> tuple[PlaneRecord, ...]:
-        """All rows of one image, in table order."""
-        return tuple(r for r in self.records if r.source_relative_path == source_relative_path)
-
     def find_record(self, plane: SourcePlane) -> ChannelRecord | None:
         """``plane``'s channel of the row with its ``plane_id``, or None if the table has neither."""
         record = self._by_plane_id.get(plane.plane_id)

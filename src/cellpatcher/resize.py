@@ -43,10 +43,3 @@ def resize_patch(patch, *, axes: str = "YX", output_size=None, order: int = 1):
     from scipy.ndimage import zoom as scipy_zoom
 
     return scipy_zoom(array, zoom=zoom_factors, order=order)
-
-
-def resize_patches(patches, *, axes: str = "YX", output_size=None, order: int = 1) -> list[np.ndarray]:
-    return [
-        resize_patch(p, axes=axes, output_size=output_size, order=order)
-        for p in patches
-    ]

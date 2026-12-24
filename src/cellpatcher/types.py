@@ -245,10 +245,6 @@ class PatchRegion:
     def width(self) -> int:
         return self.x1 - self.x0
 
-    @property
-    def has_z(self) -> bool:
-        return self.z0 is not None and self.z1 is not None
-
     def to_dict(self) -> dict:
         """The ``patches.csv`` row: every field, ``height``/``width``, and the per-channel parameter columns."""
         data = {f.name: getattr(self, f.name) for f in fields(self) if f.name not in _NOT_COLUMNS}
@@ -431,4 +427,3 @@ class ImageRecord:
     def to_dict(self) -> dict:
         """The ``images.csv`` row: :data:`IMAGE_TABLE_COLUMNS` only."""
         return {column: getattr(self, column) for column in IMAGE_TABLE_COLUMNS}
-

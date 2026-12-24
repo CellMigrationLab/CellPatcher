@@ -10,7 +10,7 @@ One route: load the settings, change what you need, and patch a preprocessed run
 the same settings for arrays in memory. See ``docs/advanced/quick_start.md``.
 """
 
-from cellpatcher.axes import axis_index, axes_dict, mapping_to_axes, move_axes, normalize_axes, require_spatial_axes
+from cellpatcher.axes import axis_index, normalize_axes, require_spatial_axes
 from cellpatcher.cell_scan import CellObjectRecord, CellPatchSizeSummary, scan_cell_objects, scan_cell_patch_size
 from cellpatcher.config import (
     CellConfig,
@@ -96,7 +96,7 @@ from cellpatcher.preprocess import (
     repeat_to_rgb,
     select_axis_index,
 )
-from cellpatcher.resize import normalize_output_size, resize_patch, resize_patches
+from cellpatcher.resize import normalize_output_size, resize_patch
 from cellpatcher.run_open import load_plane_statistics
 from cellpatcher.statistics import (
     PlaneStatistics,
@@ -167,13 +167,9 @@ __all__ = [
     "filter_regions",
     "normalize_output_size",
     "resize_patch",
-    "resize_patches",
     "normalize_axes",
     "axis_index",
-    "axes_dict",
     "require_spatial_axes",
-    "move_axes",
-    "mapping_to_axes",
     "WholeFOVStrategy",
     "GridStrategy",
     "CellSegmentationStrategy",
