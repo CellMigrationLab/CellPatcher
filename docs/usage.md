@@ -26,6 +26,7 @@ python -m pip install "cellpatcher @ git+https://github.com/CellMigrationLab/Cel
 This installs CellPatcher with the MorphoBricks preprocessing and normalization bricks, which are core
 dependencies. The extras (the notebooks, OME-Zarr images, the PyTorch adapter and the tests) and an
 installation from a clone are on [Workflow, settings and installation](advanced/workflow.md#installation--local-development).
+In one environment, install and update all MorphoBricks programs together.
 
 ## Prepare your inputs
 
@@ -38,7 +39,7 @@ CellPatcher takes one input, the preprocessing run folder:
    A run without a published description is refused (`A_DESCRIPTION_REQUIRED`).
 
 The detailed procedures are in the preprocessing
-[user guide](https://github.com/CellMigrationLab/morphobricks-preprocessing/blob/main/docs/user_guide.md)
+[user guide](https://github.com/CellMigrationLab/morphobricks-preprocessing/blob/main/docs/advanced/user_guide.md)
 (its development version, on `main`).
 
 For cell mode, each mask is a label image: each object has its own positive integer label and the background

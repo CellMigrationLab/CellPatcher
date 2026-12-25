@@ -119,6 +119,10 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     from cellpatcher.entry import run_folder
 
+    # Windows writes to a file or pipe in a code page without every folder name: such a
+    # character is printed as "?", as preprocessing does. stderr never fails on it.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")
     arguments = _parser().parse_args(argv)
     try:
         if arguments.command == "settings":
