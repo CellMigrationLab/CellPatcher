@@ -6,6 +6,7 @@ the scope words) equal to it.
 """
 
 import json
+import re
 import tomllib
 from dataclasses import MISSING, asdict, fields
 from importlib import resources
@@ -167,32 +168,21 @@ def test_the_border_setting_is_in_common_and_reaches_the_cell_config():
         "keep_border_objects"] is True
 
 
-@pytest.mark.parametrize(("key", "section"), [
-    ("keep_border_objects", "common"), ("object_set", "entry"), ("mask_id", "entry"), ("binary_mask_policy", "entry"),
-])
-def test_a_key_that_moved_out_of_cell_is_refused_naming_the_line_to_move(tmp_path, key, section):
-    value = True if key == "keep_border_objects" else "cells"
-    for given in ({"cell": {key: value}}, _written(tmp_path, f"[cell]\n{key} = {json.dumps(value)}\n")):
-        with pytest.raises(cp_settings.MovedSettingsError) as caught:
-            cp_settings.load_settings(given)
-        assert f"cell.{key}: {key} is now {section}.{key}" in str(caught.value)
-        assert f"Write `{key} = {json.dumps(value)}` in [{section}]" in str(caught.value)
-        assert "`cellpatcher settings -o FILE` writes a new file to fill" in str(caught.value)
-    with pytest.raises(cp_settings.MovedSettingsError):
-        cp_settings.update_settings(cp_settings.default_settings(), {"cell": {key: value}})
-
-
-def test_every_moved_key_of_a_file_is_named_once():
-    with pytest.raises(cp_settings.MovedSettingsError) as caught:
-        cp_settings.load_settings({"cell": {"keep_border_objects": True, "mask_id": "Cells", "min_area": 4}})
-    assert [problem.key for problem in caught.value.problems] == ["cell.keep_border_objects", "cell.mask_id"]
-    assert len(str(caught.value).splitlines()) == 2
-
-
-def _written(tmp_path, text):
-    path = tmp_path / "old.toml"
-    path.write_text(f"settings_version = 1\n{text}", encoding="utf-8")
-    return path
+@pytest.mark.parametrize("key", ["keep_border_objects", "object_set", "mask_id", "binary_mask_policy"])
+def test_a_key_of_another_section_is_refused_everywhere_with_the_known_names(tmp_path, key):
+    given = {"settings_version": 1, "cell": {key: "cells"}}
+    path = tmp_path / "given.toml"
+    path.write_text(f'settings_version = 1\n[cell]\n{key} = "cells"\n', encoding="utf-8")
+    known = re.escape(f"cell.{key} is not a setting; known: {sorted(_declared()['cell'])}")
+    for refused in (
+        lambda: cp_settings.load_settings(given),
+        lambda: cp_settings.load_settings(path),
+        lambda: cp_settings.update_settings(cp_settings.default_settings(), given),
+        lambda: cp_settings.save_settings(given, tmp_path / "saved.toml"),
+    ):
+        with pytest.raises(cp_settings.SettingsError, match=known):
+            refused()
+    assert not (tmp_path / "saved.toml").exists()
 
 
 def test_common_with_the_mode_section_is_what_a_run_uses():

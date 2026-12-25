@@ -29,9 +29,7 @@ The file (``defaults.toml`` declares every setting, its default, unit and help):
 So ``common`` overlaid with the mode's section (:func:`request_parameters`) is the mode's own
 settings; ``[entry]`` reaches the config in cell mode. The cell-only settings of ``[cell]`` that
 the config keeps in a shared sub-table (:data:`CELL_ONLY`: ``apply_mask``, ``mask_fill_value``)
-reach it in cell mode only. Until CellPatcher 0.11 ``keep_border_objects`` and the three keys of
-``[entry]`` were in ``[cell]``: a file or change that still has them there is refused, naming the
-line to write (:mod:`cellpatcher.moved_settings`).
+reach it in cell mode only. A name that is no setting is refused with the known names.
 
 Only choices are settings. What a run folder records (each image's condition and repeats, the
 axes, the statistics and the folders: ``CommonConfig.condition``, ``image_axes``,
@@ -64,7 +62,7 @@ from typing import Any
 
 from morphobricks_normalization.scope_words import canonical_scope
 
-from cellpatcher import _brick_settings, moved_settings
+from cellpatcher import _brick_settings
 from cellpatcher.config import (
     CellConfig,
     CellPatcherConfig,
@@ -83,7 +81,7 @@ from cellpatcher.setting_checks import MODES
 DEFAULTS_FILE = "defaults.toml"
 """The package-data file that declares every setting, its default, unit and help."""
 COMMON = _brick_settings.COMMON
-ENTRY = moved_settings.ENTRY
+ENTRY = "entry"
 """The section of how a run on a folder picks the cell mode's objects (Spec ADR 0013)."""
 MODE = "mode"
 """The ``common`` setting that picks the patch mode."""
@@ -142,18 +140,6 @@ SetError = _brick_settings.SetError
 parse_set = _brick_settings.parse_set
 
 
-class MovedSettingsError(SettingsError):
-    """A settings file or change that still names a key of ``[cell]`` that moved (Spec ADR 0013).
-
-    ``problems`` holds one :class:`~morphobricks_preprocessing.entry_errors.InvalidSetting` per key, with the
-    line to move; the message has a line for each.
-    """
-
-    def __init__(self, problems: list) -> None:
-        super().__init__(moved_settings.OLD_SETTINGS.message(problems))
-        self.problems = list(problems)
-
-
 __all__ = [
     "BORDER",
     "CELL_ONLY",
@@ -163,7 +149,6 @@ __all__ = [
     "MODE",
     "MODE_SECTIONS",
     "NOT_SETTINGS",
-    "MovedSettingsError",
     "SUB_TABLES",
     "SetError",
     "SettingsError",
@@ -217,8 +202,7 @@ def load_settings(
     ------
     ValueError
         A ``SettingsError`` for an unknown section or key, a key that is not a setting (naming
-        why) or another ``settings_version`` (a ``MovedSettingsError`` for a key of ``[cell]`` that
-        moved), otherwise the config dataclasses' message.
+        why) or another ``settings_version``, otherwise the config dataclasses' message.
     """
     if path_or_mapping is None:
         return default_settings(mode)
@@ -245,9 +229,6 @@ def update_settings(settings: Mapping, changes: Mapping) -> dict[str, Any]:
     refusals as :func:`load_settings`; ``settings`` itself is left unchanged.
     """
     changes = copy.deepcopy(dict(changes))
-    moved = moved_settings.OLD_SETTINGS.problems(changes)
-    if moved:
-        raise MovedSettingsError(moved)
     if MODE in changes:
         raise SettingsError(f"the patch mode is a setting of [common]: write common.mode = {changes[MODE]!r}")
     _refuse_not_settings(changes)
@@ -540,8 +521,7 @@ def _from_config_file(data: Mapping, where: str | None) -> dict[str, Any]:
 
 def _is_mode_setting(section: str, key: str) -> bool:
     """Return whether a config field of a mode section is a setting of that section."""
-    name = f"{section}.{key}"
-    return name not in NOT_SETTINGS and name not in moved_settings.MOVED
+    return f"{section}.{key}" not in NOT_SETTINGS and (section, key) not in ENTRY_KEYS.values()
 
 
 def _config_values(config: Mapping, places: Mapping[str, tuple[str, str]]) -> dict[str, Any]:

@@ -255,8 +255,8 @@ CellPatcher-specific conventions:
   `whole_fov`: only what that mode uses; the cell-only config fields
   `extraction.apply_mask`/`mask_fill_value` are written `cell.<name>`, `settings.CELL_ONLY`, and reach
   the config in cell mode only), the section `entry` (Spec ADR 0013: `mask_id`, `object_set`,
-  `binary_mask_policy`, `settings.ENTRY_KEYS`, cell mode only; keys of `[cell]` until 0.11, refused
-  there by `moved_settings` with the line to write, an earlier output's record renamed), with the mode
+  `binary_mask_policy`, `settings.ENTRY_KEYS`, cell mode only; a name that is no setting is
+  refused with the known names, in an earlier output's record too), with the mode
   as the setting `common.mode` (default `cell`; owner decision of 2026-12-05: one file, every
   setting; a declared setting, so the vendored module reads and writes the whole file). **Every route is the same: load the settings, change what is needed, patch a
   registered run folder** (`run_folder`; `cellpatcher run --settings FILE --set KEY=VALUE` and the
