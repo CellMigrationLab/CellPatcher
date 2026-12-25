@@ -6,7 +6,7 @@ in the [advanced documentation](advanced/README.md).
 
 ## Before you start
 
-You need Python 3.11 or newer and Git. CellPatcher does not read loose image files: it patches the images of
+You need Python 3.11 to 3.14 and Git. CellPatcher does not read loose image files: it patches the images of
 an experiment that the [MorphoBricks preprocessing brick](https://github.com/CellMigrationLab/morphobricks-preprocessing)
 has described and checked, through the run folder that preprocessing wrote. CellPatcher does **not** segment
 cells; you must provide masks/labels for cell mode.
