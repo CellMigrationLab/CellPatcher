@@ -41,7 +41,7 @@ setup(
         # Pin set P (the release candidates installed together): main after the alpha
         # v0.12.0a1, commit 81e692a (it pins normalization 6180456), replaced by the release tag v0.12.0.
         "morphobricks-preprocessing @ git+https://github.com/CellMigrationLab/"
-        "morphobricks-preprocessing@81e692a98acad2f5ed05c1ab07df5aed74a3efd1",
+        "morphobricks-preprocessing@cbe5f4d2e6b42a057e401e88a5d683a6f2697786",
         # CellPatcher imports the normalization brick directly (plane histograms,
         # the plane table, pooling, normalization parameters, SINGLE, the scope words), so it
         # declares it (owner decision D-h; tests/test_dependency_pins.py). v0.7.0 added
@@ -101,7 +101,7 @@ setup(
         # is a core dependency.
         "zarr": [
             "morphobricks-preprocessing[zarr] @ git+https://github.com/CellMigrationLab/"
-            "morphobricks-preprocessing@81e692a98acad2f5ed05c1ab07df5aed74a3efd1",
+            "morphobricks-preprocessing@cbe5f4d2e6b42a057e401e88a5d683a6f2697786",
         ],
     },
 )
