@@ -30,6 +30,7 @@ NOTEBOOKS = {
         ROOT / "notebooks" / "CellPatcher_Strategy_Examples" / "CellPatcher_Strategy_Examples.ipynb"
     ),
 }
+CHANGELOG = ROOT / "notebooks" / "CellPatcher" / "CHANGELOG.md"
 VERSIONS = ROOT / "notebooks" / "notebook_latest_versions.yaml"
 HIDDEN = {
     "cellView": "form",
@@ -78,6 +79,13 @@ def _setting(name, notebook="CellPatcher"):
     match = re.search(rf'^{name} = "([^"]*)"$', _code_cells(notebook)[0], re.M)
     assert match is not None, f"the setup cell sets no {name}"
     return match.group(1)
+
+
+def _named_release(version):
+    """The version the guide and the notebooks name: this one; for an alpha, the changelog's newest release."""
+    if re.fullmatch(r"\d+\.\d+\.\d+a\d+", version) is None:
+        return version
+    return re.search(r"^## \[?(\d+\.\d+\.\d+)(?![\w.])", CHANGELOG.read_text(encoding="utf-8"), re.M)[1]
 
 
 def _colab_guard_lines(source):
@@ -165,7 +173,7 @@ def test_version_metadata_matches_labconstrictor_index_and_the_package(name):
     text = VERSIONS.read_text(encoding="utf-8")
     version = re.escape(_setting("current_version", name))
     assert re.search(rf'^"{notebook.parent.name}":\n  "{notebook.stem}": "{version}"$', text, re.M), text
-    assert cellpatcher.__version__ == _setting("current_version", name)
+    assert _named_release(cellpatcher.__version__) == _setting("current_version", name)
 
 
 @EVERY
@@ -260,8 +268,7 @@ def test_step_0_warns_when_the_installed_version_is_not_the_notebook_s(capsys, m
     _needs_torch(name)
     import cellpatcher
 
-    if installed is not None:
-        monkeypatch.setattr(cellpatcher, "__version__", installed)
+    monkeypatch.setattr(cellpatcher, "__version__", installed or _setting("current_version", name))
     namespace: dict = {}
     exec(_code_cells(name)[0], namespace)
     shown = capsys.readouterr().out

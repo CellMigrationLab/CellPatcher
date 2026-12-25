@@ -10,6 +10,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Re-vendored `_brick_settings.py` at blob `8f4ea7e`. `--set KEY=VALUE` goes through the shared parser: the value is one TOML value and text needs its quotes. **`--set common.mode=grid` no longer works; write `--set 'common.mode="grid"'`** (the refusal shows this form). Every bad item is named in one `ENTRY_SETTING_INVALID`; deep dotted paths (`common.normalization.scope`) keep working; a key set twice, or set whole and in part, is refused.
 - A new settings file keeps the umask mode (owner D3).
 
+## [0.13.0a1] - 2026-12-25 - Alpha of v0.13.0
+
+For testing with the other bricks. It holds the entries under Unreleased above and every change listed one by one in
+[`changelog.d/`](../../changelog.d/); v0.13.0 lists them here. It requires the alphas v0.12.0a2 of preprocessing and
+v0.13.0a1 of normalization. The guide and the notebooks keep pointing to v0.12.0, the current release. An output made
+with an earlier version is not reused: it is computed again by this alpha, and again by v0.13.0.
+
 ## [0.12.0] - 2026-12-21 - Settings: the border in [common], the choice of objects in [entry] (Spec ADR 0013)
 
 ### Changed: pin set P re-pinned to preprocessing v0.11.3 and normalization v0.12.1 (WAVE1)

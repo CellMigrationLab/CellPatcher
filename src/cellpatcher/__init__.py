@@ -114,7 +114,7 @@ from cellpatcher.strategies import (
 )
 from cellpatcher.types import PatchRegion
 
-__version__ = "0.12.0"
+__version__ = "0.13.0a1"
 
 __all__ = [
     "PatchRegion",
