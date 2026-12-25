@@ -2,7 +2,7 @@ from setuptools import find_packages, setup
 
 setup(
     name="cellpatcher",
-    version="0.12.0",
+    version="0.13.0a1",
     package_dir={"": "src"},
     packages=find_packages(where="src"),
     # The settings defaults (Spec ADR 0011), the pin of the vendored settings module and the entry's
@@ -38,10 +38,10 @@ setup(
         # it pins normalization v0.8.0, as v0.9.0 does.
         # v0.10.0 (the wave of Spec ADRs 0007, 0008, 0011 and 0012): run manifest version 6 with the
         # plane-histogram table in Parquet, the shared repeat groups, fit_scaling and border_labels.
-        # Pin set P (the release candidates installed together): main after the alpha
-        # v0.12.0a1, commit 81e692a (it pins normalization 6180456), replaced by the release tag v0.12.0.
+        # Pin set P (the release candidates installed together): the alpha
+        # v0.12.0a2, commit 4f77b36 (it pins normalization de3e2a9), replaced by the release tag v0.12.0.
         "morphobricks-preprocessing @ git+https://github.com/CellMigrationLab/"
-        "morphobricks-preprocessing@cbe5f4d2e6b42a057e401e88a5d683a6f2697786",
+        "morphobricks-preprocessing@4f77b363494c26add644d3535b9dac0345eb7a49",
         # CellPatcher imports the normalization brick directly (plane histograms,
         # the plane table, pooling, normalization parameters, SINGLE, the scope words), so it
         # declares it (owner decision D-h; tests/test_dependency_pins.py). v0.7.0 added
@@ -52,10 +52,10 @@ setup(
         # fov. It is ahead of the tag preprocessing v0.9.1 pins (v0.8.0) until preprocessing
         # re-pins in the same ADR 0011 wave. v0.10.0 (Spec ADR 0008): plane histograms schema 6,
         # plane_histograms.parquet and its content_sha256; the tag preprocessing
-        # v0.10.0 pins. Pin set P: main after v0.12.1, commit 6180456 (full commit),
-        # the one preprocessing 81e692a pins; replaced by the next release tag.
+        # v0.10.0 pins. Pin set P: the alpha v0.13.0a1, commit de3e2a9 (full commit),
+        # the one preprocessing 4f77b36 pins; replaced by the next release tag.
         "morphobricks-normalization @ git+https://github.com/CellMigrationLab/"
-        "morphobricks-normalization.git@618045636d2c6cbd60fda0f7fad8c79ef2f3a900",
+        "morphobricks-normalization.git@de3e2a9dca42a7fd12e7f2dbd9742230a388bca2",
         # plane_histograms.parquet (Spec ADR 0008 PQ8): the floor normalization requires, stated
         # explicitly as every brick that reads the plane histograms does; no upper bound.
         "pyarrow>=18",
@@ -101,7 +101,7 @@ setup(
         # is a core dependency.
         "zarr": [
             "morphobricks-preprocessing[zarr] @ git+https://github.com/CellMigrationLab/"
-            "morphobricks-preprocessing@cbe5f4d2e6b42a057e401e88a5d683a6f2697786",
+            "morphobricks-preprocessing@4f77b363494c26add644d3535b9dac0345eb7a49",
         ],
     },
 )
