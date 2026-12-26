@@ -220,7 +220,7 @@ def test_e4_the_settings_left_out_are_the_defaults_and_a_missing_conditional_one
     run = _run(tmp_path)
     result = run_folder(run.output, settings={"common": {"mode": "grid"}}, check=True)
     tile = result.record["settings"]["grid.tile_size"]
-    assert tile["value"] == default_settings()["grid"]["tile_size"] and tile["equals_default"]
+    assert tile["value"] == default_settings()["grid"]["tile_size"] and tile["source"] == "brick_default"
     with pytest.raises(EntryError) as error:
         run_folder(run.output, settings={"common": {"mode": "grid", "t_policy": "select"}}, check=True)
     assert error.value.code == "ENTRY_SETTING_INVALID" and "needs t_index" in str(error.value)
@@ -265,8 +265,10 @@ def test_set_changes_the_settings_file_and_the_mode(tmp_path):
     assert main(["run", str(run.output), "--settings", str(path), "--output", str(tmp_path / "a"), *arguments]) == 0
     settings = _with(GRID, "common", normalization={"enabled": True, "scope": "fov"})
     run_folder(run.output, tmp_path / "b", settings=settings)
-    for name in set(_files(tmp_path / "b")) - {"run_config.json", "morphobricks_entry.json"}:
+    for name in set(_files(tmp_path / "b")) - {"run_config.json", "morphobricks_entry.json", SETTINGS_FILE}:
         assert filecmp.cmp(tmp_path / "a" / name, tmp_path / "b" / name, shallow=False), name
+    a, b = (load_settings(tmp_path / name / SETTINGS_FILE) for name in "ab")
+    assert a == b  # the marks "# default" alone differ
 
 
 # E5 --------------------------------------------------------------------------------------------
@@ -507,7 +509,7 @@ def test_a_configs_settings_are_recorded_as_the_same_settings_written_in_a_file(
     config = config_from_settings(load_settings(GRID))
     mine = run_folder(run.output, tmp_path / "a", settings=settings_from_config(config), check=True)
     theirs = run_folder(run.output, tmp_path / "b", settings=GRID, check=True)
-    assert mine.record["settings"] == theirs.record["settings"]
+    assert mine.record["identity"] == theirs.record["identity"]
 
 
 @pytest.mark.parametrize("mode", ["grid", "whole_fov"])

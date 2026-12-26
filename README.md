@@ -60,7 +60,7 @@ The output folder, by default `<run folder>__cellpatcher` next to the run folder
 | `images.csv` | One row per input image, also those that gave no patch |
 | `positions.csv` | One row per position (field of view) |
 | `run_config.json` | The full configuration of the run |
-| `settings_used.toml` | The settings the run used |
+| `settings_used.toml` | The settings the run used; `# default` marks each one you left out |
 | `morphobricks_entry.json` | The run's record for the other MorphoBricks bricks |
 | `<condition>/<biological_repeat>[/<technical_repeat>]/` | The patch files |
 

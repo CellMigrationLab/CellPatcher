@@ -27,9 +27,9 @@ the reuse-or-refuse rule.
   (``cell.patch_size``) and records ``patch_size_fit`` (the setting ``"auto"`` and the fit). An
   integer is cut as given. (Outside the entry, ``CellConfig(patch_size="auto")`` sizes each patch
   to its own object.)
-- **Every setting recorded**: since the settings are loaded onto the defaults, the record lists
-  every setting of the run with its value, ``equals_default`` saying which were left at their
-  default (owner decision of 5 December 2026: one settings file for every route). A setting
+- **Every setting recorded**: a setting that has a default may be left out, so the record lists
+  every setting of the run with its value, and one left out with the source ``brick_default`` (Spec
+  ADR 0007 A16); ``check`` lists these, and ``settings_used.toml`` marks them. A setting
   required only with another (``common.t_index`` with ``t_policy = "select"``) is refused when
   left out.
 - **Same outputs** (E3): the run is the brick's one file run, :func:`cellpatcher.orchestration.patch_run`,
@@ -137,10 +137,17 @@ def run_section_names(mode: str) -> tuple[str, ...]:
     return ("common", *((ENTRY,) if mode == "cell" else ()), mode)
 
 
-def _run_sections(settings: Mapping) -> dict:
-    """Return the sections a run of ``settings`` uses (:func:`run_section_names`)."""
-    names = run_section_names(settings["common"]["mode"])
-    return {"settings_version": 1, **{name: settings.get(name, {}) for name in names}}
+def _run_sections(settings: Mapping, named: Mapping) -> dict:
+    """Return what a run of ``settings`` is given: of the sections it uses, the settings ``named`` sets.
+
+    ``settings`` is the whole (:func:`given_settings`), so a sub-table is complete;
+    :func:`run_section_names` names the sections.
+    """
+    found: dict = {"settings_version": 1}
+    for section in run_section_names(settings["common"]["mode"]):
+        table = settings.get(section, {})
+        found[section] = {key: table[key] for key in named.get(section, {}) if key in table}
+    return found
 
 
 def with_patch_size(declared: EntryDeclaration, given: Mapping | None) -> EntryDeclaration:
@@ -149,15 +156,20 @@ def with_patch_size(declared: EntryDeclaration, given: Mapping | None) -> EntryD
     A declaration has one type per setting (preprocessing's ``TYPES``): ``entry_settings.json``
     declares the integer, and a text value given is checked against the one text value, ``"auto"``,
     so ``"auto"`` is accepted and any other text is refused naming it (``ENTRY_SETTING_INVALID``).
+    One left out is its default, ``"auto"``.
     """
     from morphobricks_preprocessing.entry_settings import PLACEHOLDER
 
     cell = (given or {}).get("cell")
-    value = cell.get("patch_size") if isinstance(cell, Mapping) else None
-    if PATCH_SIZE not in declared.settings or not isinstance(value, str) or value.startswith(PLACEHOLDER):
+    if PATCH_SIZE not in declared.settings:
+        return declared
+    left_out = not isinstance(cell, Mapping) or "patch_size" not in cell
+    value = declared.settings[PATCH_SIZE].brick_default if left_out else cell["patch_size"]
+    if not isinstance(value, str) or value.startswith(PLACEHOLDER):
         return declared
     settings = dict(declared.settings)
-    settings[PATCH_SIZE] = dataclasses.replace(settings[PATCH_SIZE], type="string", allowed=(AUTO,))
+    allowed = None if left_out else (AUTO,)  # one allowed value would record a default as "fixed"
+    settings[PATCH_SIZE] = dataclasses.replace(settings[PATCH_SIZE], type="string", allowed=allowed)
     return dataclasses.replace(declared, settings=settings)
 
 
@@ -330,6 +342,8 @@ def _prepare(
     from morphobricks_preprocessing.entry_record import recorded_settings, run_folder_part
     from morphobricks_preprocessing.run_inputs import RunInputs
 
+    from cellpatcher.settings import read_settings
+
     inputs = RunInputs.open(run_folder, experiment_root, masks_root)  # step 2, refusals unchanged
     inputs.check_consumer_file("cellpatcher")  # its consumer manifest: before settings, reuse and any read (ADR 0009)
     data, recorded = None, None
@@ -338,7 +352,7 @@ def _prepare(
         mode = _recorded_mode(recorded)
     else:
         loaded = given_settings(settings)
-        mode, data = loaded["common"]["mode"], _run_sections(loaded)
+        mode, data = loaded["common"]["mode"], _run_sections(loaded, read_settings(settings))
     entry = resolve_settings(with_patch_size(declaration(mode), data), data, inputs=inputs, recorded=recorded)  # step 3
     target = check_output_place(
         output if output is not None else default_output(inputs.output_folder, BRICK_ID),
@@ -407,14 +421,13 @@ def _recorded_mode(recorded: Mapping[str, object]) -> str:
 
 def _compute(prepared: _Prepared, progress: Callable | None) -> EntryResult:
     """Run the brick's route into the output folder, created exclusively, then write the record last."""
-    from morphobricks_preprocessing import EntryResult, build_record, write_entry_record
+    from morphobricks_preprocessing import EntryResult, build_record, settings_used_text, write_entry_record
     from morphobricks_preprocessing.entry_record import output_files
 
     from cellpatcher.orchestration import patch_run
     from cellpatcher.pipeline import RUN_CONFIG_FILENAME
     from cellpatcher.run_open import keep_opened
     from cellpatcher.run_session import statistics_session
-    from cellpatcher.settings import save_settings
 
     inputs, config, entry, target, record, fit = (
         prepared.inputs, prepared.config, prepared.entry, prepared.target, prepared.record, prepared.fit
@@ -427,7 +440,7 @@ def _compute(prepared: _Prepared, progress: Callable | None) -> EntryResult:
             patch_run(inputs.experiment_root, config=config, masks_root=inputs.masks_root, progress=progress)
         if fit is not None:
             _record_fit(target / RUN_CONFIG_FILENAME, fit)
-        save_settings(entry.as_settings(), target / SETTINGS_FILE)
+        (target / SETTINGS_FILE).write_text(settings_used_text(entry.record()), encoding="utf-8", newline="\n")
         final = build_record(
             brick=record["brick"],
             run_folder=record["run_folder"],

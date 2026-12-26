@@ -39,9 +39,9 @@ setup(
         # v0.10.0 (the wave of Spec ADRs 0007, 0008, 0011 and 0012): run manifest version 6 with the
         # plane-histogram table in Parquet, the shared repeat groups, fit_scaling and border_labels.
         # Pin set P (the release candidates installed together): the alpha
-        # v0.12.0a2, commit 4f77b36 (it pins normalization de3e2a9), replaced by the release tag v0.12.0.
+        # v0.12.0a2, commit e56876f (it pins normalization de3e2a9), replaced by the release tag v0.12.0.
         "morphobricks-preprocessing @ git+https://github.com/CellMigrationLab/"
-        "morphobricks-preprocessing@4f77b363494c26add644d3535b9dac0345eb7a49",
+        "morphobricks-preprocessing@e56876f3947cccdef3f9e2e32a1768292ab27968",
         # CellPatcher imports the normalization brick directly (plane histograms,
         # the plane table, pooling, normalization parameters, SINGLE, the scope words), so it
         # declares it (owner decision D-h; tests/test_dependency_pins.py). v0.7.0 added
@@ -53,7 +53,7 @@ setup(
         # re-pins in the same ADR 0011 wave. v0.10.0 (Spec ADR 0008): plane histograms schema 6,
         # plane_histograms.parquet and its content_sha256; the tag preprocessing
         # v0.10.0 pins. Pin set P: the alpha v0.13.0a1, commit de3e2a9 (full commit),
-        # the one preprocessing 4f77b36 pins; replaced by the next release tag.
+        # the one preprocessing e56876f pins; replaced by the next release tag.
         "morphobricks-normalization @ git+https://github.com/CellMigrationLab/"
         "morphobricks-normalization.git@de3e2a9dca42a7fd12e7f2dbd9742230a388bca2",
         # plane_histograms.parquet (Spec ADR 0008 PQ8): the floor normalization requires, stated
@@ -101,7 +101,7 @@ setup(
         # is a core dependency.
         "zarr": [
             "morphobricks-preprocessing[zarr] @ git+https://github.com/CellMigrationLab/"
-            "morphobricks-preprocessing@4f77b363494c26add644d3535b9dac0345eb7a49",
+            "morphobricks-preprocessing@e56876f3947cccdef3f9e2e32a1768292ab27968",
         ],
     },
 )
