@@ -1,6 +1,6 @@
 """One opened preprocessing run per CellPatcher call (layer: io: it keeps what a call read).
 
-A CellPatcher call (``run_patching``, a file run) opens the
+A CellPatcher call (``run_patching``, a file run, the entry's ``run_folder``) opens the
 preprocessing run it reads with ``RunInputs.open`` once, and every step of
 that call (the checks, each leaf's normalization, ``run_config.json``) reuses
 it. ``RunInputs.open`` checks every image and mask of the run against the
@@ -88,7 +88,7 @@ def keep_in_session(statistics: PlaneStatistics) -> None:
 
 
 def remember(kind: str, output_folder: str | Path, value: object) -> None:
-    """Record *value* of *kind* (``"manifest_sha256"``, ``"file_run"``) for the run in *output_folder*, for this call.
+    """Record *value* of *kind* (``"manifest_sha256"``, ``"file_run"``, ``"opened"``) for the run in *output_folder*, for this call.
 
     Outside :func:`statistics_session` nothing is kept.
     """
@@ -97,7 +97,7 @@ def remember(kind: str, output_folder: str | Path, value: object) -> None:
         session[f"{kind}:{Path(output_folder).expanduser().resolve()}"] = value
 
 
-def recalled(kind: str, output_folder: str | Path) -> str | dict | tuple | None:
+def recalled(kind: str, output_folder: str | Path) -> Any:
     """Return the value of *kind* recorded in this call for the run in *output_folder*, or None."""
     session = _SESSION.get()
     return None if session is None else session.get(f"{kind}:{Path(output_folder).expanduser().resolve()}")

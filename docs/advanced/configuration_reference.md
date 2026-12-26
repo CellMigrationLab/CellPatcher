@@ -101,8 +101,7 @@ only for what settings cannot express: arrays whose axes are not `YX` (`common.i
 `load_settings` also reads an old config JSON file and a `run_config.json`, both version 2
 (`"run_config_version": 2`), as settings: what is not a setting is left out, `exclude_border`
 becomes `common.keep_border_objects`, the choice of objects moves to `[entry]` and the other
-cell-only fields to `[cell]`, and the scope word `image` is
-read as `fov`. A settings file holding only one mode section and no `common.mode` takes that mode.
+cell-only fields to `[cell]`. A settings file holding only one mode section and no `common.mode` takes that mode.
 Settings files of v0.10.0 (TOML without `common.mode`, holding run facts) and v0.10.0 output
 folders given as `--settings` are refused: write a new file with `cellpatcher settings -o FILE` and
 copy the values over.
@@ -315,8 +314,7 @@ Off by default: then patch arrays are unchanged and the `normalization_*` column
 - `biological_repeat`: one repeat group, the same biological repeat in every condition with its
   technical repeats merged, as the run's description pairs them (`Fov.repeat_group`). An image
   without one is refused (`missing_repeat_group`).
-- `fov`: all Z and T planes of the source image. The old word `image` is read as `fov` with a
-  `DeprecationWarning`.
+- `fov`: all Z and T planes of the source image.
 - `plane`: one Z and T plane of the source image.
 - `patch`: the patch's own pixels (`patch_region`: `mask` the patch's own label, `bbox` the label's
   whole bounding box, `patch` every pixel). Padding is never used.

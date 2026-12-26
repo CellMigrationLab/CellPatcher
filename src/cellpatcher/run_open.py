@@ -144,6 +144,15 @@ def statistics_of(inputs: RunInputs) -> PlaneStatistics:
     )
 
 
+def keep_opened(inputs: RunInputs) -> None:
+    """Make *inputs*, opened and checked at the start of this call, what :func:`open_run` gives for its folder.
+
+    The entry opens the run once: its route reads the same one, with the same roots.
+    """
+    remember("manifest_sha256", inputs.output_folder, inputs.manifest_sha256)
+    remember("opened", inputs.output_folder, inputs)
+
+
 def open_run(
     output_folder: str | os.PathLike,
     *,
@@ -155,6 +164,9 @@ def open_run(
     ``RunInputs.open`` refuses a run written before v0.4.0, a table or design whose SHA-256 is
     not the manifest's, any image or mask of the run changed or missing (design v0.4 §6) and,
     since preprocessing v0.4.0rc2, any image or mask of the experiment the run did not record.
+    A run :func:`keep_opened` kept for this call, asked with the same roots and its manifest
+    unchanged, is returned as it is.
+
     *experiment_root* and *masks_root* say where the experiment and its masks folder are now,
     for an experiment moved or copied since the run (None: where the run recorded them); the
     images and masks there are the ones checked and read.
@@ -182,6 +194,10 @@ def open_run(
 
     folder = Path(output_folder).expanduser()
     roots = [Path(root).expanduser() if root is not None else None for root in (experiment_root, masks_root)]
+    kept = recalled("opened", folder)
+    if kept is not None and roots == [kept.experiment_root, kept.masks_root]:
+        if _manifest_sha256(folder) == kept.manifest_sha256:
+            return kept
     try:
         before = _manifest_sha256(folder)
         if recalled("manifest_sha256", folder) not in {None, before}:

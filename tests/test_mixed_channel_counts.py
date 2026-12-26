@@ -153,8 +153,8 @@ def _check_every_value(run, scope, patches):
 def test_image_scope_patches_images_of_different_channel_sets_by_channel_id(runs, name):
     # The old refusal ("different numbers of channels") becomes this acceptance.
     run = runs[name]
-    patches = _patches(run, _config(run, "image"))
-    counts = _check_every_value(run, "image", patches)
+    patches = _patches(run, _config(run, "fov"))
+    counts = _check_every_value(run, "fov", patches)
     assert len(counts) > 1 or name == "v06"  # v05, v17: 2 and 3 channels; v06: 3 and 4, other orders
     if name == "v06":
         orders = {patch.normalization_channels for patch, _ in patches}
@@ -201,10 +201,10 @@ def test_the_opt_in_is_a_choice_of_two(runs):
 def test_split_channels_by_id_across_channel_sets(runs):
     # One patch per channel ID: an ID every image has is patched in every image, at its own C index.
     run = runs["v06"]
-    patches = _patches(run, _config(run, "image", extraction__split_channels=["DNA"]))
+    patches = _patches(run, _config(run, "fov", extraction__split_channels=["DNA"]))
     for patch, array in patches:
         assert patch.channel_id == "DNA" and patch.normalization_channels == ("DNA",)
-        np.testing.assert_array_equal(array[0] if array.ndim == 3 else array, _expected(run, "image", patch, "DNA"))
+        np.testing.assert_array_equal(array[0] if array.ndim == 3 else array, _expected(run, "fov", patch, "DNA"))
 
 
 def test_images_with_different_channel_counts_are_normalized_by_channel_id():

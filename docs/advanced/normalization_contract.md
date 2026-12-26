@@ -196,7 +196,7 @@ parameters, always per channel.
 | Scope | Pooled planes, per channel | From | `normalization_group` |
 |---|---|---|---|
 | `"biological_repeat"` (default since v0.10.0) | One repeat group: the same biological repeat in every condition, technical repeats merged, as the run's description pairs them (`Fov.repeat_group`, §5) | CSV rows, the normalization brick's `scope_groups(records, settings, repeat_groups)` | `<repeat group>` |
-| `"fov"` (`"image"` before v0.10.0, still read as `"fov"`) | All Z and T planes of one image | `scope_groups(records, settings)` | `<source_relative_path>` |
+| `"fov"` | All Z and T planes of one image | `scope_groups(records, settings)` | `<source_relative_path>` |
 | `"plane"` | One Z and T plane of one image | `scope_groups(records, settings)` | the brick's plane group, `<source_relative_path>::z=<z>,t=<t>` |
 | `"patch"` | The patch's selected pixels (§8) | the brick's `fit` on the pixels | `<source_relative_path>::<patch_id>` |
 
@@ -330,7 +330,7 @@ reader. In memory, `PatchRegion.normalization_parameters` holds the brick's `Par
 - Loading raw files normalizes with the row's parameter columns (§10: the brick's
   `Parameters.from_columns`; the columns of tables written before normalization v0.5.0 are refused) and never
   recomputes parameters. The columns are read with the settings of the row's
-  `run_config.json`, its scope included (`"fov"` when it names none, the default when such a record was written; `"image"` is read as `"fov"`): since normalization
+  `run_config.json`, its scope included (`"fov"` when it names none, the default when such a record was written): since normalization
   v0.3.3 (its #37) a row whose `normalization_scope` differs from that scope is refused; rows
   of a removed scope are read as §7 says.
 
@@ -347,7 +347,7 @@ reader. In memory, `PatchRegion.normalization_parameters` holds the brick's `Par
 | `method` | `str` | `"percentile"` | §6 |
 | `percentile` | `tuple[float, float]` | `(1.0, 99.8)` | Low and high percentiles, `0 ≤ low < high ≤ 100` |
 | `clip` | `tuple[float, float] \| None` | `None` | Limits applied right after normalizing (by CellPatcher, `np.clip` right after the brick's `Parameters.apply`), before masking and resizing; the same in eager, lazy, exported and raw-on-load delivery |
-| `scope` | `str` | `"biological_repeat"` | §7: `"biological_repeat"`, `"fov"`, `"plane"` or `"patch"`, the scope words every brick shares (normalization v0.9.0, Spec ADR 0011); `"image"` is read as `"fov"` and never written. The default was `"image"` before v0.10.0 |
+| `scope` | `str` | `"biological_repeat"` | §7: `"biological_repeat"`, `"fov"`, `"plane"` or `"patch"`, the scope words every brick shares (normalization v0.9.0, Spec ADR 0011); The old word `"image"` is refused |
 | `per_time_point` | `bool` | `False` | §7 |
 | `patch_region` | `str \| None` | `None` | §8; `None` means `"mask"` in `cell` mode and `"patch"` otherwise |
 | `export_values` | `str` | `"normalized"` | §12: `"normalized"` or `"raw"` |

@@ -39,7 +39,7 @@ folder always is, arrays in memory never are) are not, and are refused naming th
 fields stay at their defaults (the run folder or the in-memory call sets them).
 
 A setting that is None by default is *off*: it is absent until set, and setting it back to None
-removes it (TOML has no null). The old scope word ``image`` is read as ``fov`` and never written.
+removes it (TOML has no null).
 
 **Old files stay readable:** a settings file without ``common.mode`` (its one mode section is the mode),
 a JSON config of CellPatcher before v0.10.0, and a ``run_config.json`` are read as settings; what
@@ -60,7 +60,6 @@ from importlib import resources
 from pathlib import Path
 from typing import Any
 
-from morphobricks_normalization.scope_words import canonical_scope
 
 from cellpatcher import _brick_settings
 from cellpatcher.config import (
@@ -464,14 +463,11 @@ def _without_off_values(settings: dict) -> dict:
 
 
 def _checked(settings: dict) -> dict[str, Any]:
-    """Return ``settings`` with off values removed and the scope word canonical, once the config accepts them.
+    """Return ``settings`` with off values removed, once the config accepts them.
 
     Every mode section held is checked with its own dataclass, and ``common`` with every sub-table.
     """
     settings = _without_off_values(settings)
-    normalization = settings.get(COMMON, {}).get("normalization")
-    if isinstance(normalization, dict) and "scope" in normalization:  # "image" is read as "fov", never kept
-        normalization["scope"] = canonical_scope(normalization["scope"], "The settings", stacklevel=5)
     _mode_of(settings, None)
     for mode in [section for section in settings if section in MODE_SECTIONS] or [_mode_of(settings, None)]:
         config_from_settings(settings, mode)

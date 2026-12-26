@@ -115,6 +115,21 @@ def test_e1_a_fact_the_run_records_given_as_a_setting_is_refused(tmp_path, secti
     assert calls.total == 0 and not (run.output.parent / f"{run.output.name}__cellpatcher").exists()
 
 
+def test_the_run_folder_is_opened_and_checked_once(tmp_path, monkeypatch):
+    from morphobricks_preprocessing.run_inputs import RunInputs
+
+    run = _run(tmp_path)
+    original, opened = RunInputs.open.__func__, []
+
+    def counted(cls, *args, **kwargs):
+        opened.append(1)
+        return original(cls, *args, **kwargs)
+
+    monkeypatch.setattr(RunInputs, "open", classmethod(counted))
+    run_folder(run.output, settings=_with(GRID, "common", normalization={"enabled": True}))
+    assert opened == [1]
+
+
 # E2 --------------------------------------------------------------------------------------------
 
 

@@ -120,7 +120,7 @@ def test_raw_export_and_lazy_delivery_of_a_mixed_run_give_the_eager_arrays(tmp_p
     # run_config.json records each image's layout when they differ, so a patch exported with raw
     # values is normalized on load in its own image's axes.
     config = _config(t_policy="all")
-    config.normalization.enabled, config.normalization.scope = True, "image"
+    config.normalization.enabled, config.normalization.scope = True, "fov"
     config.normalization.export_values = "raw"
     config.export.enabled, config.common.output_dir = True, str(tmp_path / "out")
     result = _run(tmp_path, "mixed", config, with_stack=True)
@@ -260,7 +260,7 @@ def test_a_patch_of_no_recorded_image_is_refused_not_given_the_union_layout(tmp_
     from cellpatcher.run_config_file import delivery_config
 
     config = _config(t_policy="all")
-    config.normalization.enabled, config.normalization.scope = True, "image"
+    config.normalization.enabled, config.normalization.scope = True, "fov"
     config.normalization.export_values = "raw"
     config.export.enabled, config.common.output_dir = True, str(tmp_path / "out")
     _run(tmp_path, "mixed", config, with_stack=True)
