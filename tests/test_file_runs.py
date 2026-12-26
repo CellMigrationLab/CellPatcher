@@ -431,3 +431,21 @@ def test_a_moved_experiment_s_combined_run_config_is_written_from_the_call_s_run
     # The table's content digest, its identity (Spec ADR 0008 PQ6), not the file's bytes.
     table_digest = content_sha256(run.output / "plane_histograms.parquet")
     assert saved["normalization_inputs"]["plane_histograms_content_sha256"] == table_digest
+
+
+def test_the_run_folder_is_opened_and_checked_once(tmp_path, monkeypatch):
+    from morphobricks_preprocessing.run_inputs import RunInputs
+
+    from cellpatcher import run_folder
+    from tests.test_entry import GRID, _run, _with
+
+    run = _run(tmp_path)
+    original, opened = RunInputs.open.__func__, []
+
+    def counted(cls, *args, **kwargs):
+        opened.append(1)
+        return original(cls, *args, **kwargs)
+
+    monkeypatch.setattr(RunInputs, "open", classmethod(counted))
+    run_folder(run.output, settings=_with(GRID, "common", normalization={"enabled": True}))
+    assert opened == [1]

@@ -26,13 +26,3 @@ def test_plane_scope_gives_each_t_plane_of_an_image_its_own_parameters(experimen
         assert patch.normalization_scope == "plane"
         groups.add(patch.normalization_group)
     assert len(groups) == 2 * len(base.IMAGES)  # two time points per image
-
-
-def test_image_is_read_as_fov_in_a_run(experiment):
-    root, _, csv_path = experiment
-    config = base._config(csv_path, scope="fov")
-    config.normalization.scope = "image"  # assigned after construction: the run's check reads it as fov
-
-    results = base._tree(root, config)
-
-    assert {patch.normalization_scope for patch in results.patches} == {"fov"}

@@ -412,6 +412,8 @@ def _compute(prepared: _Prepared, progress: Callable | None) -> EntryResult:
 
     from cellpatcher.orchestration import patch_run
     from cellpatcher.pipeline import RUN_CONFIG_FILENAME
+    from cellpatcher.run_open import keep_opened
+    from cellpatcher.run_session import statistics_session
     from cellpatcher.settings import save_settings
 
     inputs, config, entry, target, record, fit = (
@@ -420,7 +422,9 @@ def _compute(prepared: _Prepared, progress: Callable | None) -> EntryResult:
     target.parent.mkdir(parents=True, exist_ok=True)
     target.mkdir()  # exclusive: a folder made since step 6 is never written into
     try:
-        patch_run(inputs.experiment_root, config=config, masks_root=inputs.masks_root, progress=progress)
+        with statistics_session():
+            keep_opened(inputs)  # checked at the start: the route does not open the run again
+            patch_run(inputs.experiment_root, config=config, masks_root=inputs.masks_root, progress=progress)
         if fit is not None:
             _record_fit(target / RUN_CONFIG_FILENAME, fit)
         save_settings(entry.as_settings(), target / SETTINGS_FILE)

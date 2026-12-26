@@ -291,9 +291,7 @@ class NormalizationConfig:
         published description pairs them, ``Fov.repeat_group``), ``"fov"``
         (all Z and T planes of the source image), ``"plane"`` (one Z and T
         plane of the source image) or ``"patch"`` (the patch's own pixels).
-        Per channel, except for ``image_type="rgb"``. The old word
-        ``"image"`` is read as ``"fov"`` with a ``DeprecationWarning`` and never
-        written. The former ``"condition"`` and ``"technical_repeat"`` scopes
+        Per channel, except for ``image_type="rgb"``. The former ``"condition"`` and ``"technical_repeat"`` scopes
         are refused.
     per_time_point
         Normalize each time point separately (adds ``t`` to the group).

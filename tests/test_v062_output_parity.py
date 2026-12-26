@@ -60,7 +60,7 @@ def _cases(name: str, masks: tuple[str, ...]):
     yield "whole_fov", "whole_fov", {}
     yield "random", "random", RANDOM
     yield "grid_norm_image", "grid", {"grid__tile_size": 16, "normalization__enabled": True,
-                                      "normalization__scope": "image"}
+                                      "normalization__scope": "fov"}
     objects = [mask for mask in masks if mask != "TumorRegion"]
     for mask_id in objects:
         cell = {"matching__mask_id": mask_id, "cell__exclude_border": False}

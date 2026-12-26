@@ -103,7 +103,7 @@ def _normalized_v04(run, output, scope, export_values="normalized"):
     return patch_run(run.experiment, config=config)
 
 
-@pytest.mark.parametrize("scope", ["image", "patch"])
+@pytest.mark.parametrize("scope", ["fov", "patch"])
 def test_v04_normalizes_each_channel_with_the_parameters_of_its_id(tmp_path, scope):
     # W3 (normalization v0.5.0, Spec ADR 0003 HV2): the parameter columns are named by channel ID, and a
     # multi-channel patch of DrugA (ACTIN, DNA) is normalized channel by channel with the parameters of its
@@ -120,7 +120,7 @@ def test_v04_normalizes_each_channel_with_the_parameters_of_its_id(tmp_path, sco
         assert patch.normalization_parameters.channels == ("ACTIN", "DNA")
         image = tifffile.imread(run.experiment / patch.source_relative_path).astype(np.float64)
         for c, channel in enumerate(order):
-            source = image[c] if scope == "image" else image[c][patch.y0:patch.y1, patch.x0:patch.x1]
+            source = image[c] if scope == "fov" else image[c][patch.y0:patch.y1, patch.x0:patch.x1]
             low, high = source.min(), source.max()
             index = patch.normalization_parameters.channels.index(channel)
             assert (patch.normalization_parameters.offset[index], patch.normalization_parameters.scale[index]) == (
@@ -143,7 +143,7 @@ def test_v04_raw_patches_normalize_on_load_by_their_recorded_order(tmp_path):
     from cellpatcher.delivery import iter_exported_patches
 
     run = _described_run(tmp_path, "v04")
-    results = _normalized_v04(run, tmp_path / "out", "image", export_values="raw")
+    results = _normalized_v04(run, tmp_path / "out", "fov", export_values="raw")
     delivered = {
         patch.patch_id: array for patch, array in zip(results.patches, results.patch_arrays, strict=True)
     }
@@ -272,7 +272,7 @@ def test_a_table_written_before_normalization_v050_is_refused_before_any_pixel_i
     from cellpatcher.delivery import iter_exported_patches, load_exported_patch
 
     run = _described_run(tmp_path, "v13")
-    _normalized_v04(run, tmp_path / "out", "image", export_values="raw")
+    _normalized_v04(run, tmp_path / "out", "fov", export_values="raw")
     csv_path = tmp_path / "out" / "patches.csv"
     _as_pre_v050_table(csv_path)
 
@@ -322,7 +322,7 @@ def v04_distinct(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("split", [False, True])
-@pytest.mark.parametrize("scope", ["biological_repeat", "image", "patch"])
+@pytest.mark.parametrize("scope", ["biological_repeat", "fov", "patch"])
 def test_v04_every_scope_pools_and_applies_each_channel_by_its_id(v04_distinct, tmp_path, scope, split):
     # Review of #104: the parameters of each ID, pooled over the planes of that ID wherever its C index (CTRL
     # stores DNA, ACTIN; DrugA ACTIN, DNA), applied to the plane of that ID; expected values from the pixels.
@@ -343,7 +343,7 @@ def test_v04_every_scope_pools_and_applies_each_channel_by_its_id(v04_distinct, 
             channel = ids[patch.source_relative_path][c]
             if scope == "biological_repeat":  # one repeat group: every plane of this ID, in both conditions
                 pool = np.concatenate([image[ids[path].index(channel)].ravel() for path, image in images.items()])
-            elif scope == "image":
+            elif scope == "fov":
                 pool = own[c]
             else:
                 pool = own[c][patch.y0:patch.y1, patch.x0:patch.x1]

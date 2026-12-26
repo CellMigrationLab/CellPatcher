@@ -515,8 +515,8 @@ bricks (core dependencies, pinned tags in `setup.py`), CellPatcher:
   derived `experiment_design.csv`; owner answer 3 of 2026-11-10; pooled by
   `"pixels"` or `"conditions"`),
   the fov, plane or patch scope (the shared scope words of normalization v0.9.0, Spec ADR 0011;
-  default `biological_repeat` since v0.10.0; `image` is read as `fov` with a `DeprecationWarning` and
-  never written; follow-up C2 removed the condition and technical-repeat scopes); per channel for `image_type="fluorescence"`, or
+  default `biological_repeat` since v0.10.0; the old word `image` is refused;
+  follow-up C2 removed the condition and technical-repeat scopes); per channel for `image_type="fluorescence"`, or
   with R, G and B sharing one offset and scale for `image_type="rgb"`
   (follow-up C3), which must equal the image type the run's description
   declares for each image (`Fov.image_type`, `rgb` or `channels` =

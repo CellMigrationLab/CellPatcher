@@ -93,13 +93,13 @@ def test_rows_of_earlier_tables_are_refused_never_converted():
 
     settings = {"method": "minmax", "percentile": [1.0, 99.8]}
     old_row = {
-        "patch_id": "p", "c": "", "normalization_method": "min-max", "normalization_scope": "image",
+        "patch_id": "p", "c": "", "normalization_method": "min-max", "normalization_scope": "fov",
         "normalization_group": "a.tif", "normalization_exact": "true",
     }
     c_index_row = {**old_row, "Normalization_Offset_C0": "1.5", "Normalization_Scale_C0": "3.0"}
     with pytest.raises(ValueError, match="normalization_parameters_version"):
         parameters_from_row(c_index_row, settings)
-    parameters = mbn.Parameters("min-max", "image", "a.tif", True, (1.5, 2.0), (3.0, 4.0), ("ACTIN", "DNA"))
+    parameters = mbn.Parameters("min-max", "fov", "a.tif", True, (1.5, 2.0), (3.0, 4.0), ("ACTIN", "DNA"))
     new_row = {**old_row, **parameters.to_columns()}
     assert parameters_from_row(new_row, settings) == parameters
     assert parameters_from_row({"patch_id": "p", "normalization_method": ""}, settings) is None
@@ -134,7 +134,7 @@ def _csv_scope_config(run):
     config.common.image_axes, config.common.extract_arrays = "CYX", True
     config.common.condition, config.common.biological_repeat = "ctrl", "rep1"
     config.normalization = NormalizationConfig(
-        enabled=True, method="percentile", scope="image", plane_histograms=str(run / "plane_histograms.parquet")
+        enabled=True, method="percentile", scope="fov", plane_histograms=str(run / "plane_histograms.parquet")
     )
     return config
 

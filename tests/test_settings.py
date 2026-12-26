@@ -233,17 +233,11 @@ def test_the_normalization_choices_are_the_normalization_bricks_own():
         assert getattr(setting_checks, name) is getattr(brick, name), name
 
 
-def test_image_is_read_as_fov_and_never_kept():
-    with pytest.warns(DeprecationWarning, match="'image' is now called 'fov'"):
-        config = NormalizationConfig(scope="image")
-    assert config.scope == "fov"
-    config = NormalizationConfig(scope="patch")
-    config.scope = "image"  # assigned after construction: the run's check reads it as fov
-    from cellpatcher.setting_checks import check_normalization_settings
-
-    with pytest.warns(DeprecationWarning):
-        check_normalization_settings(config)
-    assert config.scope == "fov"
+def test_the_old_scope_word_image_is_refused():
+    with pytest.raises(ValueError, match="Scope 'image' does not exist"):
+        NormalizationConfig(scope="image")
+    with pytest.raises(ValueError, match="Scope 'image' does not exist"):
+        cp_settings.load_settings({"common": {"normalization": {"scope": "image"}}})
 
 
 def test_an_unknown_scope_names_the_shared_words():
@@ -382,12 +376,6 @@ def test_every_value_is_checked_by_the_config():
         )
 
 
-def test_the_old_scope_word_is_read_and_written_as_fov(tmp_path):
-    with pytest.warns(DeprecationWarning, match="'image' is now called 'fov'"):
-        settings = cp_settings.load_settings({"common": {"normalization": {"scope": "image"}}})
-    assert settings["common"]["normalization"]["scope"] == "fov"
-    path = cp_settings.save_settings(settings, tmp_path / "s.toml")
-    assert '"image"' not in path.read_text(encoding="utf-8")
 
 
 def test_an_explicit_none_that_is_not_a_default_is_refused_in_toml_and_kept_in_json(tmp_path):
@@ -422,11 +410,10 @@ def _old_config(mode="grid", **sections):
 
 
 def test_a_config_json_written_before_v0_10_is_read_as_settings(tmp_path):
-    data = _old_config(grid={"tile_size": 64}, normalization={"enabled": True, "scope": "image"})
+    data = _old_config(grid={"tile_size": 64}, normalization={"enabled": True, "scope": "fov"})
     path = tmp_path / "grid_config.json"
     path.write_text(json.dumps(data), encoding="utf-8")
-    with pytest.warns(DeprecationWarning, match="'image' is now called 'fov'"):
-        settings = cp_settings.load_settings(path)
+    settings = cp_settings.load_settings(path)
     config = cp_settings.config_from_settings(settings, "grid")
     assert config.grid.tile_size == 64
     assert config.normalization.enabled and config.normalization.scope == "fov"

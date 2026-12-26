@@ -2,7 +2,7 @@
 
 Implements ``docs/advanced/normalization_contract.md`` §6–§9 for ``config.normalization``:
 
-- **Scopes** (normalization v0.9.0's words; ``"image"`` is read as ``"fov"``).
+- **Scopes** (normalization v0.9.0's words).
   ``"biological_repeat"``, ``"fov"`` and ``"plane"`` pool the rows of
   ``plane_histograms.parquet`` of the patch's group, grouped by the normalization
   brick's ``scope_groups`` (with ``per_time_point`` the time point added to
