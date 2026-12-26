@@ -37,7 +37,8 @@ GRID_PARTIAL_MODES = ("flush", "clipped")
 PAD_MODES = ("clip", "constant")
 IMAGE_FORMATS = ("tif", "tiff", "npy")
 # The normalization choices (methods, scope words, pooling weights, partial channels, image types) are the
-# normalization brick's own, imported above (issue #140). StarDist's percentile is its one RGB method (its decision N33).
+# normalization brick's own, imported above (issue #140). StarDist's percentile is its one RGB method (its
+# decision N33).
 # Removed without a deprecation period (normalization brick decision N29).
 REMOVED_NORMALIZATION_SCOPES = ("condition", "technical_repeat")
 PATCH_REGIONS = ("mask", "bbox", "patch")
@@ -235,8 +236,7 @@ def check_normalization_ranges(normalization: object) -> None:
 
 
 def _check_normalization_choices(normalization: object) -> None:
-    """Refuse a ``NormalizationConfig`` text setting outside its choices, or an RGB method that is not percentile.
-    """
+    """Refuse a ``NormalizationConfig`` text setting outside its choices, or an RGB method that is not percentile."""
     check_choice(normalization.method, NORMALIZATION_METHODS, "normalization.method")
     if not isinstance(normalization.scope, str) or normalization.scope not in NORMALIZATION_SCOPES:
         raise ValueError(f"normalization.scope: {unknown_scope_message(normalization.scope)}")

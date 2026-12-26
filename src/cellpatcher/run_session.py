@@ -28,6 +28,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, ParamSpec, TypeVar
 
 if TYPE_CHECKING:
+    from morphobricks_preprocessing.run_inputs import RunInputs
+
     from cellpatcher.statistics import PlaneStatistics
 
 _SESSION: ContextVar[dict[str, Any] | None] = ContextVar("cellpatcher_run_session", default=None)
@@ -88,7 +90,7 @@ def keep_in_session(statistics: PlaneStatistics) -> None:
 
 
 def remember(kind: str, output_folder: str | Path, value: object) -> None:
-    """Record *value* of *kind* (``"manifest_sha256"``, ``"file_run"``, ``"opened"``) for the run in *output_folder*, for this call.
+    """Record *value* of *kind* for the run in *output_folder*, for this call.
 
     Outside :func:`statistics_session` nothing is kept.
     """
@@ -97,7 +99,7 @@ def remember(kind: str, output_folder: str | Path, value: object) -> None:
         session[f"{kind}:{Path(output_folder).expanduser().resolve()}"] = value
 
 
-def recalled(kind: str, output_folder: str | Path) -> Any:
+def recalled(kind: str, output_folder: str | Path) -> str | dict | tuple | RunInputs | None:
     """Return the value of *kind* recorded in this call for the run in *output_folder*, or None."""
     session = _SESSION.get()
     return None if session is None else session.get(f"{kind}:{Path(output_folder).expanduser().resolve()}")

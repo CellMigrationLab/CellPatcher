@@ -60,7 +60,6 @@ from importlib import resources
 from pathlib import Path
 from typing import Any
 
-
 from cellpatcher import _brick_settings
 from cellpatcher.config import (
     CellConfig,
