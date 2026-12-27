@@ -519,7 +519,7 @@ side that cover it, evenly spaced: mode `whole_fov_square`, `patch_id` `<parent>
 | `images.csv` | One row per input image ([columns](#imagescsv)) |
 | `positions.csv` | One row per position ([columns](#positionscsv)) |
 | `run_config.json` | The full config of the run ([keys](#run_configjson)) |
-| `settings_used.toml` | The settings of the run, a settings file: run it again with `--settings` |
+| `settings_used.toml` | The settings of the run, a settings file: run it again with `--settings`. A setting you left out is marked `# default`; `cellpatcher check` lists these too |
 | `morphobricks_entry.json` | The run's record: run folder, settings, code identity, output hashes |
 | `<condition>/<biological_repeat>[/<technical_repeat>]/` | The patch files |
 

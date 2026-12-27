@@ -155,6 +155,7 @@ __all__ = [
     "in_memory_config",
     "load_settings",
     "parse_set",
+    "read_settings",
     "request_parameters",
     "save_settings",
     "settings_from_config",
@@ -202,8 +203,20 @@ def load_settings(
         A ``SettingsError`` for an unknown section or key, a key that is not a setting (naming
         why) or another ``settings_version``, otherwise the config dataclasses' message.
     """
+    data = read_settings(path_or_mapping)
+    if mode is not None:
+        data[COMMON][MODE] = mode
+    return update_settings(default_settings(), data)
+
+
+def read_settings(path_or_mapping: str | os.PathLike | Mapping | None = None) -> dict[str, Any]:
+    """Return only what a settings file or mapping sets, as :func:`load_settings` reads it; no default added.
+
+    A file of one mode section sets that mode. :func:`load_settings` checks the names and values; the
+    run records what is not here as a default (``brick_default``).
+    """
     if path_or_mapping is None:
-        return default_settings(mode)
+        return {"settings_version": _brick_settings.SETTINGS_VERSION, COMMON: {}}
     data = _brick_settings._read(path_or_mapping)
     if _is_config_file(data):
         data = _from_config_file(data, None if isinstance(path_or_mapping, Mapping) else str(path_or_mapping))
@@ -213,9 +226,7 @@ def load_settings(
         found = [section for section in data if section in MODE_SECTIONS]
         if len(found) == 1:
             common[MODE] = found[0]
-    if mode is not None:
-        common[MODE] = mode
-    return update_settings(default_settings(), data)
+    return data
 
 
 def update_settings(settings: Mapping, changes: Mapping) -> dict[str, Any]:

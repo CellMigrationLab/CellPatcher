@@ -29,7 +29,7 @@ from __future__ import annotations
 
 import argparse
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 
@@ -64,7 +64,7 @@ def changes_of(changes: Sequence[str]) -> dict:
 
 
 def _settings_of(arguments: argparse.Namespace) -> object:
-    """Return what ``run`` and ``check`` patch with: the settings loaded, then each ``--set``.
+    """Return what ``run`` and ``check`` patch with: what the settings file sets, then each ``--set``.
 
     A settings file or ``--set`` change that is not a setting is the Python route's refusal,
     ``ENTRY_SETTING_INVALID`` (Spec ADR 0014 G10), not an error without a code.
@@ -72,7 +72,7 @@ def _settings_of(arguments: argparse.Namespace) -> object:
     from morphobricks_preprocessing.entry_errors import InvalidSetting, entry_setting_invalid
 
     from cellpatcher.entry import given_settings
-    from cellpatcher.settings import SetError, update_settings
+    from cellpatcher.settings import COMMON, MODE, MODE_SECTIONS, SetError, read_settings, update_settings
 
     given = arguments.settings
     if given is not None and Path(given).is_dir():
@@ -93,9 +93,21 @@ def _settings_of(arguments: argparse.Namespace) -> object:
     except ValueError as exc:
         raise entry_setting_invalid([InvalidSetting("settings", str(exc), "Correct the settings.")]) from exc
     try:
-        return update_settings(loaded, changes)
+        update_settings(loaded, changes)  # every name and value checked
     except (ValueError, TypeError) as exc:
         raise entry_setting_invalid([InvalidSetting("settings", str(exc), "Correct the settings.")]) from exc
+    named = read_settings(given)  # only what is set, so that the run records the rest as defaults
+    if set(changes) & set(MODE_SECTIONS):  # a changed mode section never picks the mode
+        named[COMMON].setdefault(MODE, loaded[COMMON][MODE])
+    return _merged(named, changes)
+
+
+def _merged(settings: dict, changes: Mapping) -> dict:
+    """Return ``settings`` with ``changes`` on top, tables merged key by key."""
+    for key, value in changes.items():
+        table = settings.get(key)
+        settings[key] = _merged(dict(table), value) if isinstance(table, dict) and isinstance(value, dict) else value
+    return settings
 
 
 def _write_settings(arguments: argparse.Namespace) -> None:
@@ -144,6 +156,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             f"Check passed: {result.output}"
             + (" (an equal output exists: it would be reused)" if result.reused else "")
         )
+        if defaults := result.defaults_text():
+            print(defaults)
     else:
         print(("Reused: " if result.reused else "Done: ") + str(result.output))
     failed = result.record.get("execution", {}).get("failed_images", ())
