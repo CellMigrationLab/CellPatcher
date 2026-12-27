@@ -140,13 +140,15 @@ def run_section_names(mode: str) -> tuple[str, ...]:
 def _run_sections(settings: Mapping, named: Mapping) -> dict:
     """Return what a run of ``settings`` is given: of the sections it uses, the settings ``named`` sets.
 
-    ``settings`` is the whole (:func:`given_settings`), so a sub-table is complete;
-    :func:`run_section_names` names the sections.
+    ``settings`` is the whole (:func:`given_settings`); only the keys ``named`` holds are returned,
+    those inside a sub-table too, so that the record holds as ``given`` nothing the program filled in
+    (the config fills the rest of a sub-table). :func:`run_section_names` names the sections.
     """
+    from cellpatcher._brick_settings import _as_given
+
     found: dict = {"settings_version": 1}
     for section in run_section_names(settings["common"]["mode"]):
-        table = settings.get(section, {})
-        found[section] = {key: table[key] for key in named.get(section, {}) if key in table}
+        found[section] = _as_given(settings.get(section, {}), [named.get(section, {})])
     return found
 
 

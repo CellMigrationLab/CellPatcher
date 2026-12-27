@@ -395,7 +395,7 @@ def test_step_1_sends_users_to_preprocessing_first(name):
     cells = ["".join(c["source"]) for c in _notebook(name)["cells"] if c["cell_type"] == "markdown"]
     (step_1,) = [cell for cell in cells if "Step 1" in cell.splitlines()[1]]
     assert "**Run preprocessing first.**" in step_1
-    assert "**MorphoBricks preprocessing notebook** (version 0.5)" in step_1
+    assert "**MorphoBricks preprocessing notebook** (version 0.11.3 or later)" in step_1
     assert "**described**" in step_1 and "without a published description is refused" in step_1
     assert "version 0.4" not in _markdown(name)
 
