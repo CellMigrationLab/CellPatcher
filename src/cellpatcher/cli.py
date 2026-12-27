@@ -97,9 +97,10 @@ def _settings_of(arguments: argparse.Namespace) -> object:
     except (ValueError, TypeError) as exc:
         raise entry_setting_invalid([InvalidSetting("settings", str(exc), "Correct the settings.")]) from exc
     named = read_settings(given)  # only what is set, so that the run records the rest as defaults
-    if set(changes) & set(MODE_SECTIONS):  # a changed mode section never picks the mode
-        named[COMMON].setdefault(MODE, loaded[COMMON][MODE])
-    return _merged(named, changes)
+    merged = _merged(named, changes)
+    mode = merged[COMMON].get(MODE, loaded[COMMON][MODE])
+    # Without the sections this run does not use, so that a changed one never picks the mode.
+    return {key: value for key, value in merged.items() if key not in MODE_SECTIONS or key == mode}
 
 
 def _merged(settings: dict, changes: Mapping) -> dict:
