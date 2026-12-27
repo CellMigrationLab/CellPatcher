@@ -54,7 +54,6 @@ if TYPE_CHECKING:
     from morphobricks_preprocessing.run_inputs import RunInputs
 
 MODES = ("grid", "random", "cell", "whole_fov")
-SEED_SCOPES = ("position", "plane")
 SQUARES = "_squares"
 FITTED = "fitted"
 LABEL_OUT_OF_RANGE = "label_out_of_range"
