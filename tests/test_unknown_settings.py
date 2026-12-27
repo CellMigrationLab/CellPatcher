@@ -44,3 +44,25 @@ def test_entry_settings_are_recorded_in_cell_mode_only(tmp_path, mode):
     settings = {**settings, "entry": {**settings.get("entry", {}), "object_set": "cells"}}
     recorded = set(run_folder(run.output, settings=settings, check=True).record["settings"])
     assert ({key for key in recorded if key.startswith("entry.")} == set()) is (mode == "grid")
+
+
+def test_a_refusal_is_text_first_and_the_json_object_is_the_last_line(tmp_path, capsys):
+    """A person reads the text; an agent or script reads the last line (Spec ADR 0007)."""
+    from morphobricks_preprocessing import refusal_text
+
+    assert main(["check", str(tmp_path / "missing")]) == 1
+    captured = capsys.readouterr()
+    *before, last = captured.err.splitlines()
+    refusal = json.loads(last)
+    assert {"code", "message", "fix", "subjects"} <= set(refusal) and captured.out == ""
+    assert before == refusal_text(last).splitlines() and before[0] == f"Refused: {refusal['code']}"
+
+
+def test_a_run_ends_by_naming_the_file_to_open_first(tmp_path, capsys):
+    run = _run(tmp_path)
+    path = tmp_path / "given.json"
+    path.write_text(json.dumps(GRID), encoding="utf-8")
+    assert main(["run", str(run.output), "--output", str(tmp_path / "out"), "--settings", str(path)]) == 0
+    captured = capsys.readouterr()
+    assert captured.out == f"Done: {tmp_path / 'out'}\n" and (tmp_path / "out" / "images.csv").is_file()
+    assert captured.err.splitlines()[-1] == f"Open first: {tmp_path / 'out' / 'images.csv'}"
