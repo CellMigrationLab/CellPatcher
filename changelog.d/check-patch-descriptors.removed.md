@@ -1,1 +1,0 @@
-- `cellpatcher.extract.extract_patches` and `cellpatcher.run_reading.run_mask_layout`: nothing called them, and neither was public.

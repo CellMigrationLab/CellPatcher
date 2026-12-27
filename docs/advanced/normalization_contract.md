@@ -347,7 +347,7 @@ reader. In memory, `PatchRegion.normalization_parameters` holds the brick's `Par
 | `method` | `str` | `"percentile"` | §6 |
 | `percentile` | `tuple[float, float]` | `(1.0, 99.8)` | Low and high percentiles, `0 ≤ low < high ≤ 100` |
 | `clip` | `tuple[float, float] \| None` | `None` | Limits applied right after normalizing (by CellPatcher, `np.clip` right after the brick's `Parameters.apply`), before masking and resizing; the same in eager, lazy, exported and raw-on-load delivery |
-| `scope` | `str` | `"biological_repeat"` | §7: `"biological_repeat"`, `"fov"`, `"plane"` or `"patch"`, the scope words every brick shares (normalization v0.9.0, Spec ADR 0011); The old word `"image"` is refused |
+| `scope` | `str` | `"biological_repeat"` | §7: `"biological_repeat"`, `"fov"`, `"plane"` or `"patch"`, the scope words every brick shares (normalization v0.9.0, Spec ADR 0011). The old word `"image"` is refused |
 | `per_time_point` | `bool` | `False` | §7 |
 | `patch_region` | `str \| None` | `None` | §8; `None` means `"mask"` in `cell` mode and `"patch"` otherwise |
 | `export_values` | `str` | `"normalized"` | §12: `"normalized"` or `"raw"` |
@@ -370,7 +370,7 @@ and suggests an action, in the preprocessing brick's style. Technical details go
 | Severity | Situations |
 |---|---|
 | Error (run blocked) | CSV missing for a CSV scope (biological_repeat, fov, plane); a preprocessing run `RunInputs` refuses, or a CSV, manifest or design other than the run's own (§5); any check of §5 failing; image without CSV rows at a CSV scope; a run without a published description (`A_DESCRIPTION_REQUIRED`), an image without a repeat group (`missing_repeat_group`) or with two (`repeat_group_conflict`) (§5); a removed scope (§7); an `image_type` other than the declared one (`Fov.image_type`), `"rgb"` with a method other than `"percentile"` or with `split_channels`, or `"rgb"` images that are not three 8- or 16-bit channels (§5, §6); merged channels or `repeat_to_rgb` under normalization (§3); plane over the memory limit; `"mask"`/`"bbox"` region outside `cell` mode; zero or non-finite scale, or no finite pixels, for a group; eager delivery over the memory limit; OME-Zarr input without `zarr` |
-| Warning (run continues) | Patches discarded without spread or finite pixels (§8, D8); approximate parameters; group statistics include background pixels (once per run); the `biological_repeat` scope (one rescaling per biological repeat, shared by its conditions, reduces intensity differences between repeats but does not guarantee they vanish); a repeat group without images from some condition; the old scope word `image` (read as `fov`, `DeprecationWarning`) |
+| Warning (run continues) | Patches discarded without spread or finite pixels (§8, D8); approximate parameters; group statistics include background pixels (once per run); the `biological_repeat` scope (one rescaling per biological repeat, shared by its conditions, reduces intensity differences between repeats but does not guarantee they vanish); a repeat group without images from some condition |
 
 ## 15. Deprecations
 

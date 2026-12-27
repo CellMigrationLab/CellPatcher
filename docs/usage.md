@@ -32,15 +32,19 @@ In one environment, install and update all MorphoBricks programs together.
 
 CellPatcher takes one input, the preprocessing run folder:
 
-1. **Describe the experiment** in the preprocessing notebook and publish its description: its conditions,
-   biological repeats, channels and masks.
+1. **Describe the experiment** and publish its description: its conditions, biological repeats, channels
+   and masks.
 2. **Run preprocessing.** This gives a run folder, by default `<experiment>_MorphoBricks_Preprocessing`.
    CellPatcher takes the run's images, labels, IDs, axis roles and mask pairing from it; you give no axes.
    A run without a published description is refused (`A_DESCRIPTION_REQUIRED`).
 
-The detailed procedures are in the preprocessing
-[user guide](https://github.com/CellMigrationLab/morphobricks-preprocessing/blob/main/docs/advanced/user_guide.md)
-(its development version, on `main`).
+How to do both is on two short pages of preprocessing:
+[Organise your data](https://github.com/CellMigrationLab/morphobricks-preprocessing/blob/main/docs/organise-your-data.md)
+and [Register your dataset](https://github.com/CellMigrationLab/morphobricks-preprocessing/blob/main/docs/usage.md).
+
+**No images yet?** [Example data](https://github.com/CellMigrationLab/morphobricks-preprocessing/blob/main/docs/advanced/example-data.md)
+gives 12 small public images with cell and nucleus masks, and the code that makes the run folder
+`example/my_experiment_MorphoBricks_Preprocessing` of them.
 
 For cell mode, each mask is a label image: each object has its own positive integer label and the background
 is 0. CellPatcher does not label masks: a mask the run describes as `binary` needs
@@ -51,9 +55,7 @@ is 0. CellPatcher does not label masks: a mask the run describes as `binary` nee
 ## Your first analysis
 
 This example cuts one patch per object of the run's mask, with every default setting. Replace
-`my_experiment_MorphoBricks_Preprocessing` with your run folder. If the run recorded several mask types (for
-example cells and nuclei), the example stops and names them: choose one first, with
-`common.matching.mask_type` ([Change the settings](#change-the-settings)).
+`my_experiment_MorphoBricks_Preprocessing` with your run folder.
 
 <!-- usage: first-analysis -->
 ```python
@@ -68,6 +70,17 @@ result = run_folder(run, settings=settings)
 patches, _ = read_patch_table(Path(result.output) / "patches.csv")
 print(result.output, len(patches))
 ```
+
+If the run recorded several mask types, the example stops and names them. Choose one: the example data have
+`Cells` and `Nuclei`, so replace the line `settings = load_settings()` with
+
+```python
+from cellpatcher import update_settings
+
+settings = update_settings(load_settings(), {"common": {"matching": {"mask_type": "Cells"}}})
+```
+
+This gives 298 patches, one for each cell that does not touch the image border.
 
 The first call runs every check without writing anything. The second patches every image of the run and
 writes the output folder, by default `<run folder>__cellpatcher` next to the run folder. The command line runs
@@ -118,8 +131,9 @@ MorphoCoverage, give `positions.csv` as the FOV table: it carries the run's repe
   its choices or a fact the run records).
 - **`ImportError: cannot import name 'load_settings'`**: an old release (v0.10.0) is installed; install
   v0.12.0 ([installation](#installation)).
-- **`A_DESCRIPTION_REQUIRED`**: publish the experiment's description in the preprocessing notebook, then run
-  preprocessing again.
+- **`A_DESCRIPTION_REQUIRED`**: publish the experiment's description
+  ([Register your dataset](https://github.com/CellMigrationLab/morphobricks-preprocessing/blob/main/docs/usage.md)),
+  then run preprocessing again.
 - **The run recorded several mask types** (cell mode, or random mode with a mask): set `common.matching.mask_type` to the one to use. Random mode with no mask type samples the whole image.
 - **`RUN_FOLDER_UNRECORDED`**: images or masks were added after the run; run preprocessing again.
 - **`ENTRY_IDENTITY_UNCERTAIN`**: an editable install (`pip install -e .`) cannot prove its code identity, so
