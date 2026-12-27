@@ -4,13 +4,10 @@
 
 This page is the shortest path to running CellPatcher, with examples you can copy and paste.
 
-## Install / dev setup
+## Install
 
-```bash
-pip install -e .
-# or run with local source
-PYTHONPATH=src python -m pytest -q
-```
+Install the release as the [entry guide](../usage.md#installation) says. The installation from a clone, for
+development, is on [Workflow, settings and installation](workflow.md#installation--local-development).
 
 ## Files: patch an experiment through its preprocessing run
 

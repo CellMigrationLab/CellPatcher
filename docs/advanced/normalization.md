@@ -152,9 +152,8 @@ channels never share parameters (except the three channels of an RGB image).
 | `"plane"` | The patch's own Z and T plane of its source image | Correct differences between planes of one image (for example photobleaching over time) |
 | `"patch"` | The patch's own pixels | Cell-level normalization; no preprocessing table needed |
 
-These are the scope words every MorphoBricks brick shares. The old word `"image"` is read as
-`"fov"` (in a setting, a settings or config file, a `run_config.json` or a `patches.csv` row), with
-a `DeprecationWarning`, and is never written.
+These are the scope words every MorphoBricks brick shares. The old word `"image"` is refused: write
+`"fov"`.
 
 - **`biological_repeat` applies one rescaling per biological repeat, shared by its conditions,
   which reduces intensity differences between repeats but does not guarantee they vanish;**

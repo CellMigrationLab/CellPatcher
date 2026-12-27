@@ -127,8 +127,8 @@ See [Configuration reference](configuration_reference.md#settings-files).
   gates, against their shrink-only baselines `tools/code_rules_baseline.json` and
   `tools/gates_baseline.json`); `--rules` runs all but pytest.
 
-**The development version, until the next release:** the [first analysis](../usage.md) needs it, because
-v0.10.0 has no top-level `cellpatcher.load_settings`. Install it, not editable, into a new virtual environment:
+**The development version** (`main`), ahead of the release the [entry guide](../usage.md#installation) installs.
+Install it, not editable, into a new virtual environment:
 
 ```bash
 python -m pip install "cellpatcher @ git+https://github.com/CellMigrationLab/CellPatcher.git@main"
@@ -140,7 +140,7 @@ ran, and a rerun is refused with `ENTRY_IDENTITY_UNCERTAIN`.
 **A release, anywhere (Google Colab included):**
 
 ```bash
-pip install "cellpatcher[notebook,zarr] @ git+https://github.com/CellMigrationLab/CellPatcher.git@v0.10.0"
+pip install "cellpatcher[notebook,zarr] @ git+https://github.com/CellMigrationLab/CellPatcher.git@v0.12.0"
 ```
 
 The notebook's first cell does this on Colab (pinned to its `RELEASE_TAG`), mounts Google Drive and

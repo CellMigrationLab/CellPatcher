@@ -51,7 +51,9 @@ is 0. CellPatcher does not label masks: a mask the run describes as `binary` nee
 ## Your first analysis
 
 This example cuts one patch per object of the run's mask, with every default setting. Replace
-`my_experiment_MorphoBricks_Preprocessing` with your run folder:
+`my_experiment_MorphoBricks_Preprocessing` with your run folder. If the run recorded several mask types (for
+example cells and nuclei), the example stops and names them: choose one first, with
+`common.matching.mask_type` ([Change the settings](#change-the-settings)).
 
 <!-- usage: first-analysis -->
 ```python
@@ -114,8 +116,8 @@ MorphoCoverage, give `positions.csv` as the FOV table: it carries the run's repe
 - **The analysis is refused.** CellPatcher refuses rather than guesses, and the message says what to change;
   the entry's refusals carry a short code, such as `ENTRY_SETTING_INVALID` (a setting that is unknown, out of
   its choices or a fact the run records).
-- **`ImportError: cannot import name 'load_settings'`**: v0.10.0 is installed; install the development
-  version ([installation from a clone](advanced/workflow.md#installation--local-development)).
+- **`ImportError: cannot import name 'load_settings'`**: an old release (v0.10.0) is installed; install
+  v0.12.0 ([installation](#installation)).
 - **`A_DESCRIPTION_REQUIRED`**: publish the experiment's description in the preprocessing notebook, then run
   preprocessing again.
 - **The run recorded several mask types** (cell mode, or random mode with a mask): set `common.matching.mask_type` to the one to use. Random mode with no mask type samples the whole image.
