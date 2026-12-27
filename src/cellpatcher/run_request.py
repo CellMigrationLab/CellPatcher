@@ -51,11 +51,12 @@ if TYPE_CHECKING:
     from cellpatcher.config import CellPatcherConfig
 
 PREPROCESSING_COMMAND = (
-    "morphobricks-preprocessing check <experiment> --masks <masks folder>, then "
-    "morphobricks-preprocessing design --output <output folder> --confirm GROUP (or --confirm-all, once the "
-    "repeat groups are comparable), then "
-    "morphobricks-preprocessing run <experiment> --axes <roles> --masks <masks folder> "
-    "(leave out --masks without masks), or the preprocessing notebook"
+    "morphobricks-preprocessing describe <experiment> (it prints the command that publishes the description), "
+    "then morphobricks-preprocessing declare-masks --output <output folder> --masks <masks folder> "
+    "--type <mask type>=instances, then morphobricks-preprocessing check <experiment> --masks <masks folder>, "
+    "then morphobricks-preprocessing run <experiment> --masks <masks folder>, then "
+    "morphobricks-preprocessing masks --output <output folder> (without masks, leave out declare-masks, "
+    "--masks and masks), or the preprocessing notebook"
 )
 
 MASK_TYPE_SETTING = "common.matching.mask_type"

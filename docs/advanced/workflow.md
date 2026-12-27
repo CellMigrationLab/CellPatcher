@@ -140,7 +140,7 @@ ran, and a rerun is refused with `ENTRY_IDENTITY_UNCERTAIN`.
 **A release, anywhere (Google Colab included):**
 
 ```bash
-pip install "cellpatcher[notebook,zarr] @ git+https://github.com/CellMigrationLab/CellPatcher.git@v0.12.0"
+pip install "cellpatcher[notebook,zarr] @ git+https://github.com/CellMigrationLab/CellPatcher.git@v0.13.0"
 ```
 
 The notebook's first cell does this on Colab (pinned to its `RELEASE_TAG`), mounts Google Drive and
