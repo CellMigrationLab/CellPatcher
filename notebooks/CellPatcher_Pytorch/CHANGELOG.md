@@ -4,6 +4,18 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [0.13.0] - 2026-12-27
+
+### Changed
+- Version updated from 0.12.0 to 0.13.0
+
+**Commit Details:**
+- Hash: [`9fe54b3d`](https://github.com/CellMigrationLab/CellPatcher/commit/9fe54b3df4308052dcd5524a9b812bb4e452e903)
+- Author: guijacquemet
+- Date: 2026-12-27 17:24:37 +0200
+- Message: Merge pull request #225 from CellMigrationLab/claude/release-0.13.0
+
+---
 ## [0.11.0] - 2026-12-09
 
 ### Changed
