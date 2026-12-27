@@ -127,7 +127,7 @@ EXIT_DONE, EXIT_REFUSED, EXIT_FAILED_IMAGES = 0, 1, 3
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the command line; return its exit status."""
-    from morphobricks_preprocessing.entry_record import entry_error_json
+    from morphobricks_preprocessing import entry_error_json, refusal_text
 
     from cellpatcher.entry import run_folder
 
@@ -149,8 +149,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             masks_root=arguments.masks_root,
             check=arguments.command == "check",
         )
-    except Exception as error:  # every refusal: one JSON object, exit 1
-        print(entry_error_json(error), file=sys.stderr)
+    except Exception as error:  # every refusal: text for a person, then one JSON object; exit 1
+        refusal = entry_error_json(error)
+        print(refusal_text(refusal), file=sys.stderr)
+        print(refusal, file=sys.stderr)  # the last line, for a program (Spec ADR 0007)
         return EXIT_REFUSED
     if arguments.command == "check":
         print(
@@ -160,7 +162,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         if defaults := result.defaults_text():
             print(defaults)
     else:
-        print(("Reused: " if result.reused else "Done: ") + str(result.output))
+        print(("Reused: " if result.reused else "Done: ") + str(result.output), flush=True)
+        print(f"Open first: {result.output / 'images.csv'}", file=sys.stderr)
     failed = result.record.get("execution", {}).get("failed_images", ())
     return EXIT_FAILED_IMAGES if failed and not result.reused and arguments.command == "run" else EXIT_DONE
 

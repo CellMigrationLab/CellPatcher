@@ -229,7 +229,7 @@ def test_e4_the_settings_left_out_are_the_defaults_and_a_missing_conditional_one
     assert error.value.code == "ENTRY_SETTING_INVALID" and "mode must be one of" in str(error.value)
 
 
-def test_e4_the_settings_file_written_then_changed_reproduces_the_run(tmp_path, certain):
+def test_e4_the_settings_file_written_then_changed_reproduces_the_run(tmp_path, certain, capsys):
     run = _run(tmp_path)
     path = tmp_path / "cell.toml"
     assert main(["settings", "-o", str(path)]) == 0
@@ -240,7 +240,8 @@ def test_e4_the_settings_file_written_then_changed_reproduces_the_run(tmp_path, 
     path.write_text(text.replace(off_mask_id, 'mask_id = "Cells"'), encoding="utf-8")
     assert main(["run", str(run.output), "--settings", str(path)]) == 0
     first = run.output.parent / f"{run.output.name}__cellpatcher"
-    assert (first / SETTINGS_FILE).is_file()
+    assert (first / SETTINGS_FILE).is_file() and (first / "images.csv").is_file()
+    assert capsys.readouterr().err.splitlines()[-1] == f"Open first: {first / 'images.csv'}"
     again = run_folder(run.output, settings=first)  # an earlier output's settings, source "record"
     assert again.reused and again.output == first
     with pytest.raises(FileExistsError):
@@ -596,3 +597,15 @@ def test_the_notebook_card_refuses_another_cards_mode(monkeypatch, tmp_path):
     run = entry_card("cell")
     with pytest.raises(ValueError, match="cell mode; common.mode 'grid'"):
         run(tmp_path, tmp_path / "out", {"common": {"mode": "grid"}}, True)
+
+
+def test_a_refusal_is_text_first_and_the_json_object_is_the_last_line(tmp_path, capsys):
+    """A person reads the text; an agent or script reads the last line (Spec ADR 0007)."""
+    from morphobricks_preprocessing import refusal_text
+
+    assert main(["check", str(tmp_path / "missing")]) == 1
+    captured = capsys.readouterr()
+    *before, last = captured.err.splitlines()
+    refusal = json.loads(last)
+    assert {"code", "message", "fix", "subjects"} <= set(refusal) and captured.out == ""
+    assert before == refusal_text(last).splitlines() and before[0] == f"Refused: {refusal['code']}"
