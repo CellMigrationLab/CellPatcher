@@ -4,19 +4,73 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
-## [0.13.0a2] - 2026-12-27 - Second alpha of v0.13.0
+## [0.13.0] - 2026-12-27
 
-For testing with the other bricks. It holds the entries under Unreleased above and every change listed one by one in
-[`changelog.d/`](../../changelog.d/); v0.13.0 lists them here. It requires the alphas v0.12.0a3 of preprocessing and
-v0.13.0a2 of normalization. The guide and the notebooks keep pointing to v0.12.0, the current release. An output made
-with an earlier version is not reused: it is computed again by this alpha, and again by v0.13.0.
+### Added
 
-## [0.13.0a1] - 2026-12-25 - Alpha of v0.13.0
+- `cellpatcher.check_patch_descriptors(name, descriptors, shape)` checks a patch set that another program wrote, and
+  names the first row it refuses and why.
+- `PatchingResult.discarded` lists every patch that normalization discarded, with its `patch_id`, `object_set`, `label_id`
+  and `reason` (`zero_intensity_spread` or `no_finite_pixels`).
+- `run_config.json` records the CellPatcher that wrote it (`code.cellpatcher`: version, commit and verified identity).
+- The notebooks' first cell warns when the installed CellPatcher is not the notebook's own version, and says what to do.
 
-For testing with the other bricks. It holds the entries under Unreleased above and every change listed one by one in
-[`changelog.d/`](../../changelog.d/); v0.13.0 lists them here. It requires the alphas v0.12.0a2 of preprocessing and
-v0.13.0a1 of normalization. The guide and the notebooks keep pointing to v0.12.0, the current release. An output made
-with an earlier version is not reused: it is computed again by this alpha, and again by v0.13.0.
+### Changed
+
+- A refusal on the command line is first printed as text: what is wrong, then how to fix it. The JSON object is
+  unchanged and stays the last line on stderr, for scripts (Spec ADR 0007). Needs the preprocessing with `refusal_text`.
+- `run` ends by naming the file to open first, on stderr: `images.csv`.
+- A run without masks is refused with the preprocessing commands that exist (it named `design`, which is gone).
+- **Run folders made by preprocessing 0.11 are refused:** run preprocessing 0.12 again. CellPatcher needs
+  morphobricks-preprocessing 0.12.0 and morphobricks-normalization 0.13.0. Outputs of CellPatcher 0.12 are not reused.
+- **Random patches change for some runs.** Random mode on a run folder samples the whole image unless a mask is named:
+  it samples inside a mask only when `common.matching.mask_type` is set or `random.min_mask_fraction` is above 0. Before,
+  it sampled inside the masks whenever the run had some, an image with an empty mask gave no patches, and a run with two
+  mask types was refused. A run that has masks and names none now says so. To get the earlier patches back, set
+  `common.matching.mask_type`. Runs without masks, and runs that set either setting, give the same patches as before.
+- **`--set` takes strict TOML: text needs its quotes.** `--set common.mode=grid` no longer works; write
+  `--set 'common.mode="grid"'`, as the refusal shows. A key set twice, or whole and in part, is refused, and so are
+  values that no settings file can hold (a date, `nan`, `inf`).
+- The old scope word `image` is refused: write `fov`.
+- A setting you leave out is recorded with the source `brick_default` (before: `given`). `check` lists these defaults,
+  `settings_used.toml` marks them `# default`, and a sub-table given in part, such as `[common.normalization]`, is
+  recorded with the keys you gave. Values do not change.
+- NumPy 2.0 or newer is needed (before, no minimum was stated). Python 3.11 to 3.14 is supported.
+- Faster, with the same patches: finding the objects of cell masks, normalization with `scope = "patch"` on images with many
+  cells, and resizing patches of several channels. A run folder is opened and checked once per run.
+- The installers use LabConstrictor template 0.1.48: the launcher opens without the tabs of earlier sessions, and
+  the Windows uninstaller stops the running app first.
+
+### Fixed
+
+- **In cell mode, `extraction.pad_mode = "constant"` now fills a patch at the image edge to its full `patch_size`** with
+  `constant_values`; before, it had no effect there. This changes the array size, the `output_*` and `pad_*` columns and,
+  with `output_size`, the pixels of such patches. Runs with `"clip"` (the default) are unchanged. A `constant_values`
+  that the image type cannot hold (on `uint16`: `-1`, `70000`, `0.5`, NaN) is refused; before, it was changed silently.
+- A refused preprocessing run keeps preprocessing's own code and message, for example `masks_folder_not_found`;
+  before, most became `preprocessing_run_refused`, with the advice to run preprocessing again.
+- `--set` with an earlier output folder is refused as `ENTRY_SETTING_INVALID`, with what to do.
+- Clearer messages: a refusal about masks names the settings to set (`common.matching.mask_type`, `entry.mask_id`), and an unchecked
+  mask says what to do when the masks folder was moved without the experiment.
+- Notebook: "Sample only inside the masks" without a mask to use is refused; before, the box was ignored and
+  the patches came from the whole image.
+- Windows: the command line no longer reports a failure when its output goes to a file that cannot hold a folder's name.
+- Documentation: `constant_values` is rounded to the precision of a float image; how to read the CSV files so that a
+  name such as `01` stays text; a run with several mask types needs `common.matching.mask_type`.
+
+### Removed
+
+- **Breaking:** the public functions `axes_dict`, `move_axes`, `mapping_to_axes` and `resize_patches` (call `resize_patch` for
+  each patch), `PlaneStatistics.records_for_image` (filter `records` by `source_relative_path`), `PatchRegion.has_z` (test
+  `z0 is not None`) and `ConditionRepeatFolder.mask_folder`, which was always None (`technical_repeat` is now its fourth
+  field).
+- The keys of `[cell]` of v0.11.0 and earlier (`keep_border_objects`, `mask_id`, `object_set`, `binary_mask_policy`)
+  are refused like any unknown name, also in an earlier output folder given as settings: write a settings file with
+  `cellpatcher settings -o FILE` and run again. `cellpatcher.settings.MovedSettingsError`,
+  `cellpatcher.entry.refuse_moved_changes` and the module `cellpatcher.moved_settings` are gone.
+- Unused names outside the package's public list: the module `cellpatcher.consumer_guard`, `extract.extract_patches`,
+  `run_reading.run_mask_layout`, `run_open.recorded_image_type` (use `run_image_type`),
+  `masking.apply_label_masks_to_patches` (use `apply_label_mask_to_patch`) and `patch_sets.SEED_SCOPES`.
 
 ## [0.12.0] - 2026-12-21 - Settings: the border in [common], the choice of objects in [entry] (Spec ADR 0013)
 

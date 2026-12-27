@@ -17,10 +17,10 @@ and, when the run recorded several mask types, which one to use.
 
 ## Installation
 
-Install the latest release, v0.12.0, into a new virtual environment:
+Install the latest release, v0.13.0, into a new virtual environment:
 
 ```bash
-python -m pip install "cellpatcher @ git+https://github.com/CellMigrationLab/CellPatcher.git@v0.12.0"
+python -m pip install "cellpatcher @ git+https://github.com/CellMigrationLab/CellPatcher.git@v0.13.0"
 ```
 
 This installs CellPatcher with the MorphoBricks preprocessing and normalization bricks, which are core
@@ -130,7 +130,7 @@ MorphoCoverage, give `positions.csv` as the FOV table: it carries the run's repe
   the entry's refusals carry a short code, such as `ENTRY_SETTING_INVALID` (a setting that is unknown, out of
   its choices or a fact the run records).
 - **`ImportError: cannot import name 'load_settings'`**: an old release (v0.10.0) is installed; install
-  v0.12.0 ([installation](#installation)).
+  v0.13.0 ([installation](#installation)).
 - **`A_DESCRIPTION_REQUIRED`**: publish the experiment's description
   ([Register your dataset](https://github.com/CellMigrationLab/morphobricks-preprocessing/blob/main/docs/usage.md)),
   then run preprocessing again.

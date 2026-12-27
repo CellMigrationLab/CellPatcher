@@ -129,8 +129,8 @@ def test_the_zarr_extra_installs_the_core_preprocessing_tag():
 # them, preprocessing and normalization are pinned at their candidates' full commits. Each is
 # replaced by its release tag (preprocessing v0.12.0, normalization v0.13.0) once it exists, and
 # these two tests then assert that tag again. A commit pin is exact: the full 40-character SHA.
-PREPROCESSING_PIN = "5ab27606b68d968f314f1f016ec98902954f5a2e"
-NORMALIZATION_PIN = "1e6d030a8bd2d20c78f5d3c46f34f361ef199380"
+PREPROCESSING_PIN = "8b69aa4ac9be4b4abc4fc1b1a83f6191b5df41a9"
+NORMALIZATION_PIN = "672a1c9a2fcac71912c4b83a0c5652a0cef36400"
 
 
 def test_preprocessing_is_pinned_to_its_release_candidate_commit():
