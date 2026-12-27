@@ -212,7 +212,8 @@ def load_settings(
 def read_settings(path_or_mapping: str | os.PathLike | Mapping | None = None) -> dict[str, Any]:
     """Return only what a settings file or mapping sets, as :func:`load_settings` reads it; no default added.
 
-    A file of one mode section sets that mode. :func:`load_settings` checks the names and values; the
+    A file of one mode section sets that mode; the default mode is not added, so that it is recorded
+    as a default. :func:`load_settings` checks the names and values; the
     run records what is not here as a default (``brick_default``).
     """
     if path_or_mapping is None:
@@ -224,7 +225,7 @@ def read_settings(path_or_mapping: str | os.PathLike | Mapping | None = None) ->
     common = data.setdefault(COMMON, {})
     if isinstance(common, dict) and MODE not in common:  # a file of one mode section is that mode
         found = [section for section in data if section in MODE_SECTIONS]
-        if len(found) == 1:
+        if len(found) == 1 and found[0] != _defaults()[COMMON][MODE].default:
             common[MODE] = found[0]
     return data
 

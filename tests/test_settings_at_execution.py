@@ -8,6 +8,7 @@ construction and must be refused when the run executes.
 """
 
 import dataclasses
+import json
 
 import numpy as np
 import pytest
@@ -22,6 +23,7 @@ from cellpatcher import (
     run_patching,
     scan_cell_objects,
 )
+from cellpatcher.cli import main
 from cellpatcher.config import (
     CommonConfig,
     ExportConfig,
@@ -318,3 +320,27 @@ def test_the_folder_route_refuses_an_edited_setting_before_any_file_is_read(tmp_
     config.common.preprocessing_run = str(tmp_path / "no_such_run")
     with pytest.raises(ValueError, match=name.rpartition(".")[2].split("_")[0]):
         patch_run(tmp_path, config=config)
+
+
+@pytest.mark.parametrize(
+    ("sections", "changes"),
+    [
+        ('[entry]\nmask_id = "Cells"\n', ["cell.patch_size=9"]),
+        ('[entry]\nmask_id = "Cells"\n', ["grid.tile_size=8"]),
+        ('[entry]\nmask_id = "Cells"\n[cell]\npatch_size = 9\n', []),
+    ],
+)
+def test_the_default_mode_left_out_is_recorded_as_a_default(tmp_path, capsys, sections, changes):
+    from tests.test_entry import _run
+
+    run = _run(tmp_path)
+    path = tmp_path / "settings.toml"
+    path.write_text("settings_version = 1\n" + sections, encoding="utf-8")
+    arguments = [str(run.output), "--settings", str(path), "--output", str(tmp_path / "out")]
+    arguments += [argument for change in changes for argument in ("--set", change)]
+    assert main(["check", *arguments]) == 0
+    assert 'mode = "cell"' in capsys.readouterr().out
+    assert main(["run", *arguments]) == 0
+    record = json.loads((tmp_path / "out" / "morphobricks_entry.json").read_text(encoding="utf-8"))
+    assert record["settings"]["common.mode"]["source"] == "brick_default"
+    assert 'mode = "cell"  # default' in (tmp_path / "out" / "settings_used.toml").read_text(encoding="utf-8")
