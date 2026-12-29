@@ -1,6 +1,6 @@
 # CellPatcher Configuration Reference
 
-> See also: [Docs map](README.md) · [Quick start](quick_start.md) · [Patching modes](patching_modes.md) · [API examples](api_examples.md) · [Preprocessing](preprocessing.md) · [Config reference](configuration_reference.md)
+> See also: [Docs map](README.md) · [Command line and settings file](quick_start.md) · [Patching modes](patching_modes.md) · [Python examples](api_examples.md) · [Normalization](normalization.md)
 
 This page lists every CellPatcher setting and every output file. It starts with the settings file
 and how a run reads it, then has one section per settings table, in the order of the package's
@@ -11,8 +11,7 @@ and how a run reads it, then has one section per settings table, in the order of
 
 ## Settings files
 
-Every route takes the same three steps: load the settings, change what is needed, patch the
-preprocessing run folder.
+Every route takes the same three steps ([how to](quick_start.md)):
 
 | Route | Load | Change | Patch |
 |---|---|---|---|
@@ -31,28 +30,14 @@ are the same call. See [Output folder](#output-folder) for what it writes.
 A settings file is TOML (JSON when its name ends in `.json`): `settings_version = 1`, then one
 table per section. `cellpatcher settings -o` writes every setting with its help as a comment, and
 the settings that are off as commented lines (the off fields of the `common` sub-tables are named in
-their help); `save_settings` writes the settings without comments. A file may also hold only what it
-changes; everything else is the default.
+their help); `save_settings` writes the settings without comments. A file may hold only what it
+changes ([example](quick_start.md#the-settings-file)); everything else is the default.
 
 | Section | Holds |
 |---|---|
 | `[common]` | What every mode uses: `mode`, `z_policy`, `z_index`, `t_policy`, `t_index`, `keep_border_objects` and the sub-tables `filters`, `export`, `extraction`, `matching`, `normalization` |
 | `[entry]` | How a run picks the cell mode's objects: `mask_id`, `object_set`, `binary_mask_policy`. Used in cell mode only |
 | `[cell]`, `[grid]`, `[random]`, `[whole_fov]` | What only that mode uses. Only the section of `common.mode` is used; the others are kept and checked |
-
-```toml
-settings_version = 1
-
-[common]
-mode = "grid"
-
-[common.normalization]
-enabled = true
-scope = "fov"
-
-[grid]
-tile_size = 64
-```
 
 With `--set`, a key is a dotted path and a value is one TOML value (text needs its quotes; a bare word is refused, and every bad item is named):
 `--set 'common.mode="grid"' --set grid.tile_size=64 --set 'common.normalization.scope="fov"'`.
@@ -96,15 +81,12 @@ only for what settings cannot express: arrays whose axes are not `YX` (`common.i
 `mask_axes`, with Y before X) and export to `common.output_dir` from memory. Giving both is a
 `TypeError`.
 
-### Old files
+### Earlier records as settings
 
-`load_settings` also reads an old config JSON file and a `run_config.json`, both version 2
-(`"run_config_version": 2`), as settings: what is not a setting is left out, `exclude_border`
-becomes `common.keep_border_objects`, the choice of objects moves to `[entry]` and the other
-cell-only fields to `[cell]`. A settings file holding only one mode section and no `common.mode` takes that mode.
-Settings files of v0.10.0 (TOML without `common.mode`, holding run facts) and v0.10.0 output
-folders given as `--settings` are refused: write a new file with `cellpatcher settings -o FILE` and
-copy the values over.
+`load_settings` also reads a `run_config.json` and a config JSON file, both version 2
+(`"run_config_version": 2`): what is not a setting is left out, `exclude_border` becomes
+`common.keep_border_objects`, the choice of objects moves to `[entry]` and the other cell-only fields
+to `[cell]`. A settings file holding only one mode section and no `common.mode` takes that mode.
 
 **A name that is no setting is refused** (`ENTRY_SETTING_INVALID`) with the known names, in a file, a
 mapping or a `--set`, and in the record of an earlier output folder given as `--settings`.
@@ -135,8 +117,8 @@ brick's `RunInputs`. CellPatcher finds, pairs and reads no file on its own.
   `RUN_FOLDER_MOVED` when none is there).
 - **Files added after the run.** An image or mask the run did not record is refused
   (`RUN_FOLDER_UNRECORDED`, naming the files). Run preprocessing again.
-- **OME-Zarr.** A run with OME-Zarr images needs the `zarr` extra (`pip install
-  "cellpatcher[zarr]"`).
+- **OME-Zarr.** A run with OME-Zarr images needs the
+  [`zarr` extra](quick_start.md#installation-from-a-clone).
 
 The run is opened once per call; the next call checks every image and mask again.
 
@@ -170,7 +152,7 @@ take one plane. With both axes split, planes come in T-then-Z order (`.../t0001/
 `"all"`, `"first"` or `"select"` name it (`z0`/`z1` set, a `z000` level in `patch_id`). To patch a
 Z stack, project or select a plane with morphobricks-preprocessing (`convert --project`) first.
 
-<a id="commonconfig"></a>**Masks with split planes.** A mask whose Z or T axis has the image's
+**Masks with split planes.** A mask whose Z or T axis has the image's
 length follows the image's planes (one label plane per image plane). A mask without that axis, or
 with length 1, is shared by every plane. Any other length is an error. Every plane and channel patch
 of an image shares one `position_id`.
@@ -291,9 +273,9 @@ reads masks. The cell mode's mask ID is [`entry.mask_id`](#entry).
 
 ## `[common.normalization]`
 
-Normalization with the preprocessing run's statistics, following the
-[normalization contract](normalization_contract.md); user guide: [Normalization](normalization.md).
 Off by default: then patch arrays are unchanged and the `normalization_*` columns stay empty.
+[Normalization](normalization.md) says how to choose; the [normalization contract](normalization_contract.md)
+has the exact rules.
 
 | Setting | Default | Allowed values | Description |
 |---|---|---|---|
@@ -301,96 +283,17 @@ Off by default: then patch arrays are unchanged and the `normalization_*` column
 | `method` | `"percentile"` | `minmax`, `percentile`, `zscore`, `robust_zscore` | How offset and scale are computed (`robust_zscore`: MAD × 1.4826) |
 | `percentile` | `[1.0, 99.8]` | `0 ≤ low < high ≤ 100` | Low and high percentile of `percentile` |
 | `clip` | off | `[low, high]` | Clip values right after normalizing, e.g. `[0, 1]` |
-| `scope` | `"biological_repeat"` | `biological_repeat`, `fov`, `plane`, `patch` | Which pixels the parameters come from |
+| `scope` | `"biological_repeat"` | `biological_repeat`, `fov`, `plane`, `patch` | Which pixels the parameters come from ([choosing](normalization.md#choosing-a-scope), [rules](normalization_contract.md#7-scopes)) |
 | `per_time_point` | `false` | `true`, `false` | Normalize each time point separately |
-| `patch_region` | off | `mask`, `bbox`, `patch` | Pixels of `scope = "patch"` (off: `mask` in cell mode, else `patch`) |
-| `export_values` | `"normalized"` | `normalized`, `raw` | What exported files hold |
+| `patch_region` | off | `mask`, `bbox`, `patch` | Pixels of `scope = "patch"` (off: `mask` in cell mode, else `patch`; [rules](normalization_contract.md#8-patch-scope)) |
+| `export_values` | `"normalized"` | `normalized`, `raw` | What exported files hold ([delivery](normalization.md#getting-the-patches)) |
 | `memory_limit` | `4294967296` | bytes | Limit for normalized arrays kept in memory |
-| `pooling` | `"pixels"` | `pixels`, `conditions` | Weighting within a biological-repeat group |
-| `image_type` | `"fluorescence"` | `fluorescence`, `rgb` | Per channel, or one offset and scale for R, G and B |
-| `partial_channels` | `"refuse"` | `refuse`, `planes_with_channel` | A channel only some planes of a group have |
+| `pooling` | `"pixels"` | `pixels`, `conditions` | Biological-repeat scope: count each pixel once, or weigh each condition of a repeat group the same |
+| `image_type` | `"fluorescence"` | `fluorescence`, `rgb` | Per channel, or one offset and scale for R, G and B (`method = "percentile"` and `split_channels = false` only). Must equal the type the run's description declares (`image_type_differs`) |
+| `partial_channels` | `"refuse"` | `refuse`, `planes_with_channel` | A channel only some planes of a group have: refuse (`A_SCOPE_INCOMPLETE`), or pool it over the planes that have it |
 
-**`scope`.**
-- `biological_repeat`: one repeat group, the same biological repeat in every condition with its
-  technical repeats merged, as the run's description pairs them (`Fov.repeat_group`). An image
-  without one is refused (`missing_repeat_group`).
-- `fov`: all Z and T planes of the source image.
-- `plane`: one Z and T plane of the source image.
-- `patch`: the patch's own pixels (`patch_region`: `mask` the patch's own label, `bbox` the label's
-  whole bounding box, `patch` every pixel). Padding is never used.
-
-Parameters are per channel, except for `image_type = "rgb"`. `condition` and `technical_repeat`
-are not scopes.
-
-**`pooling`** (biological-repeat scope only): `pixels` counts each pixel once; `conditions` weighs
-each condition of a repeat group the same.
-
-**`image_type`.** `rgb` is for colour images of three 8- or 16-bit channels, normalized with
-StarDist's percentile method: one offset and scale from the R, G and B pixels together, written for
-each of the three channel IDs. It needs `method = "percentile"` and `split_channels = false`. In a
-run folder it must equal the image type the run's description declares for every image (`rgb`, or
-`channels` for `fluorescence`); a contradicting setting is refused, naming both
-(`image_type_differs`).
-
-**`partial_channels`.** Images with different channel sets are normalized in one run, matched by
-channel ID; nothing is padded or dropped, and each patch keeps its image's C order. A channel that
-only some planes of a fitted group have is refused (`A_SCOPE_INCOMPLETE`) unless
-`planes_with_channel`, which pools it over the planes that have it (recorded in `run_config.json`).
-
-**`export_values = "raw"`** writes the source values (float32 when resized or masked), with the
-parameters in `patches.csv`, to be normalized on load.
-
-**What happens.**
-- The steps are: generate, filter, extract, **normalize**, clip, apply mask, resize, export.
-  Filters see raw values; `cell.mask_fill_value` is in normalized units (`NaN` allowed); resizing
-  works on float32 values. Padding from `pad_mode = "constant"` is normalized like the raw value
-  `constant_values`.
-- Each patch becomes `(pixels - offset) / scale` per channel, float32.
-- The `biological_repeat`, `fov` and `plane` scopes pool the rows of `plane_histograms.parquet` of
-  the patch's group (per channel, and per `t` with `per_time_point`), including planes that were not
-  patched.
-- Before anything is normalized, every patched plane must have its histogram row with the same
-  labels, dtype, size, extrema and finite pixel count, and each image must match the run's manifest.
-- Normalization needs one plane per patch: `t_policy = "keep"` along a T axis longer than 1 stops
-  the run.
-- A group with no finite pixels or zero spread stops the run, listing the groups. At the `patch`
-  scope, a patch whose own pixels have zero spread or no finite pixels is discarded (not exported or
-  delivered), and one `NormalizationWarning` lists them.
-- Warnings (`cellpatcher.normalization.NormalizationWarning`) say when parameters are approximate
-  (float images), when group statistics include background, that the `biological_repeat` scope
-  applies one rescaling per biological repeat, shared by its conditions, which reduces intensity
-  differences between repeats but does not guarantee they vanish, and when a repeat group
-  lacks some condition.
-
-**Delivery.** Every mode gives the same arrays for the same settings (raw files of resized or
-masked patches up to float32 rounding):
-
-| Mode | How | Values |
-|---|---|---|
-| Normalized files (default) | `run_folder` | float32 `.tif`/`.npy` |
-| Raw files plus parameters | `export_values = "raw"`; read with `cellpatcher.iter_exported_patches(csv)` or `ExportedPatchTorchDataset` | normalized on load from each row's `Normalization_Offset_<ID>`/`Normalization_Scale_<ID>` |
-| In memory, all at once | `run_patching(..., settings=...)`, arrays in `result.patch_arrays` | float32, within `memory_limit` |
-| In memory, one at a time | `iter_run_patch_arrays(patches, config)` for a run folder's patches; `iter_patch_arrays(patches, images, config, masks=...)` for arrays | float32 |
-
-```python
-from cellpatcher import iter_run_patch_arrays, load_settings, read_patch_table, run_folder
-from cellpatcher.run_config_file import config_from_dict
-
-result = run_folder("experiment_MorphoBricks_Preprocessing", settings=load_settings("cellpatcher.toml"))
-patches, run_config = read_patch_table(result.output / "patches.csv")
-for patch, array in iter_run_patch_arrays(patches, config_from_dict(run_config)):  # experiment_root=, masks_root= if moved
-    ...  # one patch at a time, read again through the run
-```
-
-The exported-patch readers check each row's `config_file` before delivering any patch: the
-`run_config.json` must be named by every row or by none, be one file, exist, and be version 2. Rows
-with `Normalization_` columns and no `config_file` are refused too. Each refusal is a
-`PatchTableError` (a `ValueError`).
-
-**In memory.** `run_patching` normalizes too. For the `biological_repeat`, `fov` and `plane`
-scopes, each image needs `image_metadata=[{"source_relative_path": ...}]` and its labels, and the
-config needs `normalization.plane_histograms`. `normalization.experiment_root`/`masks_root` say
-where a moved experiment is, for `run_patching` at these scopes only.
+Normalization needs one plane per patch: `t_policy = "keep"` along a T axis longer than 1 stops the run.
+`cell.mask_fill_value` is then in normalized units (`NaN` allowed).
 
 ---
 
@@ -623,9 +526,7 @@ arrays were extracted. Match array planes to channels by `channel_ids`, never by
 `position_id`, `image_file` and `mask_file` from `image_metadata`; a label not given is `"single"`,
 so these columns are never empty.
 
-**`biological_repeat`** was called `repeat`. `repeat` is refused everywhere: as a keyword, a settings
-key, a `run_config.json` key, and as a `patches.csv` column (`read_patch_table` and
-`ExportedPatchTorchDataset` refuse such a table).
+`biological_repeat` was once called `repeat`; that name is refused everywhere.
 
 ### Patch identity
 
@@ -731,17 +632,14 @@ failed or never-discovered acquisitions are not rows: a position missing from `p
 observed. Columns added later go after `schema_version`, which changes only when a column is renamed,
 removed or reinterpreted.
 
-**For MorphoCoverage, give `positions.csv` as the FOV table.**
-It carries the canonical IDs of the run's description beside the FOV key, so MorphoCoverage pairs the
-biological repeats by `repeat_group` and names the conditions by `condition_id`. `patches.csv` and
-`images.csv` do not carry them, and `patches.csv` given alone is refused (`repeat_group_absent`). Give
-`patches.csv` (or a feature table keyed by its rows) as the observation table and `positions.csv` as its
-FOV table: in MorphoCoverage's settings `[table] fovs = "<output folder>/positions.csv"`, or `fovs=` in
-Python. Every acquired position is a row, so MorphoCoverage also counts the positions that gave no patch.
+**For MorphoCoverage**, give `patches.csv` (or a feature table keyed by its rows) as the observation table and
+`positions.csv` as its FOV table: `--set 'entry.fovs="<output folder>/positions.csv"'`, or `[entry] fovs` in its
+settings file. `positions.csv` carries the description's IDs, so the biological repeats are paired by
+`repeat_group`, and every acquired position, so the positions that gave no patch are counted too. Without it,
+MorphoCoverage only warns (`no_fov_table`) and misses those positions.
 
-MorphoCoverage refuses the column `image_files` of `positions.csv` as a misspelling of `image_file`
-(checked end to end on 9 December 2026 with MorphoCoverage 0.3.0, `d9e596c`). Until that is settled,
-give it a copy without that column; the copy then runs through `run_folder` and its report:
+MorphoCoverage refuses the column `image_files` as a misspelling of `image_file` (still so in 0.5.0a5, checked on 29
+December 2026). Until that is settled, give it a copy without that column:
 
 ```python
 import pandas as pd
@@ -758,7 +656,7 @@ enough to reproduce the patch.
 | Key | Content |
 |---|---|
 | `run_config_version` | `2`; readers refuse any other version, and a file without one |
-| `code` | `cellpatcher`: the CellPatcher that wrote the run, as preprocessing records code: `distribution`, `version`, `verified`, `record_sha256`, `vcs_commit` (`null` when the install records no commit) and `reason` (why it is not verified, else `null`). Older files do not have it and are read as before |
+| `code` | `cellpatcher`: the CellPatcher that wrote the run, as preprocessing records code: `distribution`, `version`, `verified`, `record_sha256`, `vcs_commit` (`null` when the install records no commit) and `reason` (why it is not verified, else `null`). |
 | `mode` | The patch mode |
 | `common`, `cell`, `grid`, `random`, `whole_fov`, `filters`, `export`, `extraction`, `matching`, `normalization` | Every config field. A run folder's `cell.patch_size` is the fitted side; `common` holds no axes or labels (each patch's labels are in `patches.csv`) |
 | `preprocessing` | `run` (the run folder), `manifest_sha256` (of its `run_manifest.json`) and `layout`: the `image` and `mask` axes the arrays were read in (plus `images`, per image path, when the layouts differ) |

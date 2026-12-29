@@ -1,8 +1,7 @@
 # How to use CellPatcher
 
-This guide takes you from installation to the patches of a first experiment, in Python, and shows how to
-check the result. The command line, the settings file, every patch mode and the full references are listed
-in the [advanced documentation](advanced/README.md).
+From installation to the patches of a first experiment, in Python. The [documentation map](advanced/README.md)
+lists the other pages.
 
 ## Before you start
 
@@ -24,8 +23,8 @@ python -m pip install "cellpatcher @ git+https://github.com/CellMigrationLab/Cel
 ```
 
 This installs CellPatcher with the MorphoBricks preprocessing and normalization bricks, which are core
-dependencies. The extras (the notebooks, OME-Zarr images, the PyTorch adapter and the tests) and an
-installation from a clone are on [Workflow, settings and installation](advanced/workflow.md#installation--local-development).
+dependencies. The extras (notebooks, OME-Zarr images, PyTorch, tests) and an
+installation from a clone are [here](advanced/quick_start.md#installation-from-a-clone).
 In one environment, install and update all MorphoBricks programs together.
 
 ## Prepare your inputs
@@ -50,7 +49,7 @@ For cell mode, each mask is a label image: each object has its own positive inte
 is 0. CellPatcher does not label masks: a mask the run describes as `binary` needs
 `entry.binary_mask_policy = "connected_components"`. Patching modes are 2D Y/X; Z>1 is refused under every
 `z_policy` (project first with `morphobricks-preprocessing convert --project`), and time series are split with
-`common.t_policy` ([preprocessing guide](advanced/preprocessing.md)).
+`common.t_policy` ([time series and other axes](advanced/preprocessing.md)).
 
 ## Your first analysis
 
@@ -83,9 +82,8 @@ settings = update_settings(load_settings(), {"common": {"matching": {"mask_type"
 This gives 298 patches, one for each cell that does not touch the image border.
 
 The first call runs every check without writing anything. The second patches every image of the run and
-writes the output folder, by default `<run folder>__cellpatcher` next to the run folder. The command line runs
-the same analysis (`cellpatcher check`, then `cellpatcher run`;
-[workflow](advanced/workflow.md#start-here)).
+writes the output folder, by default `<run folder>__cellpatcher` next to the run folder. The
+[command line](advanced/quick_start.md) runs the same analysis.
 
 The notebook [CellPatcher.ipynb](../notebooks/CellPatcher/CellPatcher.ipynb) makes the same call from its
 widgets, and [CellPatcher_Strategy_Examples.ipynb](../notebooks/CellPatcher_Strategy_Examples/CellPatcher_Strategy_Examples.ipynb)
@@ -93,34 +91,30 @@ previews each mode on one image of your run, nothing written.
 
 ## Change the settings
 
-One settings file (TOML) drives every route. `load_settings("cellpatcher.toml")` reads one (or
-`load_settings()`: every default), `update_settings` changes what you need, and `save_settings` writes it.
+One [settings file](advanced/quick_start.md#the-settings-file) (TOML) drives every route.
+`load_settings("cellpatcher.toml")` reads one (or `load_settings()`: every default), `update_settings` changes
+what you need, and `save_settings` writes it.
 For example, `update_settings(settings, {"common": {"mode": "grid"}, "grid": {"tile_size": 64}})` cuts
-64-pixel grid tiles instead of cell patches. `[common]` plus the mode's section is one run's settings; the
-other sections are kept but not used.
+64-pixel grid tiles instead of cell patches.
 
 In `cell` mode, `cell.patch_size = "auto"` (the default) on a run folder is one side for every object, fitted
 to the largest object the run keeps; or give a side in pixels. Objects touching the image border get no patch
 unless `common.keep_border_objects = true`. When the run recorded several mask types, choose one with
 `common.matching.mask_type`.
 
-[Workflow, settings and installation](advanced/workflow.md#settings-load-change-run) explains the settings
-file, and the [configuration reference](advanced/configuration_reference.md) lists every setting with its
-default. Compare only patches made with identical settings.
+The [configuration reference](advanced/configuration_reference.md) lists every setting with its default.
+Compare only patches made with identical settings.
 
 ## Check that it worked
 
-The example prints the output folder and the number of patches. The output folder holds the patch files
-(under `<condition>/<biological_repeat>[/<technical_repeat>]/`), `patches.csv` (one row per patch: its
-identity, labels, coordinates and file), `images.csv` (one row per input image, also those that gave no
-patch), `positions.csv` (one row per position, a field of view), `run_config.json`, the settings used
-(`settings_used.toml`) and the run's record (`morphobricks_entry.json`).
+The example prints the output folder and the number of patches. The
+[output folder](advanced/configuration_reference.md#output-folder) holds the patch files, three tables
+(`patches.csv`, `images.csv`, `positions.csv`), the settings used and the run's record.
 
 Fewer patches than objects is expected with the defaults: objects touching the image border get no patch.
 Open `images.csv` to see which images gave no patch, and look at a few patch files before using them. Each
 patch is one cell or one region of one field of view; reproducibility comes from the biological repeats the
-run records, not from the number of patches. Every column is defined in the
-[configuration reference](advanced/configuration_reference.md#output-folder). To analyse the patches in
+run records, not from the number of patches. To analyse the patches in
 MorphoCoverage, give `positions.csv` as the FOV table: it carries the run's repeat groups
 ([`positions.csv`](advanced/configuration_reference.md#positionscsv)).
 
@@ -129,8 +123,6 @@ MorphoCoverage, give `positions.csv` as the FOV table: it carries the run's repe
 - **The analysis is refused.** CellPatcher refuses rather than guesses, and the message says what to change;
   the entry's refusals carry a short code, such as `ENTRY_SETTING_INVALID` (a setting that is unknown, out of
   its choices or a fact the run records).
-- **`ImportError: cannot import name 'load_settings'`**: an old release (v0.10.0) is installed; install
-  v0.13.0 ([installation](#installation)).
 - **`A_DESCRIPTION_REQUIRED`**: publish the experiment's description
   ([Register your dataset](https://github.com/CellMigrationLab/morphobricks-preprocessing/blob/main/docs/usage.md)),
   then run preprocessing again.
@@ -142,5 +134,4 @@ MorphoCoverage, give `positions.csv` as the FOV table: it carries the run's repe
   `entry.binary_mask_policy = "connected_components"`, or write real instance labels.
 - **A Z-stack is refused**: Z>1 is refused under every `z_policy`; project it in preprocessing first.
 
-The [quick start](advanced/quick_start.md), the [normalization guide](advanced/normalization.md) (its
-messages table) and the [configuration reference](advanced/configuration_reference.md) give more detail.
+Refusals of a normalization are in the [normalization guide](advanced/normalization.md#checks-and-messages).
