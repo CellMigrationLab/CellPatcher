@@ -174,7 +174,7 @@ these names. Do not silently change the meaning of one.
 | Column | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `condition` | string | Always | Experimental group |
-| `biological_repeat` | string | Always | Biological replicate |
+| `biological_repeat` | string | Always | Biological replicate (format: `YYYY_MM_DD`, or `"single"`; the code does not check the format) |
 | `technical_repeat` | string | Optional | A well, dish or coverslip within a biological repeat; never written into `biological_repeat`, because MorphoCoverage samples wells before fields. Constant for every row of one source image |
 | `position_id` | string | If needed | One independently selected XY acquisition position. All its Z, C and T planes share it |
 | `image_file` | string | Always | Source image file name; provenance, not the spatial sampling unit |
