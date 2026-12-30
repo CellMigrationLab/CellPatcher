@@ -1,121 +1,47 @@
-# Normalization with the preprocessing statistics
+# Normalization
 
-> See also: [Docs map](README.md) · [Quick start](quick_start.md) · [Preprocessing](preprocessing.md) · [Config reference](configuration_reference.md) · [Normalization contract](normalization_contract.md)
+> See also: [Docs map](README.md) · [Settings](configuration_reference.md#commonnormalization) · [Exact rules](normalization_contract.md) · [Decisions](../developer/plan.md)
 
-Microscopy intensities differ between images, days and microscopes for technical reasons
-(illumination, exposure, detector gain, bleaching). Normalization puts patches on comparable
-intensity scales before feature extraction or deep learning. CellPatcher normalizes patches
-with the per-plane intensity statistics computed once by the MorphoBricks
-[preprocessing brick](https://github.com/CellMigrationLab/morphobricks-preprocessing), so
-parameters can be pooled over any group of images without reading the images again.
+Microscopy intensities differ between images, days and microscopes for technical reasons (illumination,
+exposure, detector gain, bleaching). Normalization puts patches on comparable scales before a measurement or a
+model depends on them. It is **off by default**: patches then keep their raw values.
 
-Normalization is **optional and off by default**. With it off, patches keep their raw values.
-
-## The workflow
-
-1. **Install** CellPatcher: the preprocessing (v0.12.0) and normalization (v0.13.0) bricks are core
-   dependencies and come with it. OME-Zarr images need the optional extra `pip install "cellpatcher[zarr]"` (the
-   notebook's first cell installs it on Google Colab).
-2. **Describe the experiment and run the preprocessing notebook** on your experiment folder: publish
-   its experiment description (`morphobricks.toml`: conditions, biological and technical repeats,
-   channels), then run. It writes `plane_histograms.parquet` and `run_manifest.json` to a run folder
-   next to the experiment (by default `<experiment>_MorphoBricks_Preprocessing`). CellPatcher
-   refuses a run without a published description (`A_DESCRIPTION_REQUIRED`).
-3. **Turn normalization on in the settings and patch the run folder.** CellPatcher reads every
-   image, and the run's own `plane_histograms.parquet`, through the run: you give no table path.
-   Before any patch is normalized, CellPatcher checks that every image still matches the
-   statistics (see [Checks and messages](#checks-and-messages)).
-
-### With a settings file
-
-Make a settings file with `cellpatcher settings -o cellpatcher.toml --mode grid` and set the
-`normalization` entry of `[common]`, or write only what differs from the defaults:
-
-```toml
-settings_version = 1
-
-[common]
-mode = "grid"
-t_policy = "all"          # one patch per time point (needed for time series)
-
-[common.normalization]
-enabled = true
-method = "percentile"     # 1st-99.8th percentile range (the default)
-scope = "fov"             # the default is "biological_repeat"
-
-[grid]
-tile_size = 128
-```
-
-Then patch the run folder:
-
-```bash
-cellpatcher run ./experiment_MorphoBricks_Preprocessing --settings cellpatcher.toml
-```
-
-Without a file, give the same changes with `--set`:
-
-```bash
-cellpatcher run ./experiment_MorphoBricks_Preprocessing --set 'common.mode="grid"' --set grid.tile_size=128 \
-    --set 'common.t_policy="all"' --set common.normalization.enabled=true --set 'common.normalization.scope="fov"'
-```
-
-In Python, `run_folder` takes the same file or settings:
+CellPatcher uses the intensity statistics of each image plane that morphobricks-preprocessing wrote in the run
+folder (`plane_histograms.parquet`), so a group of images shares its parameters without being read again. Before
+any patch is normalized, it checks that every image still matches these statistics.
 
 ```python
 from cellpatcher import load_settings, run_folder, update_settings
 
-settings = load_settings("cellpatcher.toml")
-settings = update_settings(settings, {"common": {"normalization": {"scope": "plane"}}})  # optional change
-result = run_folder("./experiment_MorphoBricks_Preprocessing", settings=settings)
+settings = update_settings(load_settings(mode="grid"), {
+    "common": {"t_policy": "all", "normalization": {"enabled": True, "scope": "fov"}},  # default: "biological_repeat"
+})
+result = run_folder("experiment_MorphoBricks_Preprocessing", settings=settings)
 ```
 
-The output folder (by default `<run folder>__cellpatcher`) holds `patches.csv` with the
-normalization columns (see [What is recorded](#what-is-recorded)) and the normalized patch files.
-
-### In the notebook
-
-Normalization is the **Normalization** card of step 2: **Normalize the patches**, **Statistics
-from** (biological repeat, FOV, plane or patch), the method and percentiles, **Normalize each time
-point separately**, and whether the files hold normalized or raw values. The image type is the one
-the experiment description declares for the run's images (`Fov.image_type`: RGB, or ordinary
-channels, normalized per channel as fluorescence).
-
-**Show parameters per group** (biological-repeat, FOV and plane scopes) lists the offset and scale
-of every group and channel of the run's table before anything is patched, the ones the patches get
-(`cellpatcher.notebook_session.group_parameters_of_run`, which calls
-`cellpatcher.normalization.group_parameters`). A group that cannot be normalized (no finite pixels,
-zero spread) is shown in red, as it would stop the run. The preview of step 3 shows the normalized
-patches of one image and, for the first four, the same patch without and with normalization beside
-its intensity histogram (`Preview.before_after`: the image is patched with normalization off and on,
-the patches paired by `patch_id`, and each histogram binned by the normalization brick's
-`compute_plane_histogram`).
-
-### In memory
-
-`run_patching` takes the same settings for arrays held in memory. Without a preprocessing run, use
-the patch scope, which needs no statistics table:
+On the command line, `--set common.normalization.enabled=true --set 'common.normalization.scope="fov"'`; in the
+notebook, the **Normalization** card of step 2, where **Show parameters per group** lists the offsets and scales
+before anything is patched. In memory, the patch scope needs no statistics:
 
 ```python
+import numpy as np
 from cellpatcher import load_settings, run_patching, update_settings
 
+image = np.random.default_rng(0).integers(0, 4096, (256, 256), dtype=np.uint16)
 settings = update_settings(load_settings(mode="grid"), {
-    "grid": {"tile_size": 128},
     "common": {"normalization": {"enabled": True, "scope": "patch"}},
 })
 result = run_patching([image], settings=settings, image_metadata=[{"image_file": "a.tif"}])
-result.patch_arrays  # normalized float32 arrays
+print(result.patch_arrays[0].dtype)  # float32
 ```
 
-The table scopes in memory need the run's table, which is not a setting: give
-`config=CellPatcherConfig(...)` with `normalization.plane_histograms` instead (see the
-[Config reference](configuration_reference.md)).
+The other scopes in memory need the run's table, which is not a setting: give `config=CellPatcherConfig(...)`
+with `normalization.plane_histograms`, and each image's `source_relative_path`, `channel_ids` and labels in
+`image_metadata`.
 
-## What normalization does
+## Choosing a method
 
-Each patch is turned into `(pixels - offset) / scale`, **per channel**, as 32-bit floats,
-**without clipping** unless `normalization.clip` is set (values outside 0–1, or far from 0 for z-scores, are kept). The offset and
-scale come from one of four methods, applied to the pooled intensities of the chosen scope:
+Each patch becomes `(pixels - offset) / scale`, per channel, as float32, not clipped unless you set `clip`.
 
 | `method` | Offset | Scale | Use it for |
 |---|---|---|---|
@@ -124,20 +50,8 @@ scale come from one of four methods, applied to the pooled intensities of the ch
 | `"zscore"` | mean | standard deviation | Centring and scaling for statistics or models expecting z-scores |
 | `"robust_zscore"` | median | MAD × 1.4826 | Z-scores that resist outliers |
 
-**RGB images** (for example brightfield histology): a unit the experiment description declares
-`image_type = "rgb"` is patched with its three channels in one patch, normalized together with
-StarDist's percentile method, the only method offered. One offset and scale come from the R, G and B
-pixels pooled together, so the colours keep their balance; the result equals
-`csbdeep.utils.normalize(x, 1, 99.8, axis=(0, 1, 2))`. The images must have three 8- or 16-bit
-channels, kept in one patch (`extraction.split_channels=False`).
-
-The image type is the one the description declares for each image (`Fov.image_type`; an ordinary
-channel unit is `"fluorescence"`), at every scope. The declared type wins: a
-`normalization.image_type` that contradicts it is refused (`image_type_differs`, naming both).
-
-The pipeline order is generate → filter → extract → **normalize** → mask → resize → export:
-filters (`min_mean_intensity`, foreground thresholds) still see raw values, `mask_fill_value`
-is in normalized units (`NaN` works), and resizing works on the normalized values.
+RGB images (for example brightfield histology) take StarDist's percentile method only: one offset and scale for
+R, G and B together, so that the colours keep their balance ([rules](normalization_contract.md#6-methods)).
 
 ## Choosing a scope
 
@@ -151,79 +65,27 @@ channels never share parameters (except the three channels of an RGB image).
 | `"plane"` | The patch's own Z and T plane of its source image | Correct differences between planes of one image (for example photobleaching over time) |
 | `"patch"` | The patch's own pixels | Cell-level normalization; no preprocessing table needed |
 
-These are the scope words every MorphoBricks brick shares. The old word `"image"` is refused: write
-`"fov"`.
-
 - **`biological_repeat` applies one rescaling per biological repeat, shared by its conditions,
   which reduces intensity differences between repeats but does not guarantee they vanish;**
-  differences between the conditions of a repeat are not rescaled away. The repeats are paired across conditions by the run's published experiment
-  description (each image's `repeat_group`; the derived `experiment_design.csv` is never read), where
-  you also confirm that each repeat was prepared and acquired under the same circumstances. An
-  image without a repeat group stops the run before any image is read. `pooling="conditions"` weighs
-  every condition of a repeat equally instead of every pixel (`"pixels"`, the default).
+  differences between the conditions of a repeat are not rescaled away. The run's published description pairs the
+  repeats across conditions, and there you also confirm that each repeat was prepared and acquired under the same
+  circumstances. `pooling = "conditions"` weighs every condition of a repeat equally instead of every pixel.
 - There is no condition or technical-repeat scope: it would put conditions, or wells, on the same
-  scale and so remove real differences. Tables exported with these former scopes are refused by `read_patch_table` and by the raw-value
-  readers: run CellPatcher again.
+  scale and so remove real differences.
 - **Background:** the biological-repeat, fov and plane scopes use whole planes, so in sparse images
   the parameters describe the background more than the cells. For parameters from the cells
-  only, use `scope="patch"` with `patch_region="mask"`.
-- **Time series:** `per_time_point=True` gives every time point its own parameters (for
+  only, use `scope = "patch"` with `patch_region = "mask"`.
+- **Time series:** `per_time_point = true` gives every time point its own parameters (for
   example to compensate photobleaching).
-- **Patch regions** (`scope="patch"`): `"mask"` uses the pixels of the patch's own object
-  (cell mode), `"bbox"` all pixels of the object's bounding box whatever the patch size, and
-  `"patch"` all pixels of the patch. Padding added by `pad_mode="constant"` is never used.
-  `"mask"` and `"bbox"` use the labels of the object set: a run's `binary` mask is read as its
-  computed labels (`RunInputs.read_objects`), so they apply; in memory an object set is integer
-  labels (a boolean array is refused, `A_MASK_NOT_INSTANCES`).
-  A patch without any intensity spread (for example an empty background tile, or for robust
-  z-score a patch where more than half the pixels share one value) cannot be normalized from
-  its own pixels: it is **discarded** and listed in a warning. In memory, `PatchingResult.discarded`
-  has a record of every one: `patch_id`, `object_set`, `label_id` (None outside cell mode) and
-  `reason` (`zero_intensity_spread` or `no_finite_pixels`); no file holds them. An RGB patch without spread is
-  kept and becomes zeros, as in StarDist.
+- **Patches without intensity spread** (for example an empty tile) cannot be normalized from their own pixels at the
+  patch scope: they are **discarded** and listed in a warning. In memory, `PatchingResult.discarded` records each one
+  (`patch_id`, `object_set`, `label_id`, `reason`); no file does.
 
-## Stacks, channels and OME-Zarr images
-
-- **Z-stacks and time series:** normalization needs one plane per patch. Set `common.t_policy` to
-  `"all"` (one patch per time point), `"first"` or `"select"`; `"keep"` along T stops the run. Z
-  must have one plane: `z_policy` (`keep`, `all`, `first` or `select`) names that plane, and an
-  image with more than one Z plane is refused whatever `z_policy` says. The preprocessing run
-  refuses Z>1 too: project or select the Z planes first with `convert --project` in
-  morphobricks-preprocessing.
-- **Channels** may be kept together in one patch (each channel gets its own parameters, listed
-  in channel order) or split with `extraction.split_channels=True`, or a list of canonical channel IDs
-  (`["DNA", ...]`, never positions) for only those channels. A single-channel patch keeps the
-  parameters of its channel in the image's group, so selecting channels never changes their values.
-- **OME-Zarr images** (folders ending in `.zarr`) are read like TIFF files; their masks can be a
-  mask folder or the label images inside them, as the preprocessing run paired them (a label
-  image's type is its name: `matching.mask_type`).
-
-## What is recorded
-
-Every exported patch records its normalization in `patches.csv`, so it can be reproduced and
-undone:
-
-| Column | Meaning |
-|---|---|
-| `normalization_method` | e.g. `percentile 1-99.8`, `min-max`, `z-score`, `robust z-score` |
-| `normalization_scope` | the scope used |
-| `normalization_group` | the repeat group (e.g. `2026_01_01`), the image (e.g. `control/2026_01_01/a.tif`), the plane (e.g. `control/2026_01_01/a.tif::z=0,t=0`) for the plane scope, or `<image>::<patch_id>` for the patch scope (`::t=<t>` with `per_time_point`) |
-| `normalization_exact` | `true` for exact parameters (8- and 16-bit images), `false` for histogram approximations (float images) |
-| `normalization_parameters_version` | `2` (rows without it are refused on load: run CellPatcher again) |
-| `normalization_channels` | the patch's channel IDs in its own C order, `;`-separated (`ACTIN;DNA`) |
-| `Normalization_Offset_<ID>`, `Normalization_Scale_<ID>` | the offset and scale of channel ID `<ID>`, one pair per channel ID in sorted order |
-
-Each channel is normalized with the pair of its ID, never by position. `<ID>` is the channel ID of
-the run's description; for in-memory images without IDs it is `C<i>` by position, or `R`, `G`, `B`
-for RGB. A split-channel patch fills only its own channel's pair.
-
-`run_config.json` records, whenever normalization is on:
-
-- `normalization`: the normalization settings;
-- `normalization_settings`: the normalization brick's own settings, for every scope;
-- `normalization_inputs` (the table scopes): which statistics were used, i.e. the table's content
-  digest (`plane_histograms_content_sha256`) and schema version as the run's manifest records them,
-  the manifest version and the preprocessing package version.
+Normalization needs one plane per patch: for a time series set `common.t_policy` to `all`, `first` or `select`.
+Channels may stay together in one patch or be split: each keeps the parameters of its channel ID. The parameters
+of each patch are in the `normalization_*` and `Normalization_*` columns of
+[`patches.csv`](configuration_reference.md#patchescsv), and the settings and statistics used are in
+[`run_config.json`](configuration_reference.md#run_configjson).
 
 ## Getting the patches
 
@@ -234,14 +96,16 @@ for RGB. A split-channel patch fills only its own channel's pair.
 | Arrays in memory | `run_patching` keeps them in `result.patch_arrays` (stops above `normalization.memory_limit`, 4 GiB by default) |
 | One patch at a time (large datasets) | `iter_run_patch_arrays(patches, config)` for a run folder's patches (read again through the run); `iter_patch_arrays(patches, images, config)` or `PatchTorchDataset(images, patches, config=config)` for arrays |
 
-All of these give the same arrays for the same settings. The exported-file readers apply each
-row's offset and scale, whatever `export_values` was:
+All of these give the same arrays for the same settings (raw files of resized or masked patches up to float32
+rounding). The exported-file readers check that every row names the same version 2 `run_config.json`
+(`PatchTableError` otherwise), then normalize raw files with each row's offset and scale:
 
 ```python
 from cellpatcher import iter_exported_patches
 
-for row, patch in iter_exported_patches("./experiment_MorphoBricks_Preprocessing__cellpatcher/patches.csv"):
-    ...  # normalized float32 array
+table = "experiment_MorphoBricks_Preprocessing__cellpatcher/patches.csv"
+for row, patch in iter_exported_patches(table):
+    print(row["patch_id"], patch.dtype)  # normalized float32 array
 ```
 
 One patch at a time, read again through the run:
@@ -250,9 +114,9 @@ One patch at a time, read again through the run:
 from cellpatcher import iter_run_patch_arrays, read_patch_table
 from cellpatcher.run_config_file import config_from_dict
 
-patches, run_config = read_patch_table("./experiment_MorphoBricks_Preprocessing__cellpatcher/patches.csv")
+patches, run_config = read_patch_table(table)
 for patch, array in iter_run_patch_arrays(patches, config_from_dict(run_config)):
-    ...  # one normalized patch at a time
+    print(patch.patch_id, array.shape)  # experiment_root=, masks_root= if the experiment moved
 ```
 
 ## Checks and messages
@@ -263,7 +127,7 @@ planes and what to do:
 | Message | Meaning and fix |
 |---|---|
 | *RUN_FOLDER_UNRECORDED: ... image(s) or mask(s) were added since the run* | Images or masks were added to the experiment (or masks folder) after the run. Run preprocessing again on the experiment as it is, or exclude the images there. |
-| *... the zarr package is not installed* (`zarr_extra_missing`) | The run holds OME-Zarr images: `pip install "cellpatcher[zarr]"`. |
+| *... the zarr package is not installed* (`zarr_extra_missing`) | The run holds OME-Zarr images: install the [`zarr` extra](quick_start.md#installation-from-a-clone). |
 | *RUN_FOLDER_NOT_A_RUN*, *RUN_FOLDER_VERSION*, *RUN_FOLDER_STALE*, *RUN_FOLDER_MOVED*, *RUN_FOLDER_LAYOUT*, *RUN_FOLDER_BUSY* | The preprocessing brick refuses the run. CellPatcher passes the refusal on unchanged; its message says what to do. See below. |
 | *RUN_FOLDER_STOPPED: the preprocessing run in ... stopped with ...*, then preprocessing's own errors | Preprocessing stopped in that folder without writing a run. Do what those errors say. See below. |
 | *No published experiment description (morphobricks.toml) was found in ...* (`A_DESCRIPTION_REQUIRED`) | Describe the experiment and publish its description in the preprocessing notebook, run preprocessing again and give CellPatcher that run. |
@@ -279,7 +143,7 @@ planes and what to do:
 | *... cannot be computed for N group(s)* | A group has no finite pixels or no intensity spread: choose a larger scope or another method. |
 | `A_SCOPE_INCOMPLETE` | A channel only some planes of the group have. See below. |
 | *Keeping the normalized patches in memory needs about ...* | Use `iter_patch_arrays`, export to files, or raise `normalization.memory_limit`. |
-| *Reading the OME-Zarr image ... needs the zarr package* | `pip install "cellpatcher[zarr]"`. |
+| *Reading the OME-Zarr image ... needs the zarr package* | The same. |
 
 **Refusals of the run folder.** `RUN_FOLDER_NOT_A_RUN`: no `run_manifest.json` next to the table
 (give a written run, or run preprocessing first); `RUN_FOLDER_VERSION`: a run manifest, table or
@@ -309,6 +173,3 @@ written; no finite pixels and zero spread are found while patching.
 Warnings (the run continues): parameters that are approximations, background in group
 statistics, the `biological_repeat` scope (what it keeps and removes), repeat groups without
 images from some condition, and patches discarded for having no intensity spread.
-
-The exact rules are in the [normalization contract](normalization_contract.md); the reasons
-behind them are in the [plan](../developer/plan.md).

@@ -1,28 +1,8 @@
+# Contributing to CellPatcher
 
-# Contributing to LabConstrictor
+1. Read [AGENTS.md](../AGENTS.md): the rules of the code and of the shared MorphoBricks columns.
+2. Work on a branch, and add a [changelog fragment](../changelog.d/README.md).
+3. Run `python tools/check.py` ([developer notes](../docs/developer/developer_notes.md#checks-before-a-pull-request)).
+4. Open a pull request that says what changed and what you ran.
 
-Thank you for your interest in contributing to LabConstrictor!
-
-## Getting Started
-
-1. Fork the repository
-2. Clone your fork locally
-3. Create a new branch for your feature or bug fix
-4. Make your changes and commit with clear messages
-5. Push to your fork and submit a pull request
-
-## Guidelines
-
-- Follow existing code style and conventions
-- Write clear, descriptive commit messages
-- Include tests for new features
-- Update documentation as needed
-- Keep pull requests focused and manageable
-
-## Code Review
-
-All submissions require review. We aim to provide feedback promptly. Please be responsive to review comments.
-
-## Questions?
-
-Feel free to open an issue for questions or discussions.
+Questions and bug reports: open an issue.
