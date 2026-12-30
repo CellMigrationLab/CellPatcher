@@ -256,3 +256,22 @@ result = run_patching(
 )
 print([round(p.mask_fractions["tissue"], 3) for p in result.patches])
 ```
+
+## Other public names
+
+All are imported from `cellpatcher`. Each docstring gives the full signature.
+
+| Name | What it does |
+| --- | --- |
+| `GridConfig` | The settings of `grid` mode: tile size, overlap and partial tiles. |
+| `MatchConfig` | Which of a run's masks to pair with the images: `mask_type` or `mask_id`. |
+| `CellSegmentationStrategy` | The `cell` mode strategy: patches made from a label mask. |
+| `scan_cell_objects` | One record per object of an image and label pair: size, area, border and whether it is kept. |
+| `patch_array` | Rebuilds one patch's array from its source image. |
+| `export_patches` | Writes patch files and, by default, `patches.csv`, `images.csv` and `positions.csv`. |
+| `save_patch_array` | Writes one patch array as `.npy` or TIFF. |
+| `load_exported_patch` | Loads the patch that one row of `patches.csv` names, normalized. |
+| `RUN_CONFIG_FILENAME` | The name of the run record, `run_config.json`. |
+| `load_plane_statistics` | Opens the preprocessing run that wrote a `plane_histograms.parquet`. |
+| `select_axis_index` | Takes one plane of an axis. More than one Z plane is refused. |
+| `project_axis` | Takes the first T or Z plane, or the max, mean or sum over C or T. It never takes a channel by position, and refuses more than one Z plane. |
