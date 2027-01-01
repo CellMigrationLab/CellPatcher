@@ -38,7 +38,7 @@ Settings: [`[cell]`](configuration_reference.md#cell), [`[entry]`](configuration
   `entry.binary_mask_policy = "connected_components"`; blobs touching at a corner are then one object.
 - **One layer per mask.** Save one mask type per file, e.g. `<image>_cells.tif` and `<image>_nuclei.tif`.
 
-> **An in-memory 0/1 mask is one object** (decision D47). An array carries no description, and its values cannot
+> **An in-memory 0/1 mask is one object.** An array carries no description, and its values cannot
 > tell a region from instance labels: a 0/1 or 0/255 integer mask is **one** object, however many separate regions
 > it has. A tissue mask passed to cell mode therefore gives one large patch, without a refusal. Pass instance
 > labels (preprocessing's `label_binary`), or patch a run folder.

@@ -60,16 +60,19 @@ channels never share parameters (except the three channels of an RGB image).
 
 | `scope` | Parameters from | Typical use |
 |---|---|---|
-| `"biological_repeat"` (default) | One biological repeat in every condition, all its wells or dishes together | Reduce day-to-day differences while keeping the differences between conditions |
-| `"fov"` | All Z and T planes of the patch's source image (one field of view) | Correct per-image differences (exposure, illumination) |
-| `"plane"` | The patch's own Z and T plane of its source image | Correct differences between planes of one image (for example photobleaching over time) |
-| `"patch"` | The patch's own pixels | Cell-level normalization; no preprocessing table needed |
+| `"biological_repeat"` (default) | A repeat group: one biological repeat of each condition, prepared and imaged together | Compare brightness between the conditions of one repeat group |
+| `"fov"` | All Z and T planes of the patch's source image (one field of view) | Image models; not to compare brightness between images. Does not correct uneven illumination |
+| `"plane"` | The patch's own Z and T plane of its source image | As `fov`; changes over time or depth (for example bleaching) are removed or reduced too |
+| `"patch"` | The patch's own pixels | As `fov`; differences between patches are removed or reduced too. No preprocessing table needed |
 
-- **`biological_repeat` applies one rescaling per biological repeat, shared by its conditions,
-  which reduces intensity differences between repeats but does not guarantee they vanish;**
-  differences between the conditions of a repeat are not rescaled away. The run's published description pairs the
-  repeats across conditions, and there you also confirm that each repeat was prepared and acquired under the same
-  circumstances. `pooling = "conditions"` weighs every condition of a repeat equally instead of every pixel.
+- **Brightness** differences are kept between images that share a rescaling, and removed or reduced between
+  images that do not. `biological_repeat` keeps those between the conditions **of one repeat group**, and reduces
+  differences between repeat groups.
+- **The repeats must be paired**, and prepared and imaged the same way within each group; the run's published
+  description records both. If each condition has its own repeats (unpaired), every group holds one condition, and
+  the difference between conditions is removed or reduced. To compare brightness then, leave normalization off,
+  if all conditions were stained and imaged with the same settings.
+- `pooling = "conditions"` weighs every condition of a repeat group equally instead of every pixel.
 - There is no condition or technical-repeat scope: it would put conditions, or wells, on the same
   scale and so remove real differences.
 - **Background:** the biological-repeat, fov and plane scopes use whole planes, so in sparse images
@@ -84,7 +87,7 @@ channels never share parameters (except the three channels of an RGB image).
 Normalization needs one plane per patch: for a time series set `common.t_policy` to `all`, `first` or `select`.
 Channels may stay together in one patch or be split: each keeps the parameters of its channel ID. The parameters
 of each patch are in the `normalization_*` and `Normalization_*` columns of
-[`patches.csv`](configuration_reference.md#patchescsv), and the settings and statistics used are in
+[`patches.csv`](../output-tables.md#patchescsv), and the settings and statistics used are in
 [`run_config.json`](configuration_reference.md#run_configjson).
 
 ## Getting the patches

@@ -10,7 +10,8 @@ For people who code and for AI agents. Start with the entry guide, [How to use C
 | Patch arrays in memory, or load patches in PyTorch | [Python examples](api_examples.md) |
 | Patch a time series | [Time series and other axes](preprocessing.md) |
 | Normalize intensities, or understand a normalization refusal | [Normalization](normalization.md) |
-| Look up a setting, an output column or a file | [Configuration reference](configuration_reference.md) |
+| Look up a setting or an output file | [Configuration reference](configuration_reference.md) |
+| Know what a column means, and join the tables | [Columns of the output tables](../output-tables.md) |
 | Look up an exact normalization rule | [Normalization contract](normalization_contract.md) |
 | Change CellPatcher | [AGENTS.md](../../AGENTS.md), then the [developer notes](../developer/developer_notes.md) |
 | Know why something was decided | [Decisions](../developer/plan.md) |

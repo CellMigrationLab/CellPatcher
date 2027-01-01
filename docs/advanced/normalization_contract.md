@@ -176,7 +176,7 @@ generate regions → filter → extract → **normalize** → clip → apply mas
 
 ## 10. `patches.csv` columns
 
-The columns are listed in the [configuration reference](configuration_reference.md#patchescsv). The rules:
+The columns are listed in [Columns of the output tables](../output-tables.md#patchescsv). The rules:
 
 - `source_relative_path` is filled whenever it is known, also without normalization. Without normalization the
   `normalization_*` columns are empty and there are no channel pairs.
