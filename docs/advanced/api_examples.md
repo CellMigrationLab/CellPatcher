@@ -189,7 +189,7 @@ These functions check and grow rectangles; they read no pixel and convert no val
   shape (`context["window"]["plane_shape"]`), not the window's.
 - `context_bounds(bounds, margin, shape)` gives the **execution window** of a patch: the patch grown by
   `margin = (my, mx)` pixels per axis, clipped at the plane edge (nothing is padded), as a frozen
-  `WindowRecord` (Spec ADR 0004 EW4, EW5):
+  `WindowRecord`:
 
   | Field | Value |
   | --- | --- |
@@ -262,7 +262,7 @@ print([round(p.mask_fractions["tissue"], 3) for p in result.patches])
 
 ## Other public names
 
-All are imported from `cellpatcher`. Each docstring gives the full signature.
+All are imported from `cellpatcher`. `help(name)` gives each one's signature.
 
 | Name | What it does |
 | --- | --- |

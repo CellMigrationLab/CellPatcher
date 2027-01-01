@@ -228,8 +228,8 @@ from the `axes` it is given (required for a TIFF).
 With `pad_mode = "constant"`, `y0`, `y1`, `x0` and `x1` in `patches.csv` still give the part of a cell
 patch inside the image; the `requested_*` columns give the full square and the `pad_*` columns what was
 added. The intensity and foreground filters judge the pixels inside the image only, so padding never
-changes which patches are kept. A run folder's cell run says how many objects have such a crop, and
-records it ([`crops_over_edge`](#run_configjson)). A partial grid tile (`grid.include_partial`) is never padded.
+changes which patches are kept. In the next release, a run folder's cell run says how many objects have such a crop,
+and records it ([`crops_over_edge`](#run_configjson)). A partial grid tile (`grid.include_partial`) is never padded.
 
 Resizing uses `scipy.ndimage.zoom` (a core dependency) for every `resize_order`.
 
@@ -300,8 +300,7 @@ Normalization needs one plane per patch: `t_policy = "keep"` along a T axis long
 
 ## `[entry]`
 
-How a run picks the cell mode's objects (Spec ADR 0013: one `[entry]` section in every brick). Used
-in cell mode only; the other modes keep it unused.
+How a run picks the cell mode's objects. Used in cell mode only; the other modes keep it unused.
 
 | Setting | Default | Allowed values | Description |
 |---|---|---|---|
@@ -468,54 +467,11 @@ output folder; each row's `patch_file` is the path relative to `patches.csv`.
 
 ### `patches.csv`
 
-One row per patch (a `PatchRegion`). The columns come in this order; a reader should select them by
-name. Columns that do not apply are empty, never left out.
-
-Names such as `01` are text in every CSV file here. Excel and a plain `pandas.read_csv` turn them into 1: read these
-columns as text, e.g. `dtype={"condition": str, "biological_repeat": str, "technical_repeat": str, "position_id": str}`.
-
-| Column | Description |
-|---|---|
-| `patch_id` | The patch's identifier, from its FOV and coordinates ([Patch identity](#patch-identity)) |
-| `image_id` | The image's place in the run (`image_0000`, ...), restarting in every `<condition>/<biological_repeat>[/<technical_repeat>]` folder of patch files; joins `images.csv` |
-| `mode` | `cell`, `grid`, `random`, `whole_fov` or `whole_fov_square` |
-| `condition`, `biological_repeat`, `technical_repeat` | The image's labels (`single` for a missing level) |
-| `position_id` | The XY acquisition position; shared by every plane and channel of one position |
-| `image_file`, `mask_file` | The source image and mask file names (empty without a mask) |
-| `y0`, `y1`, `x0`, `x1` | The rectangle in the image, half-open (`y0` included, `y1` not) |
-| `height`, `width` | `y1 - y0`, `x1 - x0` |
-| `z0`, `z1` | The Z plane, half-open, one plane thick; empty without a Z plane |
-| `t`, `c` | The time point and channel index; empty when the patch keeps every one |
-| `label_id` | The object's label (cell mode) |
-| `center_y`, `center_x` | The patch centre in pixels; in cell mode the object's centre (`center_on`), on which the patch is centred before clipping |
-| `center_z` | Reserved; empty |
-| `touches_border` | Whether the patch's rectangle touches the image border; in cell mode, whether the object's own pixels do (as `object_touches_image_border`) |
-| `area_px` | The object's area in pixels (cell mode) |
-| `patch_file` | The exported file, relative to `patches.csv` |
-| `output_height`, `output_width` | The exported array's Y/X size (differs from `height`/`width` when resized) |
-| `config_file` | The `run_config.json` of the run |
-| `valid`, `reason` | Reserved; always `True` and empty |
-| `source_relative_path` | The image's path under the experiment folder, `/`-separated; links the patch to the preprocessing run's planes |
-| `normalization_method` | e.g. `percentile 1-99.8`; empty without normalization |
-| `normalization_scope` | The scope used |
-| `normalization_group` | The group the parameters come from: the repeat group (`biological_repeat` scope), `<source_relative_path>` (`fov`), the plane's `plane_id` (`plane`), or `<source_relative_path>::<patch_id>` (`patch`); `::t=<t>` added with `per_time_point` |
-| `normalization_exact` | `true` when the parameters are exact, `false` when approximated from histograms |
-| `normalization_parameters_version` | `2` |
-| `normalization_channels` | The patch's channel IDs in its C order, `;`-separated |
-| `Normalization_Offset_<ID>`, `Normalization_Scale_<ID>` | One pair per channel ID, in sorted ID order; a split-channel patch fills only its channel's pair |
-| `image_height`, `image_width` | The source image's (plane's) Y/X size |
-| `pad_top`, `pad_bottom`, `pad_left`, `pad_right` | Rows/columns of `constant_values` added on each side, before resizing; `0` when not padded |
-| `resized` | Whether `output_size` changed the patch's Y/X shape |
-| `output_axes` | The exported array's axes, e.g. `CYX`, `YX` (the files carry none) |
-| `object_set` | The object set of `label_id` (cell mode) |
-| `requested_y0`, `requested_y1`, `requested_x0`, `requested_x1` | The rectangle intended before clipping to the image; equal to `y0`... when not clipped |
-| `patch_touches_image_border` | Whether the rectangle meets an image edge |
-| `object_touches_image_border` | Whether the object's own pixels meet an image edge (cell mode) |
-| `parent_id`, `square_index` | For `whole_fov_square`: the whole-FOV patch it covers, and its place along the long side |
-| `channel_id` | The channel ID of `c`; empty when the patch holds every channel |
-| `channel_ids` | The ID of every channel plane the patch holds, in its C order, `;`-separated (`DNA;ACTIN`) |
-| `mask_fraction_<name>` | The share of the rectangle inside each named mask: `own_object` (cell mode: inside the object's own label) and each mask given to `run_patching(..., fraction_masks=...)` |
-
+One row per patch (a `PatchRegion`). Its columns, their meaning and unit are on
+[Columns of the output tables](../output-tables.md#patchescsv); a reader should select them by name.
+A column that does not apply to a patch is empty. Three sets of columns are there only when the run has them:
+`normalization_parameters_version` and `normalization_channels`, the `Normalization_*` pairs (all with
+normalization), and `mask_fraction_<name>` (cell mode, or `fraction_masks`).
 `output_height`, `output_width`, the `pad_*` columns, `resized` and `output_axes` are empty when no
 arrays were extracted. Match array planes to channels by `channel_ids`, never by position.
 `cellpatcher.read_patch_table(csv)` reads the table back as `PatchRegion` objects with its
@@ -588,17 +544,8 @@ words of the SHA-256 of the compact UTF-8 JSON array
 Beside every `patches.csv`, one row per input image the run considered, including images that gave
 no patch. In memory: `PatchingResult.image_records`.
 
-| Column | Description |
-|---|---|
-| `condition`, `biological_repeat`, `technical_repeat` | As in `patches.csv` |
-| `image_id` | As in `patches.csv` |
-| `image_file`, `mask_file`, `source_relative_path` | As in `patches.csv`; empty when not known |
-| `image_height`, `image_width` | The image's Y/X size; empty for a skipped image |
-| `n_patches` | The image's rows in `patches.csv` (one per channel patch with `split_channels`) |
-| `status` | `processed` (`n_patches` > 0), `no_patches` (patched, none kept) or `skipped` (nothing to patch) |
-| `reason` | Empty for `processed`; otherwise the step that left no patch (below) |
-| `position_id` | The `position_id` of its patches, also for an image without patches |
-| `n_regions`, `n_kept`, `n_normalized` | Regions the patch mode generated, those left after the filters, and after normalization (counted before `split_channels`; `0` when skipped) |
+[Columns](../output-tables.md#imagescsv). `status` is `processed` (`n_patches` > 0), `no_patches`
+(patched, none kept) or `skipped` (nothing to patch).
 
 `reason` for `no_patches` is one of: `the patch mode generated no region in this image` (e.g. no
 object, or every object excluded by border or area), `empty_region` (random mode: every sampling
@@ -615,16 +562,7 @@ any table is written. Each `patches.csv` row joins exactly one `images.csv` row 
 Beside `images.csv`, one row per position (FOV), grouping its source images, planes and channels.
 In memory: `cellpatcher.types.position_records(image_records)`.
 
-| Column | Description |
-|---|---|
-| `condition`, `biological_repeat`, `technical_repeat`, `position_id` | The FOV key, as in `patches.csv` |
-| `repeat_group`, `condition_id`, `technical_repeat_id` | The IDs of the run's description; empty only in memory when not given |
-| `n_source_images` | The number of its `images.csv` rows |
-| `source_relative_paths`, `image_files`, `mask_files` | JSON arrays of the source images' values (provenance, not the key) |
-| `status` | `analysed`, `analysed_no_regions`, `all_regions_filtered`, `all_rejected_by_normalization`, `skipped` or `partly_skipped` |
-| `reason` | Empty for `analysed`; otherwise the step that left no patch, and which images were skipped |
-| `n_regions`, `n_kept`, `n_normalized`, `n_patches` | The sums over its source images |
-| `schema_version` | `1` |
+[Columns](../output-tables.md#positionscsv).
 
 Statuses: `analysed` has at least one patch; `analysed_no_regions` had no region from the patch mode
 (e.g. no object, or `empty_region`); `all_regions_filtered` lost every region to the filters;
@@ -635,20 +573,27 @@ observed. Columns added later go after `schema_version`, which changes only when
 removed or reinterpreted.
 
 **For MorphoCoverage**, give `patches.csv` (or a feature table keyed by its rows) as the observation table and
-`positions.csv` as its FOV table: `--set 'entry.fovs="<output folder>/positions.csv"'`, or `[entry] fovs` in its
-settings file. `positions.csv` carries the description's IDs, so the biological repeats are paired by
-`repeat_group`, and every acquired position, so the positions that gave no patch are counted too. Without it,
-MorphoCoverage only warns (`no_fov_table`) and misses those positions.
+`positions.csv` as its FOV table (`entry.fovs`). It carries the description's IDs, so the biological repeats are
+paired by `repeat_group`, and every acquired position, so the positions that gave no patch are counted too.
+Without it, MorphoCoverage only warns (`no_fov_table`) and misses those positions.
 
-MorphoCoverage refuses the column `image_files` as a misspelling of `image_file` (still so in 0.5.0a5, checked on 29
-December 2026). Until that is settled, give it a copy without that column:
+MorphoCoverage 0.5.1 refuses the column `image_files` as a misspelling of `image_file`. Give it a copy without
+that column. Keep the copy **outside** CellPatcher's output folder: a file added there stops the next run
+(`ENTRY_OUTPUT_INCOMPLETE`). This writes it next to the folder (needs `python -m pip install pandas`):
 
 ```python
+from pathlib import Path
+
 import pandas as pd
 
-positions = pd.read_csv("positions.csv", dtype=str, keep_default_na=False)
-positions.drop(columns=["image_files"]).to_csv("positions_for_morphocoverage.csv", index=False)
+out = Path("my_output_folder")  # CellPatcher's output folder
+positions = pd.read_csv(out / "positions.csv", dtype=str, keep_default_na=False)
+positions.drop(columns=["image_files"]).to_csv(f"{out}_positions_for_morphocoverage.csv", index=False)
 ```
+
+Then add `--set 'entry.fovs="<output folder>_positions_for_morphocoverage.csv"'` to your `morphocoverage run`
+command, or the same in the `[entry]` table of its settings file. With `patches.csv` as its input, also give
+`--output` a folder outside CellPatcher's output folder: the default place is refused (`ENTRY_OUTPUT_PLACE`).
 
 ### `run_config.json`
 
@@ -666,7 +611,7 @@ enough to reproduce the patch.
 | `normalization_inputs` | With normalization: `plane_histograms_content_sha256`, `schema_version`, `manifest_used`, `manifest_version`, `preprocessing_version`, and `description_sha256` at the `biological_repeat` scope |
 | `normalization_settings` | With normalization: the normalization brick's settings (`image_type`, `method`, `percentile`, `consistency`, `scope`, `pooling`, `per_time_point`, `partial_channels`) |
 | `patch_size_fit` | Cell mode with `patch_size = "auto"` on a run folder: `setting`, `object_set`, `extent`, `plane`, `label_id`, `n_objects`, `n_planes` |
-| `crops_over_edge` | Cell mode: `object_set`, `crops` (objects cut), `over_edge` (how many of their crops reach over the edge of the image) and `side_px` |
+| `crops_over_edge` | In the next release. Cell mode: `object_set`, `crops` (objects cut), `over_edge` (how many of their crops reach over the edge of the image) and `side_px` |
 
 `run_config.json` is a record of the run, not a settings file, but `load_settings` reads it as
 settings.

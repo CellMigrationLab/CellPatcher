@@ -8,6 +8,7 @@ dataset can be made again exactly. It is a Python package with a command line an
 It reads an experiment through the run folder of
 [morphobricks-preprocessing](https://github.com/CellMigrationLab/morphobricks-preprocessing) and writes patch files with
 their tables. Python (`run_folder`), the command line (`cellpatcher run`) and the notebook give the same files.
+Use it to make single-cell or tile images for an image model or to look at by eye; it measures nothing.
 
 ## What can you use it for?
 
@@ -33,9 +34,11 @@ python -m pip install "cellpatcher @ git+https://github.com/CellMigrationLab/Cel
 ```
 
 ```python
-from cellpatcher import load_settings, run_folder
+from cellpatcher import load_settings, run_folder, update_settings
 
-result = run_folder("my_experiment_MorphoBricks_Preprocessing", settings=load_settings())  # one patch per cell
+# "Cells" is the mask type of your cells; needed when the run has several, as the example data do.
+settings = update_settings(load_settings(), {"common": {"matching": {"mask_type": "Cells"}}})
+result = run_folder("my_experiment_MorphoBricks_Preprocessing", settings=settings)  # one patch per cell
 print(result.output)
 ```
 
