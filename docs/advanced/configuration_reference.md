@@ -221,14 +221,15 @@ from the `axes` it is given (required for a TIFF).
 |---|---|---|---|
 | `pad_mode` | `"clip"` | `clip`, `constant` | Cell patch past the image edge: keep the part inside the image (a smaller patch), or pad with `constant_values` to the full `patch_size` |
 | `constant_values` | `0.0` | a number the image type can hold | Fill value of `pad_mode = "constant"`. Refused, naming setting, value and type, before any patch is made, when the image type cannot hold it (on `uint16`: `-1`, `70000`, `0.5` and NaN). A float image takes NaN, and rounds the value to its precision like its own pixels (on `float32`, `0.1` is written as 0.10000000149) |
-| `output_size` | off | a side in px, or `[height, width]` | Resize every patch to this size |
+| `output_size` | off | a side in px, or `[height, width]` | Resize every patch to this size. A patch clipped at the image edge then has another scale ([one size for every patch](patching_modes.md#one-size-for-every-patch)) |
 | `resize_order` | `1` | integer ≥ 0 | Spline order of resizing (0 nearest, 1 bilinear, 3 bicubic) |
 | `split_channels` | `false` | `true`, `false`, a list of channel IDs | One patch per channel |
 
 With `pad_mode = "constant"`, `y0`, `y1`, `x0` and `x1` in `patches.csv` still give the part of a cell
 patch inside the image; the `requested_*` columns give the full square and the `pad_*` columns what was
 added. The intensity and foreground filters judge the pixels inside the image only, so padding never
-changes which patches are kept. A partial grid tile (`grid.include_partial`) is never padded.
+changes which patches are kept. A run folder's cell run says how many objects have such a crop, and
+records it ([`crops_over_edge`](#run_configjson)). A partial grid tile (`grid.include_partial`) is never padded.
 
 Resizing uses `scipy.ndimage.zoom` (a core dependency) for every `resize_order`.
 
@@ -338,7 +339,8 @@ Patches centred on each object of an instance mask. A mask is required.
 | `apply_mask` | `false` | `true`, `false` | Blank the pixels outside each patch's object |
 | `mask_fill_value` | `0.0` | a number | Value of the pixels `apply_mask` blanks |
 
-**`patch_size = "auto"`.** On a run folder, `auto` is one side for every object: the largest side
+**`patch_size = "auto"`.** On a run folder, `auto` is one side for every object (a patch at the image edge is
+still smaller, [unless you pad it](patching_modes.md#one-size-for-every-patch)): the largest side
 of the objects the run keeps (by `common.keep_border_objects` and the area settings), over every
 FOV. It is recorded as `cell.patch_size_fitted` in `morphobricks_entry.json` and as
 `patch_size_fit` in `run_config.json`. In memory (`run_patching`), `auto` sizes each patch to its own object.
@@ -664,6 +666,7 @@ enough to reproduce the patch.
 | `normalization_inputs` | With normalization: `plane_histograms_content_sha256`, `schema_version`, `manifest_used`, `manifest_version`, `preprocessing_version`, and `description_sha256` at the `biological_repeat` scope |
 | `normalization_settings` | With normalization: the normalization brick's settings (`image_type`, `method`, `percentile`, `consistency`, `scope`, `pooling`, `per_time_point`, `partial_channels`) |
 | `patch_size_fit` | Cell mode with `patch_size = "auto"` on a run folder: `setting`, `object_set`, `extent`, `plane`, `label_id`, `n_objects`, `n_planes` |
+| `crops_over_edge` | Cell mode: `object_set`, `crops` (objects cut), `over_edge` (how many of their crops reach over the edge of the image) and `side_px` |
 
 `run_config.json` is a record of the run, not a settings file, but `load_settings` reads it as
 settings.

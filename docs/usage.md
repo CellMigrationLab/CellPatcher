@@ -99,8 +99,10 @@ For example, `update_settings(settings, {"common": {"mode": "grid"}, "grid": {"t
 
 In `cell` mode, `cell.patch_size = "auto"` (the default) on a run folder is one side for every object, fitted
 to the largest object the run keeps; or give a side in pixels. Objects touching the image border get no patch
-unless `common.keep_border_objects = true`. When the run recorded several mask types, choose one with
-`common.matching.mask_type`.
+unless `common.keep_border_objects = true`. A patch that reaches over the edge of its image ends there, so it is
+smaller: in the example, 124 of the 298 patches have the full size. If all must have one size, for example to
+batch them for a model, [choose how](advanced/patching_modes.md#one-size-for-every-patch). When the run recorded
+several mask types, choose one with `common.matching.mask_type`.
 
 The [configuration reference](advanced/configuration_reference.md) lists every setting with its default.
 Compare only patches made with identical settings.

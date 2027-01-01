@@ -33,6 +33,7 @@ from cellpatcher.errors import (
     SamplingExhaustedError,
     ZStackNotSupportedError,
 )
+from cellpatcher.extract import over_edge_texts, reaches_over_edge
 from cellpatcher.file_runs import validate_image_and_mask_folders
 from cellpatcher.export import (
     PatchTableError,
@@ -181,6 +182,8 @@ __all__ = [
     "ObjectBoxes",
     "object_boxes",
     "object_sides",
+    "reaches_over_edge",
+    "over_edge_texts",
     # The entry on a validated run folder (Spec ADR 0007).
     # Run-level crop extent and patch sets (Spec ADR 0012 FP3, FP4), moved from MorphoFeature.
     "CropExtent",

@@ -50,10 +50,14 @@ from __future__ import annotations
 import dataclasses
 import os
 import shutil
+import warnings
 from collections.abc import Callable, Mapping
 from importlib import resources
 from pathlib import Path
 from typing import TYPE_CHECKING
+
+from cellpatcher.extract import over_edge_texts
+from cellpatcher.resize import normalize_output_size
 
 if TYPE_CHECKING:
     from morphobricks_preprocessing import EntryDeclaration, EntryResult, EntrySettings
@@ -426,7 +430,7 @@ def _compute(prepared: _Prepared, progress: Callable | None) -> EntryResult:
     from morphobricks_preprocessing import EntryResult, build_record, settings_used_text, write_entry_record
     from morphobricks_preprocessing.entry_record import output_files
 
-    from cellpatcher.orchestration import patch_run
+    from cellpatcher.orchestration import crops_over_edge, patch_run
     from cellpatcher.pipeline import RUN_CONFIG_FILENAME
     from cellpatcher.run_open import keep_opened
     from cellpatcher.run_session import statistics_session
@@ -439,8 +443,8 @@ def _compute(prepared: _Prepared, progress: Callable | None) -> EntryResult:
     try:
         with statistics_session():
             keep_opened(inputs)  # checked at the start: the route does not open the run again
-            patch_run(inputs.experiment_root, config=config, masks_root=inputs.masks_root, progress=progress)
-        if fit is not None:
+            result = patch_run(inputs.experiment_root, config=config, masks_root=inputs.masks_root, progress=progress)
+        if fit is not None and config.export.save_run_config:
             _record_fit(target / RUN_CONFIG_FILENAME, fit)
         (target / SETTINGS_FILE).write_text(settings_used_text(entry.record()), encoding="utf-8", newline="\n")
         final = build_record(
@@ -457,6 +461,18 @@ def _compute(prepared: _Prepared, progress: Callable | None) -> EntryResult:
     except BaseException:
         shutil.rmtree(target, ignore_errors=True)  # only the folder this call created
         raise
+    counted = crops_over_edge(result.patches, config)
+    if counted:  # said once the output is safe
+        extraction, outside = config.extraction, "the crop ends at the edge, so it is smaller"
+        if extraction.pad_mode == "constant":
+            outside = f"that part is filled with the value {extraction.constant_values:g}"
+        elif size := normalize_output_size(extraction.output_size):
+            outside = (
+                f"the crop ends at the edge, and the smaller part is resized to {size[0]} x {size[1]} pixels like "
+                "the others, so its scale differs"
+            )
+        for text in over_edge_texts(counted["object_set"], [counted], outside):
+            warnings.warn(text, UserWarning, stacklevel=3)
     return EntryResult(target, False, final)
 
 
