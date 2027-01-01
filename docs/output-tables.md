@@ -36,7 +36,7 @@ four of `positions.csv`. **Do not join on `image_id` or `image_file` alone:** di
 | `center_y`, `center_x` | The patch centre; in cell mode the object's centre (`cell.center_on`), before clipping | pixels |
 | `center_z` | Reserved; empty | - |
 | `touches_border` | The rectangle touches the image border; in cell mode, the object's own pixels do | - |
-| `area_px` | The object's area (cell mode) | pixels² |
+| `area_px` | The object's area (cell mode); the area of the rectangle in the other modes | pixels² |
 | `patch_file` | The patch file, relative to `patches.csv` | - |
 | `output_height`, `output_width` | Y/X size of the exported array (differs when resized or padded) | pixels |
 | `config_file` | The run's `run_config.json` | - |

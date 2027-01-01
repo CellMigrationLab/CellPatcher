@@ -578,16 +578,20 @@ paired by `repeat_group`, and every acquired position, so the positions that gav
 Without it, MorphoCoverage only warns (`no_fov_table`) and misses those positions.
 
 MorphoCoverage 0.5.1 refuses the column `image_files` as a misspelling of `image_file`. Give it a copy without
-that column, made in CellPatcher's output folder (needs `python -m pip install pandas`):
+that column. Keep the copy **outside** CellPatcher's output folder: a file added there stops the next run
+(`ENTRY_OUTPUT_INCOMPLETE`). This writes it next to the folder (needs `python -m pip install pandas`):
 
 ```python
+from pathlib import Path
+
 import pandas as pd
 
-positions = pd.read_csv("positions.csv", dtype=str, keep_default_na=False)
-positions.drop(columns=["image_files"]).to_csv("positions_for_morphocoverage.csv", index=False)
+out = Path("my_output_folder")  # CellPatcher's output folder
+positions = pd.read_csv(out / "positions.csv", dtype=str, keep_default_na=False)
+positions.drop(columns=["image_files"]).to_csv(f"{out}_positions_for_morphocoverage.csv", index=False)
 ```
 
-Then add `--set 'entry.fovs="<output folder>/positions_for_morphocoverage.csv"'` to your `morphocoverage run`
+Then add `--set 'entry.fovs="<output folder>_positions_for_morphocoverage.csv"'` to your `morphocoverage run`
 command, or the same in the `[entry]` table of its settings file. With `patches.csv` as its input, also give
 `--output` a folder outside CellPatcher's output folder: the default place is refused (`ENTRY_OUTPUT_PLACE`).
 

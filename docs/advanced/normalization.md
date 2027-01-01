@@ -71,7 +71,8 @@ channels never share parameters (except the three channels of an RGB image).
 - **The repeats must be paired**, and prepared and imaged the same way within each group; the run's published
   description records both. If each condition has its own repeats (unpaired), every group holds one condition, and
   the difference between conditions is removed or reduced. To compare brightness then, leave normalization off,
-  if all conditions were stained and imaged with the same settings.
+  if all conditions were stained and imaged with the same settings. The run's warning
+  `repeat_missing_conditions` may still advise "no action is needed": not so if you compare brightness.
 - `pooling = "conditions"` weighs every condition of a repeat group equally instead of every pixel.
 - There is no condition or technical-repeat scope: it would put conditions, or wells, on the same
   scale and so remove real differences.

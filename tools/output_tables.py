@@ -51,7 +51,7 @@ PATCHES = [
     ),
     (("center_z",), "Reserved; empty", "-"),
     (("touches_border",), "The rectangle touches the image border; in cell mode, the object's own pixels do", "-"),
-    (("area_px",), "The object's area (cell mode)", "pixels²"),
+    (("area_px",), "The object's area (cell mode); the area of the rectangle in the other modes", "pixels²"),
     (("patch_file",), "The patch file, relative to `patches.csv`", "-"),
     (("output_height", "output_width"), "Y/X size of the exported array (differs when resized or padded)", "pixels"),
     (("config_file",), "The run's `run_config.json`", "-"),
@@ -167,8 +167,20 @@ def patch_columns() -> list[str]:
     return columns[:after] + parameters + columns[after:] + [f"{types.MASK_FRACTION_PREFIX}<name>"]
 
 
+def tables() -> list[tuple[str, list[str], list]]:
+    """Return each file, its columns from the package, and the rows that describe them."""
+    return [
+        ("patches.csv", patch_columns(), PATCHES),
+        ("images.csv", list(types.IMAGE_TABLE_COLUMNS), IMAGES),
+        ("positions.csv", list(POSITION_TABLE_COLUMNS), POSITIONS),
+    ]
+
+
 def _table(file: str, columns: list[str], entries: list) -> str:
-    """Return the section of one file; refuse a column without a meaning and a meaning without a column."""
+    """Return the section of one file; refuse a column without a meaning or unit, and a meaning without a column."""
+    empty = [names for names, meaning, unit in entries if not (meaning.strip() and unit.strip())]
+    if empty:
+        raise ValueError(f"{file}: empty meaning or unit for {empty}")
     described = [name for names, _, _ in entries for name in names]
     if sorted(described) != sorted(columns):
         raise ValueError(
@@ -183,12 +195,7 @@ def _table(file: str, columns: list[str], entries: list) -> str:
 
 def page() -> str:
     """Return the whole page."""
-    tables = [
-        _table("patches.csv", patch_columns(), PATCHES),
-        _table("images.csv", list(types.IMAGE_TABLE_COLUMNS), IMAGES),
-        _table("positions.csv", list(POSITION_TABLE_COLUMNS), POSITIONS),
-    ]
-    return "\n".join([HEADER, *tables])
+    return "\n".join([HEADER, *(_table(*table) for table in tables())])
 
 
 if __name__ == "__main__":
