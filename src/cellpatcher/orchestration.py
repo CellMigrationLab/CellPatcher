@@ -8,12 +8,13 @@ is no other file run.
 from __future__ import annotations
 
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
 
 from cellpatcher.config import CellPatcherConfig
 from cellpatcher.export import IMAGE_TABLE_FILENAME, save_image_table_csv, save_metadata_csv
+from cellpatcher.extract import reaches_over_edge
 from cellpatcher.file_runs import leaves, open_file_run, patch_fovs, run_config_for
 from cellpatcher.io import SINGLE_TECHNICAL_REPEAT_LABEL, ConditionRepeatFolder
 from cellpatcher.pipeline import RUN_CONFIG_FILENAME, PatchingResult
@@ -21,6 +22,7 @@ from cellpatcher.positions import POSITION_TABLE_FILENAME, save_position_table_c
 from cellpatcher.run_config_file import run_config_data, write_run_config
 from cellpatcher.run_request import masks_used
 from cellpatcher.run_session import statistics_session
+from cellpatcher.types import PatchRegion
 
 Progress = Callable[[int, int, ConditionRepeatFolder | None], object]
 """``progress(completed, total, leaf)``: before each leaf, and once at the end with ``leaf=None``."""
@@ -105,11 +107,27 @@ def _add(combined: PatchingResult, result: PatchingResult, folder: str | None, c
     combined.discarded.extend(result.discarded)
 
 
+def crops_over_edge(patches: Sequence[PatchRegion], config: CellPatcherConfig) -> dict[str, object]:
+    """Return how many objects a cell run cut, and how many of their crops reach over the image's edge.
+
+    An object is counted once, whatever its number of patches (``split_channels`` makes one per channel).
+    Empty for another mode, without a patch, and when each patch has its object's own size.
+    """
+    if config.mode != "cell" or not patches or config.cell.patch_size == "auto":
+        return {}
+    crops = {(p.source_relative_path, p.t, p.label_id): p for p in patches}.values()
+    over = sum(reaches_over_edge(p, (p.image_height, p.image_width)) for p in crops)
+    counts = {"crops": len(crops), "over_edge": over, "side_px": int(config.cell.patch_size)}
+    return {"object_set": patches[0].object_set, **counts}
+
+
 def _write_tables(config: CellPatcherConfig, output_dir: Path, combined: PatchingResult) -> None:
     """Write one run_config.json, patches.csv, images.csv and positions.csv covering every leaf."""
     data = run_config_data(config)  # before the file is created: a refusal leaves none
     output_dir.mkdir(parents=True, exist_ok=True)
     if config.export.save_run_config:
+        if counted := crops_over_edge(combined.patches, config):
+            data["crops_over_edge"] = counted  # a record of the run: config_from_dict ignores it
         write_run_config(output_dir / RUN_CONFIG_FILENAME, data)
     if config.export.save_metadata_csv:
         combined.metadata_file = str(output_dir / "patches.csv")

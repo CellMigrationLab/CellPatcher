@@ -228,7 +228,8 @@ from the `axes` it is given (required for a TIFF).
 With `pad_mode = "constant"`, `y0`, `y1`, `x0` and `x1` in `patches.csv` still give the part of a cell
 patch inside the image; the `requested_*` columns give the full square and the `pad_*` columns what was
 added. The intensity and foreground filters judge the pixels inside the image only, so padding never
-changes which patches are kept. A partial grid tile (`grid.include_partial`) is never padded.
+changes which patches are kept. A run folder's cell run says how many objects have such a crop, and
+records it ([`crops_over_edge`](#run_configjson)). A partial grid tile (`grid.include_partial`) is never padded.
 
 Resizing uses `scipy.ndimage.zoom` (a core dependency) for every `resize_order`.
 
@@ -664,6 +665,7 @@ enough to reproduce the patch.
 | `normalization_inputs` | With normalization: `plane_histograms_content_sha256`, `schema_version`, `manifest_used`, `manifest_version`, `preprocessing_version`, and `description_sha256` at the `biological_repeat` scope |
 | `normalization_settings` | With normalization: the normalization brick's settings (`image_type`, `method`, `percentile`, `consistency`, `scope`, `pooling`, `per_time_point`, `partial_channels`) |
 | `patch_size_fit` | Cell mode with `patch_size = "auto"` on a run folder: `setting`, `object_set`, `extent`, `plane`, `label_id`, `n_objects`, `n_planes` |
+| `crops_over_edge` | Cell mode: `object_set`, `crops` (objects cut), `over_edge` (how many of their crops reach over the edge of the image) and `side_px` |
 
 `run_config.json` is a record of the run, not a settings file, but `load_settings` reads it as
 settings.

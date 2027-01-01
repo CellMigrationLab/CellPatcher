@@ -1,3 +1,5 @@
+from collections.abc import Iterable, Mapping, Sequence
+
 import numpy as np
 
 from cellpatcher.axes import normalize_axes, require_spatial_axes
@@ -18,6 +20,58 @@ def padded_rectangle(region: PatchRegion) -> tuple[int, int, int, int]:
     else:
         y0, y1, x0, x1 = region.y0, region.y1, region.x0, region.x1
     return int(y0), int(y1), int(x0), int(x1)
+
+
+def reaches_over_edge(region: PatchRegion, shape: Sequence[int], *, margin: int = 0) -> bool:
+    """Return whether the square asked for around a cell reaches over the edge of its image.
+
+    *shape* is the image's ``(height, width)``. *margin* is how many pixels the caller added on every
+    side of the image before the patches were placed: the region then lies in the larger image.
+    """
+    y0, y1, x0, x1 = padded_rectangle(region)
+    return min(y0, x0) < margin or y1 > shape[0] + margin or x1 > shape[1] + margin
+
+
+def over_edge_texts(
+    name: str, counts: Iterable[Mapping[str, object]], outside: str = "that part of the crop is black"
+) -> list[str]:
+    """Return one sentence per crop size: how many objects have a crop that reaches over the image's edge.
+
+    Parameters
+    ----------
+    name
+        The object set.
+    counts
+        One mapping per image (or per run): ``crops``, ``over_edge`` (how many of them reach over the
+        edge), ``side_px`` and, when the size was asked for in micrometres, ``side_um``. They are added
+        up for each size asked for; one in micrometres can have another ``side_px`` in each image.
+    outside
+        What the crop holds there.
+
+    Returns
+    -------
+    list of str
+        Nothing for a size whose crops all lie inside their images.
+    """
+    sizes: dict[tuple[str, object], list[Mapping[str, object]]] = {}
+    for count in counts:
+        unit = "side_um" if count.get("side_um") is not None else "side_px"
+        sizes.setdefault((unit, count[unit]), []).append(count)
+    texts = []
+    for (unit, asked), found in sizes.items():
+        over, crops = (sum(int(count[key]) for count in found) for key in ("over_edge", "crops"))
+        if not over:
+            continue
+        pixels = sorted({int(count["side_px"]) for count in found})
+        size = f"{pixels[0]} pixels" if len(pixels) == 1 else f"{pixels[0]} to {pixels[-1]} pixels"
+        size = f"{asked:g} µm ({size})" if unit == "side_um" else size
+        share = f"{over / crops:.0%}" if over / crops >= 0.01 else "under 1%"
+        have, kept = ("has", "It is kept") if over == 1 else ("have", "They are all kept")
+        texts.append(
+            f"{name}: {over} of {crops} objects ({share}) {have} a crop of {size} that reaches over the edge "
+            f"of the image; {outside}. {kept}."
+        )
+    return texts
 
 
 def check_constant_fits(value: float, dtype: np.dtype | type) -> None:

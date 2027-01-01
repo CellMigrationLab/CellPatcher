@@ -162,6 +162,9 @@ These functions check and grow rectangles; they read no pixel and convert no val
 - `check_patch_bounds(bounds, shape)` returns the rectangle as plain ints when it is four integers, non-empty and
   inside the plane, or raises `PatchBoundsError` (a `ValueError`). To check a region mask of the plane, use
   `morphobricks_normalization.regions.check_region(mask, shape, name=...)`.
+- `reaches_over_edge(region, shape, margin=0)` says whether a cell's crop reaches over the edge of its image (`margin`:
+  the pixels you added around the image before placing the crops), and `over_edge_texts(name, counts)` adds up such
+  counts over images and returns one sentence per crop size.
 - `check_patch_descriptors(name, descriptors, shape)` checks the patches of one set on one plane before anything
   is measured, as `cut_patch_set` returns them or as their `plain()` data. It raises `PatchSetError` (or the
   `error=` given) naming the first row refused and why:
