@@ -40,7 +40,7 @@ setup(
         # plane-histogram table in Parquet, the shared repeat groups, fit_scaling and border_labels.
         # The alpha v0.13.0a1 (it pins normalization v0.13.0), as its full commit.
         "morphobricks-preprocessing @ git+https://github.com/CellMigrationLab/"
-        "morphobricks-preprocessing@be439100ed082ac14fd070a5506eee730a93e7ca",
+        "morphobricks-preprocessing@63a86e3b6b5a82637a254e92dffaf882ff78bbd9",
         # CellPatcher imports the normalization brick directly (plane histograms,
         # the plane table, pooling, normalization parameters, SINGLE, the scope words), so it
         # declares it (owner decision D-h; tests/test_dependency_pins.py). v0.7.0 added
@@ -100,7 +100,7 @@ setup(
         # is a core dependency.
         "zarr": [
             "morphobricks-preprocessing[zarr] @ git+https://github.com/CellMigrationLab/"
-            "morphobricks-preprocessing@be439100ed082ac14fd070a5506eee730a93e7ca",
+            "morphobricks-preprocessing@63a86e3b6b5a82637a254e92dffaf882ff78bbd9",
         ],
     },
 )
