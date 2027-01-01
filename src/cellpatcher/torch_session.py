@@ -165,7 +165,8 @@ def load_exported_batch(output_folder: str | os.PathLike, batch_size: int = 8) -
     if len(shapes) > 1:
         raise ValueError(
             f"The patches have different sizes ({', '.join(map(str, shapes))}); a batch needs one size. Export "
-            "them with one size: a fixed patch size or 'Resize patches to' in step 2 of the CellPatcher notebook."
+            "them again: in step 2 of the CellPatcher notebook, tick 'Pad patches crossing the image edge to full "
+            "size' (cell patches) or set 'Resize patches to'."
         )
     batch = default_collate(items)
     exported = batch["image"].numpy()

@@ -57,6 +57,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from cellpatcher.extract import over_edge_texts
+from cellpatcher.resize import normalize_output_size
 
 if TYPE_CHECKING:
     from morphobricks_preprocessing import EntryDeclaration, EntryResult, EntrySettings
@@ -462,12 +463,14 @@ def _compute(prepared: _Prepared, progress: Callable | None) -> EntryResult:
         raise
     counted = crops_over_edge(result.patches, config)
     if counted:  # said once the output is safe
-        extraction = config.extraction
-        outside = (
-            f"that part is filled with the value {extraction.constant_values:g}"
-            if extraction.pad_mode == "constant"
-            else "the crop ends at the edge, so it is smaller"
-        )
+        extraction, outside = config.extraction, "the crop ends at the edge, so it is smaller"
+        if extraction.pad_mode == "constant":
+            outside = f"that part is filled with the value {extraction.constant_values:g}"
+        elif size := normalize_output_size(extraction.output_size):
+            outside = (
+                f"the crop ends at the edge, and the smaller part is resized to {size[0]} x {size[1]} pixels like "
+                "the others, so its scale differs"
+            )
         for text in over_edge_texts(counted["object_set"], [counted], outside):
             warnings.warn(text, UserWarning, stacklevel=3)
     return EntryResult(target, False, final)

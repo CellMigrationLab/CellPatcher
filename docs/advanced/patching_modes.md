@@ -6,7 +6,7 @@
 
 | Mode | Use when | Needs masks? | Gives |
 |---|---|---|---|
-| `cell` | You want one patch per segmented object | Yes | A square patch around each object |
+| `cell` | You want one patch per segmented object | Yes | A square patch around each object, cut off at the image edge unless you [pad it](#one-size-for-every-patch) |
 | `random` | You want a random sample or a control | Optional, to sample inside a region | Patches of one size, drawn with replacement |
 | `grid` | You want to cover the image | No | Regular tiles |
 | `whole_fov` | You want one patch per field of view | No | The full image, resized if you ask |
@@ -27,7 +27,8 @@ Settings: [`[cell]`](configuration_reference.md#cell), [`[entry]`](configuration
 `common.keep_border_objects`.
 
 - **Size.** `cell.patch_size = "auto"` is one side for the whole run on a run folder, fitted to the largest object
-  it keeps; in memory each patch is sized to its own object. For one size in memory, scan first:
+  it keeps; in memory each patch is sized to its own object. A patch at the image edge is smaller
+  ([below](#one-size-for-every-patch)). For one side in memory, scan first:
   `scan_cell_patch_size(...)` gives `recommended_size("max")` (every object fits) and `"p95"` (often a good
   compromise for models), `"p90"`, `"mean"` and `"median"`.
 - **Border.** An object whose bounding box touches the image border gets no patch, unless
@@ -43,6 +44,23 @@ Settings: [`[cell]`](configuration_reference.md#cell), [`[entry]`](configuration
 > labels (preprocessing's `label_binary`), or patch a run folder.
 
 ![Cell mode example](../assets/cell_mode_apply_mask.png)
+
+### One size for every patch
+
+By default (`common.extraction.pad_mode = "clip"`) a patch that reaches over the edge of its image ends there: it is
+smaller, often not square, and its object is not in the middle. In the
+[example data](../usage.md#prepare-your-inputs) the fitted side is 176 pixels, and 124 of the 298 cell patches have
+the full 176 x 176 pixels. A fixed `cell.patch_size` does not change this. When all must have one size, for
+example to batch them for a model, choose in `[common.extraction]`:
+
+| Setting | What you get | What it costs |
+|---|---|---|
+| `pad_mode = "constant"` | Every patch has the full side and the same scale, its object in the middle | The part outside the image is filled with `constant_values` (0): a model, or a mean over the patch, sees it |
+| `output_size` alone | Every patch is resized to this size, without filled pixels | A patch cut off at the edge is resized by another factor, often stretched: do not compare cell size or shape |
+| Both | One size and one scale, in the size your model takes | The filled part, and all pixels are interpolated |
+
+To keep the scale of the cells, use `pad_mode = "constant"`, with `output_size` if the model needs another size.
+In memory with `"auto"`, each patch has its own object's side: give a fixed `patch_size` too.
 
 ## Random mode
 

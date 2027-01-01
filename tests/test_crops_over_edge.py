@@ -20,8 +20,9 @@ def _regions(image, labels, side):
 
 
 @pytest.mark.parametrize("side", [17, 18, 30, 35, 60, 61])
-def test_the_count_is_the_crops_with_a_pixel_outside_the_image(side):
-    image, labels = _scene()
+@pytest.mark.parametrize("wider", [(0, 0), (0, 50), (50, 0)])  # square, wide and tall images
+def test_the_count_is_the_crops_with_a_pixel_outside_the_image(side, wider):
+    image, labels = (np.pad(plane, [(0, more) for more in wider]) for plane in _scene())
     inside = np.pad(np.ones(image.shape, bool), side)
     for margin in (0, side):  # the plain image, and one the caller made larger on every side
         for region in _regions(np.pad(image, margin), np.pad(labels, margin), side):
@@ -56,18 +57,30 @@ def test_one_sentence_per_size_asked_for():
 
 @pytest.mark.parametrize(
     ("extraction", "said"),
-    [({}, "the crop ends at the edge, so it is smaller"), ({"pad_mode": "constant"}, "filled with the value 0")],
+    [
+        ({}, "the crop ends at the edge, so it is smaller"),
+        (
+            {"output_size": [32, 24]},
+            "the crop ends at the edge, and the smaller part is resized to 32 x 24 pixels like the others, so its "
+            "scale differs",
+        ),
+        ({"pad_mode": "constant", "constant_values": 7}, "that part is filled with the value 7"),
+        ({"pad_mode": "constant", "output_size": 32}, "that part is filled with the value 0"),
+    ],
 )
 def test_a_run_says_and_records_it_and_its_patches_are_the_same(tmp_path, extraction, said):
     run = _run(tmp_path)
-    settings = _with(_cell(patch_size=15, keep_border_objects=True), "common", extraction=extraction)
-    with pytest.warns(UserWarning, match=said) as caught:
+    settings = _with(_cell(patch_size=5, keep_border_objects=True), "common", extraction=extraction)
+    with pytest.warns(UserWarning, match="over the edge") as caught:
         result = run_folder(run.output, settings=settings)
     data = json.loads((result.output / "run_config.json").read_text(encoding="utf-8"))
-    found = data["crops_over_edge"]
     (text,) = [str(w.message) for w in caught if "over the edge" in str(w.message)]
-    assert found["side_px"] == 15 and found["object_set"] == "Cells" and 0 < found["over_edge"] <= found["crops"]
-    assert text.startswith(f"Cells: {found['over_edge']} of {found['crops']} objects (")
+    # Four images of 8 x 8 pixels with two cells each: one of the two is near the corner.
+    assert data["crops_over_edge"] == {"object_set": "Cells", "crops": 8, "over_edge": 4, "side_px": 5}
+    assert text == (
+        "Cells: 4 of 8 objects (50%) have a crop of 5 pixels that reaches over the edge of the image; "
+        f"{said}. They are all kept."
+    )
 
 
 def test_split_channels_do_not_count_an_object_twice(tmp_path):
@@ -89,6 +102,13 @@ def test_crops_inside_the_image_are_recorded_and_nothing_is_said(tmp_path):
 
 
 def test_a_run_without_run_config_still_says_it(tmp_path):
+    settings = _with(_cell(patch_size=5, keep_border_objects=True), "common", export={"save_run_config": False})
+    with pytest.warns(UserWarning, match="Cells: 4 of 8 objects .* over the edge"):
+        result = run_folder(_run(tmp_path).output, settings=settings)
+    assert not (result.output / "run_config.json").exists()
+
+
+def test_a_fitted_size_needs_no_run_config(tmp_path):
     settings = _with(_cell(patch_size="auto", keep_border_objects=True), "common", export={"save_run_config": False})
     result = run_folder(_run(tmp_path).output, settings=settings)
     assert not (result.output / "run_config.json").exists() and (result.output / "patches.csv").is_file()
